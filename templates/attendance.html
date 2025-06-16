@@ -1,0 +1,558 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="flex justify-between flex-wrap md:flex-nowrap items-center pt-3 pb-2 mb-3 border-b border-gray-200">
+    <h1 class="text-3xl font-bold text-gray-900">Attendance Management</h1>
+    <div class="flex space-x-2 mb-2 md:mb-0">
+        {% if current_user.role in ['admin', 'hr', 'management'] %}
+        <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors" onclick="openModal('addAttendanceModal')">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+            </svg>
+            <span>Add Manual Record</span>
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Employee Clock In/Out Section -->
+<div class="mb-6">
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <h3 class="text-lg font-semibold text-gray-900 mb-4">Today's Attendance</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Clock In -->
+            <div class="text-center">
+                <div class="bg-green-50 border border-green-200 rounded-lg p-4">
+                    <div class="text-sm text-green-600 font-medium mb-2">Clock In</div>
+                    <div id="clockInStatus" class="text-lg font-semibold text-gray-900 mb-3">
+                        {% if today_attendance and today_attendance.check_in %}
+                            {{ today_attendance.check_in.strftime('%H:%M') }}
+                        {% else %}
+                            Not clocked in
+                        {% endif %}
+                    </div>
+                    <button id="clockInBtn" 
+                            class="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center space-x-2"
+                            {% if today_attendance and today_attendance.check_in %}disabled{% endif %}
+                            onclick="clockIn()">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <span>Clock In</span>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Clock Out -->
+            <div class="text-center">
+                <div class="bg-red-50 border border-red-200 rounded-lg p-4">
+                    <div class="text-sm text-red-600 font-medium mb-2">Clock Out</div>
+                    <div id="clockOutStatus" class="text-lg font-semibold text-gray-900 mb-3">
+                        {% if today_attendance and today_attendance.check_out %}
+                            {{ today_attendance.check_out.strftime('%H:%M') }}
+                        {% else %}
+                            Not clocked out
+                        {% endif %}
+                    </div>
+                    <button id="clockOutBtn" 
+                            class="w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors flex items-center justify-center space-x-2"
+                            {% if not today_attendance or not today_attendance.check_in or today_attendance.check_out %}disabled{% endif %}
+                            onclick="clockOut()">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                        </svg>
+                        <span>Clock Out</span>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Today's Hours -->
+            <div class="text-center">
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                    <div class="text-sm text-blue-600 font-medium mb-2">Today's Hours</div>
+                    <div id="todayHours" class="text-lg font-semibold text-gray-900 mb-3">
+                        {% if today_attendance and today_attendance.check_in and today_attendance.check_out %}
+                            {{ "%.1f"|format(today_attendance.total_hours) }}h
+                        {% elif today_attendance and today_attendance.check_in %}
+                            <span class="text-green-600">Active</span>
+                        {% else %}
+                            0.0h
+                        {% endif %}
+                    </div>
+                    <div class="text-sm text-gray-500">
+                        {% if today_attendance and today_attendance.check_in and not today_attendance.check_out %}
+                            Since {{ today_attendance.check_in.strftime('%H:%M') }}
+                        {% else %}
+                            Current session
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Search and Filter -->
+<div class="mb-6">
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+                <input type="text" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                       id="searchAttendance" placeholder="Search by employee name...">
+            </div>
+            <div>
+                <input type="date" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                       id="dateFromFilter">
+            </div>
+            <div>
+                <input type="date" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                       id="dateToFilter">
+            </div>
+            <div>
+                <button class="w-full px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center justify-center space-x-2 transition-colors" id="clearFilters">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span>Clear</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Attendance Records -->
+<div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+    <div class="px-6 py-4 border-b border-gray-200">
+        <h3 class="text-lg font-semibold text-gray-900">Attendance Records</h3>
+    </div>
+    
+    {% if attendance_records %}
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+                <tr>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Employee</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Clock In</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Clock Out</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Hours</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                    {% if current_user.role in ['admin', 'hr', 'management'] %}
+                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200" id="attendanceTableBody">
+                {% for record in attendance_records %}
+                <tr class="attendance-row hover:bg-gray-50" 
+                    data-employee-name="{{ record.user_name.lower() if record.user_name else '' }}"
+                    data-date="{{ record.date.isoformat() if record.date else '' }}">
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                            <div class="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium">
+                                {% if record.user_name and record.user_name != 'Unknown User' %}
+                                {{ record.user_name.split()[0][0] }}{{ record.user_name.split()[-1][0] if record.user_name.split()|length > 1 else '' }}
+                                {% else %}
+                                ?
+                                {% endif %}
+                            </div>
+                            <div class="ml-4">
+                                <div class="text-sm font-medium text-gray-900">
+                                    {{ record.user_name or 'Unknown User' }}
+                                </div>
+                                <div class="text-sm text-gray-500">
+                                    ID: {{ record.user_id }}
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        {{ record.date.strftime('%Y-%m-%d') if record.date else 'N/A' }}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        {{ record.check_in.strftime('%H:%M') if record.check_in else '-' }}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        {{ record.check_out.strftime('%H:%M') if record.check_out else '-' }}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        {% if record.total_hours %}
+                            {{ "%.1f"|format(record.total_hours) }}h
+                        {% else %}
+                        -
+                        {% endif %}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        {% if record.check_out %}
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                            Complete
+                        </span>
+                        {% elif record.check_in %}
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                            Clocked In
+                        </span>
+                        {% else %}
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                            Absent
+                        </span>
+                        {% endif %}
+                    </td>
+                    {% if current_user.role in ['admin', 'hr', 'management'] %}
+                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        <button class="text-blue-600 hover:text-blue-900 mr-3" 
+                                onclick="editAttendance('{{ record.user_id }}', '{{ record.date.isoformat() }}', '{{ record.check_in.strftime('%H:%M') if record.check_in else '' }}', '{{ record.check_out.strftime('%H:%M') if record.check_out else '' }}')">
+                            Edit
+                            </button>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-center py-12">
+        <svg class="w-24 h-24 mx-auto text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <h3 class="mt-6 text-lg font-medium text-gray-900">No attendance records found</h3>
+        <p class="mt-2 text-gray-500">
+            {% if current_user.role in ['admin', 'hr', 'management'] %}
+                Start by adding the first attendance record.
+            {% else %}
+                Use the clock in/out buttons above to start tracking your attendance.
+            {% endif %}
+        </p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Add/Edit Attendance Modal -->
+{% if current_user.role in ['admin', 'hr', 'management'] %}
+<div id="addAttendanceModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-50">
+    <div class="flex items-center justify-center min-h-screen p-4">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h3 class="text-lg font-semibold text-gray-900" id="modalTitle">Add Manual Attendance Record</h3>
+            </div>
+            <form id="attendanceForm" class="px-6 py-4">
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Employee</label>
+                        <select id="employeeSelect" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" required>
+                            <option value="">Select Employee</option>
+                            {% for user in all_users %}
+                            <option value="{{ user.discord_id }}">{{ user.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Date</label>
+                        <input type="date" id="attendanceDate" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Clock In Time</label>
+                        <input type="time" id="clockInTime" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Clock Out Time</label>
+                        <input type="time" id="clockOutTime" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+            </form>
+            <div class="px-6 py-4 border-t border-gray-200 flex justify-end space-x-3">
+                <button class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors" onclick="closeModal('addAttendanceModal')">
+                    Cancel
+                </button>
+                <button id="saveAttendanceBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors" onclick="saveAttendance()">
+                    Save Record
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Clock In/Out functions
+async function clockIn() {
+    const btn = document.getElementById('clockInBtn');
+    const originalText = btn.innerHTML;
+    
+    try {
+        btn.disabled = true;
+        btn.innerHTML = '<svg class="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg><span>Clocking In...</span>';
+        
+        const response = await fetch('/api/attendance/checkin', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            document.getElementById('clockInStatus').textContent = data.check_in_time;
+            document.getElementById('clockOutBtn').disabled = false;
+            showToast(data.message, 'success');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showToast(data.error, 'error');
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+        }
+    } catch (error) {
+        showToast('Failed to clock in. Please try again.', 'error');
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+    }
+}
+
+async function clockOut() {
+    const btn = document.getElementById('clockOutBtn');
+    const originalText = btn.innerHTML;
+    
+    try {
+        btn.disabled = true;
+        btn.innerHTML = '<svg class="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg><span>Clocking Out...</span>';
+        
+        const response = await fetch('/api/attendance/checkout', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            document.getElementById('clockOutStatus').textContent = data.check_out_time;
+            document.getElementById('todayHours').textContent = data.total_hours;
+            showToast(data.message, 'success');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showToast(data.error, 'error');
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+        }
+    } catch (error) {
+        showToast('Failed to clock out. Please try again.', 'error');
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+    }
+}
+
+// Manual attendance management for HR
+function editAttendance(userId, date, checkIn, checkOut) {
+    document.getElementById('modalTitle').textContent = 'Edit Attendance Record';
+    document.getElementById('employeeSelect').value = userId;
+    document.getElementById('attendanceDate').value = date;
+    document.getElementById('clockInTime').value = checkIn;
+    document.getElementById('clockOutTime').value = checkOut;
+    openModal('addAttendanceModal');
+}
+
+async function saveAttendance() {
+    const formData = {
+        user_id: document.getElementById('employeeSelect').value,
+        date: document.getElementById('attendanceDate').value,
+        check_in_time: document.getElementById('clockInTime').value,
+        check_out_time: document.getElementById('clockOutTime').value
+    };
+    
+    if (!formData.user_id || !formData.date) {
+        showToast('Please select an employee and date', 'error');
+        return;
+    }
+    
+    const btn = document.getElementById('saveAttendanceBtn');
+    const originalText = btn.textContent;
+    
+    try {
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        
+        const response = await fetch('/api/attendance/manual', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(formData)
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showToast(data.message, 'success');
+            closeModal('addAttendanceModal');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showToast(data.error, 'error');
+        }
+    } catch (error) {
+        showToast('Failed to save attendance record', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+    }
+}
+
+// Toast notification function
+function showToast(message, type = 'info') {
+    const toast = document.createElement('div');
+    toast.className = `fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg transition-all duration-300 transform translate-x-full`;
+    
+    if (type === 'success') {
+        toast.className += ' bg-green-500 text-white';
+    } else if (type === 'error') {
+        toast.className += ' bg-red-500 text-white';
+    } else {
+        toast.className += ' bg-blue-500 text-white';
+    }
+    
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    
+    // Slide in
+    setTimeout(() => {
+        toast.classList.remove('translate-x-full');
+    }, 100);
+    
+    // Slide out and remove
+    setTimeout(() => {
+        toast.classList.add('translate-x-full');
+        setTimeout(() => {
+            document.body.removeChild(toast);
+        }, 300);
+    }, 3000);
+}
+
+// Filter functionality
+document.getElementById('searchAttendance').addEventListener('input', filterAttendance);
+document.getElementById('dateFromFilter').addEventListener('change', filterAttendance);
+document.getElementById('dateToFilter').addEventListener('change', filterAttendance);
+document.getElementById('clearFilters').addEventListener('click', clearFilters);
+
+function filterAttendance() {
+    const searchTerm = document.getElementById('searchAttendance').value.toLowerCase();
+    const dateFrom = document.getElementById('dateFromFilter').value;
+    const dateTo = document.getElementById('dateToFilter').value;
+    
+    const rows = document.querySelectorAll('.attendance-row');
+    
+    rows.forEach(row => {
+        const employeeName = row.dataset.employeeName;
+        const recordDate = row.dataset.date;
+        
+        const searchMatch = !searchTerm || employeeName.includes(searchTerm);
+        const dateFromMatch = !dateFrom || recordDate >= dateFrom;
+        const dateToMatch = !dateTo || recordDate <= dateTo;
+        
+        if (searchMatch && dateFromMatch && dateToMatch) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+
+function clearFilters() {
+    document.getElementById('searchAttendance').value = '';
+    document.getElementById('dateFromFilter').value = '';
+    document.getElementById('dateToFilter').value = '';
+    filterAttendance();
+}
+
+// Modal functions
+function openModal(modalId) {
+    document.getElementById(modalId).classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeModal(modalId) {
+    document.getElementById(modalId).classList.add('hidden');
+    document.body.style.overflow = 'auto';
+    
+    // Reset form when closing
+    if (modalId === 'addAttendanceModal') {
+        document.getElementById('attendanceForm').reset();
+        document.getElementById('modalTitle').textContent = 'Add Manual Attendance Record';
+    }
+}
+    
+// Set today's date as default for new records
+document.addEventListener('DOMContentLoaded', function() {
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('attendanceDate').value = today;
+    
+    // Check attendance status periodically to sync with Discord bot
+    checkAttendanceStatus();
+    setInterval(checkAttendanceStatus, 30000); // Check every 30 seconds
+});
+
+// Function to check current attendance status and update UI
+async function checkAttendanceStatus() {
+    try {
+        const response = await fetch('/api/attendance/status');
+        const data = await response.json();
+        
+        if (data.success) {
+            const status = data.status;
+            
+            // Update check-in status and button
+            const clockInBtn = document.getElementById('clockInBtn');
+            const clockInStatus = document.getElementById('clockInStatus');
+            
+            if (status.has_checked_in) {
+                clockInStatus.textContent = status.check_in_time;
+                clockInBtn.disabled = true;
+                clockInBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                clockInBtn.classList.remove('hover:bg-green-700');
+            } else {
+                clockInStatus.textContent = 'Not clocked in';
+                clockInBtn.disabled = false;
+                clockInBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                clockInBtn.classList.add('hover:bg-green-700');
+            }
+            
+            // Update check-out status and button
+            const clockOutBtn = document.getElementById('clockOutBtn');
+            const clockOutStatus = document.getElementById('clockOutStatus');
+            
+            if (status.has_checked_out) {
+                clockOutStatus.textContent = status.check_out_time;
+                clockOutBtn.disabled = true;
+                clockOutBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                clockOutBtn.classList.remove('hover:bg-red-700');
+            } else if (status.has_checked_in) {
+                clockOutStatus.textContent = 'Not clocked out';
+                clockOutBtn.disabled = false;
+                clockOutBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                clockOutBtn.classList.add('hover:bg-red-700');
+            } else {
+                clockOutStatus.textContent = 'Not clocked out';
+                clockOutBtn.disabled = true;
+                clockOutBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                clockOutBtn.classList.remove('hover:bg-red-700');
+            }
+            
+            // Update today's hours
+            const todayHours = document.getElementById('todayHours');
+            if (status.has_checked_in && status.has_checked_out) {
+                todayHours.textContent = status.total_hours;
+            } else if (status.has_checked_in) {
+                todayHours.innerHTML = '<span class="text-green-600">Active</span>';
+            } else {
+                todayHours.textContent = '0.0h';
+            }
+        }
+    } catch (error) {
+        console.error('Error checking attendance status:', error);
+    }
+}
+</script>
+{% endblock %} 

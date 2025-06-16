@@ -1,7 +1,7 @@
 import discord
 from discord import app_commands
 from discord.ext import commands
-from models.database import Employee, get_db_session
+from models.database import User, get_db_session
 from datetime import datetime
 import logging
 import os
@@ -119,7 +119,7 @@ class EmployeeManagement(commands.Cog):
             session = get_db_session()
             
             # Check if employee already exists
-            existing_employee = session.query(Employee).filter_by(discord_id=str(user.id)).first()
+            existing_employee = session.query(User).filter_by(discord_id=str(user.id)).first()
             if existing_employee:
                 error_embed = discord.Embed(
                     title="❌ Employee Already Exists",
@@ -128,7 +128,7 @@ class EmployeeManagement(commands.Cog):
                 )
                 error_embed.add_field(
                     name="Existing Profile", 
-                    value=f"**Name:** {existing_employee.name}\n**Role:** {existing_employee.role}\n**Department:** {existing_employee.department}", 
+                    value=f"**Name:** {existing_employee.real_name or existing_employee.name}\n**Role:** {existing_employee.role}\n**Department:** {existing_employee.department}", 
                     inline=False
                 )
                 error_embed.set_footer(text="Use /update_employee to modify existing profiles")
@@ -136,14 +136,18 @@ class EmployeeManagement(commands.Cog):
                 return
 
             # Create new employee
-            new_employee = Employee(
+            new_employee = User(
                 discord_id=str(user.id),
-                name=name,
+                discord_username=f"{user.name}#{user.discriminator}",
+                name=user.display_name or user.name,
+                real_name=name,
                 email=email,
+                password_hash='DISCORD_OAUTH_USER',  # Required for database constraint
                 role=role,
                 department=department,
                 join_date=join_dt,
-                salary=salary
+                salary=salary,
+                is_active=True
             )
 
             session.add(new_employee)
@@ -253,7 +257,7 @@ class EmployeeManagement(commands.Cog):
                 return
 
             session = get_db_session()
-            employee = session.query(Employee).filter_by(discord_id=str(user.id)).first()
+            employee = session.query(User).filter_by(discord_id=str(user.id)).first()
 
             if not employee:
                 error_embed = discord.Embed(
@@ -269,7 +273,10 @@ class EmployeeManagement(commands.Cog):
             old_value = getattr(employee, field)
 
             # Validate and update the field
-            if field == "email":
+            if field == "name":
+                employee.real_name = value
+                employee.name = value  # Also update display name
+            elif field == "email":
                 if '@' not in value or '.' not in value.split('@')[1]:
                     error_embed = discord.Embed(
                         title="❌ Invalid Email Format",
@@ -396,7 +403,7 @@ class EmployeeManagement(commands.Cog):
                 return
 
             session = get_db_session()
-            employee = session.query(Employee).filter_by(discord_id=str(user.id)).first()
+            employee = session.query(User).filter_by(discord_id=str(user.id)).first()
 
             if not employee:
                 error_embed = discord.Embed(
@@ -410,7 +417,7 @@ class EmployeeManagement(commands.Cog):
 
             # Store employee info before deletion
             employee_info = {
-                'name': employee.name,
+                'name': employee.real_name or employee.name,
                 'email': employee.email,
                 'role': employee.role,
                 'department': employee.department,
@@ -419,8 +426,8 @@ class EmployeeManagement(commands.Cog):
                 'employee_id': employee.id
             }
 
-            # Delete the employee
-            session.delete(employee)
+            # Soft delete the employee
+            employee.is_active = False
             session.commit()
 
             # Create beautiful deletion confirmation
@@ -510,7 +517,7 @@ class EmployeeManagement(commands.Cog):
                 return
 
             session = get_db_session()
-            employee = session.query(Employee).filter_by(discord_id=str(user.id)).first()
+            employee = session.query(User).filter_by(discord_id=str(user.id)).first()
 
             if not employee:
                 error_embed = discord.Embed(
@@ -525,7 +532,7 @@ class EmployeeManagement(commands.Cog):
             # Create beautiful profile view
             embed = discord.Embed(
                 title="👤 Employee Profile",
-                description=f"**Complete profile for {employee.name}** 📋",
+                description=f"**Complete profile for {employee.real_name or employee.name}** 📋",
                 color=EMPLOYEE_VISUALS['info_color']
             )
 
@@ -535,7 +542,7 @@ class EmployeeManagement(commands.Cog):
             # Basic Information
             embed.add_field(
                 name="👤 Personal Information", 
-                value=f"**Name:** {employee.name}\n**Email:** {employee.email}\n**Discord:** {user.mention}\n**Employee ID:** #{employee.id}", 
+                value=f"**Name:** {employee.real_name or employee.name}\n**Email:** {employee.email}\n**Discord:** {user.mention}\n**Employee ID:** #{employee.id}", 
                 inline=True
             )
 

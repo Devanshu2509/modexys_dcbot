@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% from 'components/form_fields.html' import text_field, email_field, date_field, number_field, select_field %}
+
+{% block content %}
+<div class="flex justify-between flex-wrap md:flex-nowrap items-center pt-3 pb-2 mb-3 border-b border-gray-200">
+    <h1 class="text-3xl font-bold text-gray-900">Edit Employee: {{ employee.name }}</h1>
+    <div class="flex space-x-2 mb-2 md:mb-0">
+        <a href="{{ url_for('employees') }}" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+            </svg>
+            <span>Back to Employees</span>
+        </a>
+    </div>
+</div>
+
+<div class="max-w-4xl mx-auto">
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h3 class="text-lg font-semibold text-gray-900">Employee Information</h3>
+            <p class="text-sm text-gray-600 mt-1">Update the employee details below</p>
+        </div>
+        
+        <form method="POST" class="px-6 py-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Basic Information -->
+                <div class="space-y-4">
+                    <h4 class="text-md font-medium text-gray-900 mb-4">Basic Information</h4>
+                    
+                    {{ text_field('name', 'Full Name', employee.name, 'Enter employee full name', required=true) }}
+                    
+                    {{ email_field('email', 'Email Address', employee.email, 'employee@company.com', required=true) }}
+                    
+                    {{ text_field('discord_id', 'Discord ID', employee.discord_id or '', 'Optional - for Discord integration') }}
+                    
+                    {{ date_field('join_date', 'Join Date', employee.join_date.strftime('%Y-%m-%d') if employee.join_date else '', required=true) }}
+                    
+                    {{ date_field('birth_date', 'Birth Date', employee.birth_date.strftime('%Y-%m-%d') if employee.birth_date else '') }}
+                </div>
+                
+                <!-- Work Information -->
+                <div class="space-y-4">
+                    <h4 class="text-md font-medium text-gray-900 mb-4">Work Information</h4>
+                    
+                    {{ select_field('role', 'Role', [
+                        {'value': 'employee', 'text': 'Employee'},
+                        {'value': 'hr', 'text': 'HR'},
+                        {'value': 'management', 'text': 'Management'},
+                        {'value': 'admin', 'text': 'Admin'}
+                    ], employee.role or '', required=true) }}
+                    
+                    {{ select_field('department', 'Department', [
+                        'IT',
+                        'HR',
+                        'Finance',
+                        'Marketing',
+                        'Operations',
+                        'Sales',
+                        'Support',
+                        'Management'
+                    ], employee.department or '', required=true) }}
+                    
+                    {% if current_user.role in ['admin', 'hr'] %}
+                    {{ number_field('salary', 'Salary', employee.salary or '', 'Enter monthly salary', min='0', step='0.01') }}
+                    {% endif %}
+                </div>
+            </div>
+            
+            <!-- Employee Stats -->
+            <div class="mt-8 p-4 bg-gray-50 rounded-lg">
+                <h4 class="text-sm font-medium text-gray-900 mb-3">Employee Statistics</h4>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                    <div>
+                        <div class="text-lg font-semibold text-gray-900">{{ employee.id }}</div>
+                        <div class="text-xs text-gray-500">Employee ID</div>
+                    </div>
+                    <div>
+                        <div class="text-lg font-semibold text-gray-900">
+                            {% if employee.join_date %}
+                            {{ ((today - employee.join_date).days / 365.25) | round(1) }} years
+                            {% else %}
+                            N/A
+                            {% endif %}
+                        </div>
+                        <div class="text-xs text-gray-500">Tenure</div>
+                    </div>
+                    <div>
+                        <div class="text-lg font-semibold text-gray-900">
+                            {% if employee.discord_id %}
+                            <span class="text-green-600">✓</span>
+                            {% else %}
+                            <span class="text-red-600">✗</span>
+                            {% endif %}
+                        </div>
+                        <div class="text-xs text-gray-500">Discord Linked</div>
+                    </div>
+                    <div>
+                        <div class="text-lg font-semibold text-gray-900">Active</div>
+                        <div class="text-xs text-gray-500">Status</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Warning Notice -->
+            <div class="mt-6 p-4 bg-yellow-50 rounded-lg">
+                <div class="flex">
+                    <svg class="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+                    </svg>
+                    <div class="ml-3">
+                        <h4 class="text-sm font-medium text-yellow-800">Important Notice</h4>
+                        <p class="text-sm text-yellow-700 mt-1">
+                            Changing employee role or department may affect their access permissions and system visibility.
+                            Please ensure the employee is notified of any significant changes.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Form Actions -->
+            <div class="flex justify-end space-x-3 mt-8 pt-6 border-t border-gray-200">
+                <a href="{{ url_for('employees') }}" class="px-6 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+                    Cancel
+                </a>
+                <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    Update Employee
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Form validation
+document.querySelector('form').addEventListener('submit', function(e) {
+    const requiredFields = this.querySelectorAll('[required]');
+    let isValid = true;
+    
+    requiredFields.forEach(field => {
+        if (!field.value.trim()) {
+            field.classList.add('border-red-500');
+            isValid = false;
+        } else {
+            field.classList.remove('border-red-500');
+        }
+    });
+    
+    if (!isValid) {
+        e.preventDefault();
+        alert('Please fill in all required fields.');
+    }
+});
+
+// Email validation
+document.querySelector('input[name="email"]').addEventListener('blur', function() {
+    const email = this.value;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    
+    if (email && !emailRegex.test(email)) {
+        this.classList.add('border-red-500');
+        this.setCustomValidity('Please enter a valid email address');
+    } else {
+        this.classList.remove('border-red-500');
+        this.setCustomValidity('');
+    }
+});
+
+// Salary field formatting
+const salaryField = document.querySelector('input[name="salary"]');
+if (salaryField) {
+    salaryField.addEventListener('blur', function() {
+        if (this.value) {
+            this.value = parseFloat(this.value).toFixed(2);
+        }
+    });
+}
+
+// Warn about role changes
+const roleField = document.querySelector('select[name="role"]');
+const originalRole = '{{ employee.role }}';
+roleField.addEventListener('change', function() {
+    if (this.value !== originalRole && originalRole) {
+        if (confirm('Changing the employee role will affect their system permissions. Do you want to continue?')) {
+            // Continue with change
+        } else {
+            this.value = originalRole;
+        }
+    }
+});
+</script>
+{% endblock %} 

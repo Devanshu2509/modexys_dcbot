@@ -1,7 +1,7 @@
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
-from models.database import Employee, get_db_session
+from models.database import User, get_db_session
 from datetime import datetime, timedelta
 import logging
 from PIL import Image, ImageDraw, ImageFont
@@ -42,8 +42,8 @@ class Celebrations(commands.Cog):
             session = get_db_session()
             
             # Check birthdays
-            birthdays = session.query(Employee).filter(
-                Employee.birth_date.isnot(None)
+            birthdays = session.query(User).filter(
+                User.birth_date.isnot(None)
             ).all()
             
             for employee in birthdays:
@@ -51,8 +51,8 @@ class Celebrations(commands.Cog):
                     await self.send_birthday_wishes(employee)
             
             # Check work anniversaries
-            anniversaries = session.query(Employee).filter(
-                Employee.join_date.isnot(None)
+            anniversaries = session.query(User).filter(
+                User.join_date.isnot(None)
             ).all()
             
             for employee in anniversaries:
@@ -123,7 +123,7 @@ class Celebrations(commands.Cog):
             logger.error(f"Error creating celebration image: {e}")
             return None
 
-    async def send_birthday_wishes(self, employee: Employee):
+    async def send_birthday_wishes(self, employee: User):
         """Send birthday wishes to an employee"""
         try:
             # Get the user from Discord
@@ -132,7 +132,7 @@ class Celebrations(commands.Cog):
                 return
             
             # Create celebration image
-            image = await self.create_celebration_image(employee.name, "birthday")
+            image = await self.create_celebration_image(employee.real_name or employee.name, "birthday")
             
             # Create embed
             embed = discord.Embed(
@@ -161,7 +161,7 @@ class Celebrations(commands.Cog):
         except Exception as e:
             logger.error(f"Error sending birthday wishes: {e}")
 
-    async def send_anniversary_wishes(self, employee: Employee, years: int):
+    async def send_anniversary_wishes(self, employee: User, years: int):
         """Send work anniversary wishes to an employee"""
         try:
             # Get the user from Discord
@@ -170,7 +170,7 @@ class Celebrations(commands.Cog):
                 return
             
             # Create celebration image
-            image = await self.create_celebration_image(employee.name, "anniversary")
+            image = await self.create_celebration_image(employee.real_name or employee.name, "anniversary")
             
             # Create embed
             embed = discord.Embed(
@@ -224,7 +224,7 @@ class Celebrations(commands.Cog):
                 return
             
             session = get_db_session()
-            employee = session.query(Employee).filter_by(discord_id=str(interaction.user.id)).first()
+            employee = session.query(User).filter_by(discord_id=str(interaction.user.id)).first()
             
             if not employee:
                 error_embed = discord.Embed(
@@ -308,8 +308,8 @@ class Celebrations(commands.Cog):
             embed.set_thumbnail(url="https://media.giphy.com/media/26tn33aiTi1jkl6H6/giphy.gif")  # Calendar icon
             
             # Get birthdays
-            birthdays = session.query(Employee).filter(
-                Employee.birth_date.isnot(None)
+            birthdays = session.query(User).filter(
+                User.birth_date.isnot(None)
             ).all()
             
             upcoming_birthdays = []
@@ -361,8 +361,8 @@ class Celebrations(commands.Cog):
                     )
             
             # Get work anniversaries
-            anniversaries = session.query(Employee).filter(
-                Employee.join_date.isnot(None)
+            anniversaries = session.query(User).filter(
+                User.join_date.isnot(None)
             ).all()
             
             upcoming_anniversaries = []

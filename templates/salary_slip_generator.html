@@ -1,0 +1,1079 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto py-6 space-y-6">
+    <!-- Header -->
+    <div class="bg-white shadow-sm rounded-lg p-6">
+        <h1 class="text-2xl font-bold text-gray-900">Professional Salary Slip Generator</h1>
+        <p class="text-gray-600 mt-2">Create customizable salary slips with drag-and-drop template editor</p>
+    </div>
+
+    <!-- Main Interface -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left Panel - Employee Selection & Basic Setup -->
+        <div class="lg:col-span-1 space-y-6">
+            <!-- Employee Selection -->
+            <div class="bg-white shadow-sm rounded-lg p-6">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Step 1: Select Employee</h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Employee</label>
+                        <select id="employeeSelect" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">Select Employee</option>
+                            {% for user in users %}
+                            <option value="{{ user.discord_id }}" data-name="{{ user.name }}" data-id="{{ user.id }}">
+                                {{ user.name }} ({{ user.discord_username }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <p class="text-xs text-blue-600 mt-1">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            Employee data will load automatically when selected
+                        </p>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Pay Month</label>
+                            <select id="payMonth" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                {% for i in range(1, 13) %}
+                                <option value="{{ i }}" {% if i == current_month %}selected{% endif %}>
+                                    {{ ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][i-1] }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Pay Year</label>
+                            <select id="payYear" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                {% for year in range(2020, 2030) %}
+                                <option value="{{ year }}" {% if year == current_year %}selected{% endif %}>{{ year }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Template Customization -->
+            <div class="bg-white shadow-sm rounded-lg p-6">
+                <h2 class="text-lg font-semibold text-gray-900 mb-4">Step 2: Customize Template</h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Company Name</label>
+                        <input type="text" id="companyName" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" value="Motion Modexys Private Limited">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Company Address</label>
+                        <textarea id="companyAddress" rows="3" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">New Lohamandi Harmada Jaipur Rajasthan 302017 India</textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions -->
+
+        </div>
+
+        <!-- Center Panel - Dynamic Form Builder -->
+        <div class="lg:col-span-2 space-y-6">
+            <!-- Employee Details Form -->
+            <div class="bg-white shadow-sm rounded-lg p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-gray-900">Employee Details</h2>
+                </div>
+                
+                <form id="employeeForm" class="space-y-6">
+                    <!-- Basic Info -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Employee Name</label>
+                            <input type="text" name="name" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Employee ID</label>
+                            <input type="text" name="employee_id" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Department</label>
+                            <input type="text" name="department" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Designation</label>
+                            <input type="text" name="designation" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                        </div>
+                    </div>
+
+                    <!-- Bank Details -->
+                    <div class="border-t pt-4">
+                        <h3 class="font-medium text-gray-900 mb-3">Bank Details</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Bank Name</label>
+                                <input type="text" name="bank_name" id="bank_name" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Account Number</label>
+                                <input type="text" name="bank_account_number" id="bank_account_number" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">IFSC Code</label>
+                                <input type="text" name="ifsc_code" id="ifsc_code" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">MICR Code</label>
+                                <input type="text" name="micr_code" id="micr_code" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Attendance Details -->
+                    <div class="border-t pt-4">
+                        <h3 class="font-medium text-gray-900 mb-3">Attendance Details</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Paid Days</label>
+                                <input type="number" name="paid_days" value="30" min="0" max="31" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">LOP Days</label>
+                                <input type="number" name="lop_days" value="0" min="0" max="31" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                            </div>
+                        </div>
+                        <div class="mt-2 text-xs text-gray-600">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            Values from the last salary slip will be loaded automatically. You can modify them as needed.
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Salary Components - Side by Side Layout -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- LEFT SIDE - Earnings Section -->
+                <div class="bg-white shadow-sm rounded-lg p-6 border-l-4 border-green-500">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-semibold text-green-700">Salary Additions (Earnings)</h2>
+                        <button id="addEarningsItem" class="bg-green-600 hover:bg-green-700 text-white text-sm px-3 py-1 rounded-full transition-colors">
+                            <i class="fas fa-plus mr-1"></i> Add Item
+                        </button>
+                    </div>
+                    
+                    <div id="earningsContainer" class="space-y-3 min-h-[300px] border-2 border-dashed border-green-200 rounded-lg p-4 bg-green-50">
+                        <!-- Draggable earnings items will be inserted here -->
+                    </div>
+                    
+                    <div class="mt-4 p-4 bg-green-100 rounded-lg border border-green-200">
+                        <div class="flex justify-between items-center font-bold text-green-800">
+                            <span class="flex items-center">
+                                <i class="fas fa-calculator mr-2"></i>
+                                Gross Earnings:
+                            </span>
+                            <span id="grossEarnings" class="text-xl">Rs. 0.00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT SIDE - Deductions Section -->
+                <div class="bg-white shadow-sm rounded-lg p-6 border-l-4 border-red-500">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-semibold text-red-700">Salary Deductions</h2>
+                        <button id="addDeductionsItem" class="bg-red-600 hover:bg-red-700 text-white text-sm px-3 py-1 rounded-full transition-colors">
+                            <i class="fas fa-plus mr-1"></i> Add Item
+                        </button>
+                    </div>
+                    
+                    <div id="deductionsContainer" class="space-y-3 min-h-[300px] border-2 border-dashed border-red-200 rounded-lg p-4 bg-red-50">
+                        <!-- Draggable deduction items will be inserted here -->
+                    </div>
+                    
+                    <div class="mt-4 p-4 bg-red-100 rounded-lg border border-red-200">
+                        <div class="flex justify-between items-center font-bold text-red-800">
+                            <span class="flex items-center">
+                                <i class="fas fa-calculator mr-2"></i>
+                                Total Deductions:
+                            </span>
+                            <span id="totalDeductions" class="text-xl">Rs. 0.00</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Net Salary Summary -->
+            <div class="bg-white shadow-lg rounded-lg p-6 border-l-4 border-blue-500">
+                <div class="flex justify-between items-center">
+                    <span class="text-2xl font-bold text-gray-800 flex items-center">
+                        <i class="fas fa-wallet mr-3 text-blue-600"></i>
+                        Net Salary:
+                    </span>
+                    <span id="netSalary" class="text-3xl font-bold text-blue-600">Rs. 0.00</span>
+                </div>
+                <div class="mt-2 text-sm text-gray-600">
+                    <i class="fas fa-info-circle mr-1"></i>
+                    This is the final amount after all additions and deductions
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="bg-white shadow-lg rounded-lg p-6 border-t-4 border-indigo-500">
+                <h2 class="text-xl font-bold text-gray-900 mb-6 flex items-center">
+                    <i class="fas fa-cogs mr-3 text-indigo-600"></i>
+                    Actions
+                </h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <button id="loadEmployeeData" class="bg-gray-500 hover:bg-gray-600 text-white py-4 px-6 rounded-lg transition-all transform hover:scale-105 shadow-lg hover:shadow-xl">
+                        <div class="flex flex-col items-center">
+                            <i class="fas fa-refresh text-2xl mb-2"></i>
+                            <span class="font-semibold">Reload Data</span>
+                            <span class="text-sm opacity-90">Refresh employee data</span>
+                        </div>
+                    </button>
+                    <button id="previewSlip" class="bg-green-600 hover:bg-green-700 text-white py-4 px-6 rounded-lg transition-all transform hover:scale-105 shadow-lg hover:shadow-xl">
+                        <div class="flex flex-col items-center">
+                            <i class="fas fa-eye text-2xl mb-2"></i>
+                            <span class="font-semibold">Preview Salary Slip</span>
+                            <span class="text-sm opacity-90">See how it looks</span>
+                        </div>
+                    </button>
+                    <button id="saveAndGenerate" class="bg-indigo-600 hover:bg-indigo-700 text-white py-4 px-6 rounded-lg transition-all transform hover:scale-105 shadow-lg hover:shadow-xl">
+                        <div class="flex flex-col items-center">
+                            <i class="fas fa-save text-2xl mb-2"></i>
+                            <span class="font-semibold">Save & Generate</span>
+                            <span class="text-sm opacity-90">Create final slip</span>
+                        </div>
+                    </button>
+                </div>
+                <div class="mt-4 text-center">
+                    <button id="resetEmployeeForm" class="text-red-600 hover:text-red-800 text-sm font-medium transition-colors">
+                        <i class="fas fa-undo mr-1"></i>
+                        Reset All Fields
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Salary Slips -->
+    <div class="bg-white shadow-sm rounded-lg p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Recent Salary Slips</h2>
+        {% if recent_slips %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Employee</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pay Period</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Net Salary</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Generated</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    {% for slip in recent_slips %}
+                    <tr>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                            {{ slip.user_name }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {{ slip.get_pay_period_string() }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            Rs. {{ "{:,.2f}".format(slip.net_salary) }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {{ slip.created_at.strftime('%d/%m/%Y') }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <div class="flex space-x-2">
+                                <a href="{{ url_for('view_salary_slip', slip_id=slip.id) }}" class="text-blue-600 hover:text-blue-900">View</a>
+                                <span class="text-gray-300">|</span>
+                                <a href="{{ url_for('download_salary_slip_pdf', slip_id=slip.id) }}" class="text-green-600 hover:text-green-900">PDF</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- Pagination Controls -->
+        {% if pagination and pagination.total_pages > 1 %}
+        <div class="flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3 sm:px-6 mt-4">
+            <div class="flex flex-1 justify-between sm:hidden">
+                {% if pagination.has_prev %}
+                <a href="{{ url_for('salary_slip_generator', page=pagination.prev_num) }}" class="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Previous</a>
+                {% else %}
+                <span class="relative inline-flex items-center rounded-md border border-gray-300 bg-gray-100 px-4 py-2 text-sm font-medium text-gray-400 cursor-not-allowed">Previous</span>
+                {% endif %}
+                {% if pagination.has_next %}
+                <a href="{{ url_for('salary_slip_generator', page=pagination.next_num) }}" class="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Next</a>
+                {% else %}
+                <span class="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-gray-100 px-4 py-2 text-sm font-medium text-gray-400 cursor-not-allowed">Next</span>
+                {% endif %}
+            </div>
+            <div class="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                <div>
+                    <p class="text-sm text-gray-700">
+                        Showing
+                        <span class="font-medium">{{ ((pagination.page - 1) * pagination.per_page) + 1 }}</span>
+                        to
+                        <span class="font-medium">{{ pagination.page * pagination.per_page if pagination.page * pagination.per_page < pagination.total else pagination.total }}</span>
+                        of
+                        <span class="font-medium">{{ pagination.total }}</span>
+                        results
+                    </p>
+                </div>
+                <div>
+                    <nav class="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
+                        {% if pagination.has_prev %}
+                        <a href="{{ url_for('salary_slip_generator', page=pagination.prev_num) }}" class="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0">
+                            <span class="sr-only">Previous</span>
+                            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                <path fill-rule="evenodd" d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z" clip-rule="evenodd" />
+                            </svg>
+                        </a>
+                        {% else %}
+                        <span class="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-300 ring-1 ring-inset ring-gray-300 cursor-not-allowed">
+                            <span class="sr-only">Previous</span>
+                            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                <path fill-rule="evenodd" d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z" clip-rule="evenodd" />
+                            </svg>
+                        </span>
+                        {% endif %}
+                        
+                        {% for page_num in range(1, pagination.total_pages + 1) %}
+                            {% if page_num == pagination.page %}
+                            <span aria-current="page" class="relative z-10 inline-flex items-center bg-blue-600 px-4 py-2 text-sm font-semibold text-white focus:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">{{ page_num }}</span>
+                            {% elif page_num == 1 or page_num == pagination.total_pages or (page_num >= pagination.page - 2 and page_num <= pagination.page + 2) %}
+                            <a href="{{ url_for('salary_slip_generator', page=page_num) }}" class="relative inline-flex items-center px-4 py-2 text-sm font-semibold text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0">{{ page_num }}</a>
+                            {% elif page_num == pagination.page - 3 or page_num == pagination.page + 3 %}
+                            <span class="relative inline-flex items-center px-4 py-2 text-sm font-semibold text-gray-700 ring-1 ring-inset ring-gray-300 focus:outline-offset-0">...</span>
+                            {% endif %}
+                        {% endfor %}
+                        
+                        {% if pagination.has_next %}
+                        <a href="{{ url_for('salary_slip_generator', page=pagination.next_num) }}" class="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0">
+                            <span class="sr-only">Next</span>
+                            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                <path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" />
+                            </svg>
+                        </a>
+                        {% else %}
+                        <span class="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-300 ring-1 ring-inset ring-gray-300 cursor-not-allowed">
+                            <span class="sr-only">Next</span>
+                            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                <path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" />
+                            </svg>
+                        </span>
+                        {% endif %}
+                    </nav>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        
+        {% else %}
+        <p class="text-gray-500 text-center py-8">No salary slips generated yet</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Draggable Item Template -->
+<template id="draggableItemTemplate">
+    <div class="draggable-item bg-gray-50 border border-gray-300 rounded-lg p-3 cursor-move">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="drag-handle text-gray-400 cursor-move">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M4 8a2 2 0 100-4 2 2 0 000 4zM4 14a2 2 0 100-4 2 2 0 000 4zM10 8a2 2 0 100-4 2 2 0 000 4zM10 14a2 2 0 100-4 2 2 0 000 4zM16 8a2 2 0 100-4 2 2 0 000 4zM16 14a2 2 0 100-4 2 2 0 000 4z"/>
+                    </svg>
+                </div>
+                <input type="text" class="item-name border-none bg-transparent font-medium" placeholder="Component Name">
+            </div>
+            <div class="flex items-center space-x-2">
+                <span class="text-sm text-gray-500">Rs.</span>
+                <input type="number" class="item-amount w-24 border border-gray-300 rounded px-2 py-1 text-sm" placeholder="0.00" step="0.01">
+                <button class="remove-item text-red-600 hover:text-red-800">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+<script>
+class SalarySlipGenerator {
+    constructor() {
+        this.initializeEventListeners();
+        this.initializeDragAndDrop();
+        this.loadDefaultEarningsItems();
+        this.loadDefaultDeductionsItems();
+        this.loadCompanyTemplate();
+        this.updateCalculations();
+    }
+
+    initializeEventListeners() {
+        document.getElementById('employeeSelect').addEventListener('change', this.onEmployeeSelect.bind(this));
+        document.getElementById('loadEmployeeData').addEventListener('click', this.loadEmployeeData.bind(this));
+        document.getElementById('previewSlip').addEventListener('click', this.previewSlip.bind(this));
+        document.getElementById('saveAndGenerate').addEventListener('click', this.saveAndGenerate.bind(this));
+        document.getElementById('addEarningsItem').addEventListener('click', () => this.addDraggableItem('earnings'));
+        document.getElementById('addDeductionsItem').addEventListener('click', () => this.addDraggableItem('deductions'));
+        document.getElementById('resetEmployeeForm').addEventListener('click', this.resetEmployeeForm.bind(this));
+        
+        // Add event listeners for company template fields
+        document.getElementById('companyName').addEventListener('blur', this.saveCompanyTemplate.bind(this));
+        document.getElementById('companyAddress').addEventListener('blur', this.saveCompanyTemplate.bind(this));
+    }
+
+    initializeDragAndDrop() {
+        // Initialize sortable for earnings
+        Sortable.create(document.getElementById('earningsContainer'), {
+            animation: 150,
+            ghostClass: 'opacity-50',
+            onEnd: this.updateCalculations.bind(this)
+        });
+
+        // Initialize sortable for deductions
+        Sortable.create(document.getElementById('deductionsContainer'), {
+            animation: 150,
+            ghostClass: 'opacity-50',
+            onEnd: this.updateCalculations.bind(this)
+        });
+    }
+
+    loadDefaultEarningsItems() {
+        const defaultEarnings = [
+            { name: 'Basic Salary', amount: 0 },
+            { name: 'House Rent Allowance', amount: 0 },
+            { name: 'Conveyance Allowance', amount: 0 },
+            { name: 'Medical Allowance', amount: 0 },
+            { name: 'Special Allowance', amount: 0 },
+            { name: 'Other Allowances', amount: 0 },
+            { name: 'Bonus', amount: 0 },
+            { name: 'Arrear', amount: 0 },
+            { name: 'Incentive', amount: 0 }
+        ];
+
+        defaultEarnings.forEach(item => {
+            this.addDraggableItem('earnings', item.name, item.amount);
+        });
+    }
+
+    loadDefaultDeductionsItems() {
+        const defaultDeductions = [
+            { name: 'Provident Fund', amount: 0 },
+            { name: 'ESI', amount: 0 },
+            { name: 'Income Tax', amount: 0 },
+            { name: 'TDS', amount: 0 },
+            { name: 'Professional Tax', amount: 0 },
+            { name: 'Loan Deduction', amount: 0 },
+            { name: 'Other Deductions', amount: 0 }
+        ];
+
+        defaultDeductions.forEach(item => {
+            this.addDraggableItem('deductions', item.name, item.amount);
+        });
+    }
+
+    addDraggableItem(type, name = '', amount = 0) {
+        const template = document.getElementById('draggableItemTemplate');
+        const item = template.content.cloneNode(true);
+        
+        const nameInput = item.querySelector('.item-name');
+        const amountInput = item.querySelector('.item-amount');
+        const removeBtn = item.querySelector('.remove-item');
+        
+        nameInput.value = name;
+        amountInput.value = amount;
+        
+        // Add event listeners
+        amountInput.addEventListener('input', this.updateCalculations.bind(this));
+        removeBtn.addEventListener('click', (e) => {
+            e.target.closest('.draggable-item').remove();
+            this.updateCalculations();
+        });
+        
+        const container = type === 'earnings' ? 
+            document.getElementById('earningsContainer') : 
+            document.getElementById('deductionsContainer');
+        
+        container.appendChild(item);
+        this.updateCalculations();
+    }
+
+    updateCalculations() {
+        const earningsItems = document.querySelectorAll('#earningsContainer .item-amount');
+        const deductionsItems = document.querySelectorAll('#deductionsContainer .item-amount');
+        
+        let grossEarnings = 0;
+        let totalDeductions = 0;
+        
+        earningsItems.forEach(input => {
+            grossEarnings += parseFloat(input.value) || 0;
+        });
+        
+        deductionsItems.forEach(input => {
+            totalDeductions += parseFloat(input.value) || 0;
+        });
+        
+        const netSalary = grossEarnings - totalDeductions;
+        
+        document.getElementById('grossEarnings').textContent = `Rs. ${grossEarnings.toFixed(2)}`;
+        document.getElementById('totalDeductions').textContent = `Rs. ${totalDeductions.toFixed(2)}`;
+        document.getElementById('netSalary').textContent = `Rs. ${netSalary.toFixed(2)}`;
+    }
+
+    onEmployeeSelect() {
+        const select = document.getElementById('employeeSelect');
+        const selectedOption = select.options[select.selectedIndex];
+        
+        if (selectedOption.value) {
+            // Auto-populate employee name and ID
+            document.querySelector('input[name="name"]').value = selectedOption.dataset.name;
+            document.querySelector('input[name="employee_id"]').value = 'MM' + selectedOption.dataset.id.padStart(4, '0');
+            
+            // Automatically load all employee data (bank details, salary components, etc.)
+            this.loadEmployeeData();
+        } else {
+            // Clear form if no employee selected
+            this.clearForm();
+        }
+    }
+
+    clearForm() {
+        // Clear all form fields except employee name and ID (which are set by onEmployeeSelect)
+        const form = document.getElementById('employeeForm');
+        const inputs = form.querySelectorAll('input:not([name="name"]):not([name="employee_id"]), textarea');
+        
+        inputs.forEach(input => {
+            if (input.type !== 'hidden') {
+                input.value = '';
+            }
+        });
+        
+        // Clear bank details specifically
+        const bankFields = ['bank_name', 'bank_account_number', 'ifsc_code', 'micr_code'];
+        bankFields.forEach(field => {
+            const element = document.getElementById(field);
+            if (element) {
+                element.value = '';
+            }
+        });
+        
+        // Clear attendance details
+        const attendanceFields = ['paid_days', 'lop_days'];
+        attendanceFields.forEach(field => {
+            const element = document.querySelector(`input[name="${field}"]`);
+            if (element) {
+                element.value = field === 'paid_days' ? '30' : '0'; // Reset to defaults
+            }
+        });
+        
+        // Clear salary components
+        const salaryInputs = document.querySelectorAll('.item-amount');
+        salaryInputs.forEach(input => {
+            input.value = '0';
+        });
+        
+        // Update calculations
+        this.updateCalculations();
+    }
+
+    showToast(message, type = 'info') {
+        // Create toast notification
+        const toast = document.createElement('div');
+        toast.className = `fixed top-4 right-4 z-50 px-6 py-3 rounded-lg shadow-lg text-white transition-all duration-300 transform translate-x-full`;
+        
+        // Set color based on type
+        switch(type) {
+            case 'success':
+                toast.className += ' bg-green-500';
+                break;
+            case 'error':
+                toast.className += ' bg-red-500';
+                break;
+            case 'info':
+            default:
+                toast.className += ' bg-blue-500';
+                break;
+        }
+        
+        toast.textContent = message;
+        document.body.appendChild(toast);
+        
+        // Animate in
+        setTimeout(() => {
+            toast.classList.remove('translate-x-full');
+        }, 100);
+        
+        // Remove after 3 seconds
+        setTimeout(() => {
+            toast.classList.add('translate-x-full');
+            setTimeout(() => {
+                document.body.removeChild(toast);
+            }, 300);
+        }, 3000);
+    }
+
+    async loadEmployeeData() {
+        const employeeId = document.getElementById('employeeSelect').value;
+        if (!employeeId) {
+            alert('Please select an employee first');
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/employee-salary-details/${employeeId}`);
+            const data = await response.json();
+            
+            if (data.success) {
+                this.populateForm(data.employee);
+                this.populateBankDetails(data.bank_details);
+                this.populateAttendanceDetails(data.attendance);
+                this.populateSalaryComponents(data.earnings, data.deductions);
+                
+                // Show success message
+                this.showToast('Employee data loaded successfully!', 'success');
+            } else {
+                console.log('No existing data found, using defaults');
+                // Clear all fields when no data found
+                this.populateBankDetails(null);
+                this.populateAttendanceDetails(null);
+                this.showToast('No previous salary data found for this employee', 'info');
+            }
+        } catch (error) {
+            console.error('Error loading employee data:', error);
+            this.showToast('Error loading employee data', 'error');
+        }
+    }
+
+    populateForm(data) {
+        const form = document.getElementById('employeeForm');
+        const inputs = form.querySelectorAll('input, textarea');
+        
+        inputs.forEach(input => {
+            if (data[input.name] !== undefined) {
+                input.value = data[input.name] || '';
+            }
+        });
+    }
+
+    populateBankDetails(bankData) {
+        // Always clear bank details first, then populate if data exists
+        const bankFields = ['bank_name', 'bank_account_number', 'ifsc_code', 'micr_code'];
+        bankFields.forEach(field => {
+            const element = document.getElementById(field);
+            if (element) {
+                // Clear first, then set value if exists
+                element.value = (bankData && bankData[field]) ? bankData[field] : '';
+            }
+        });
+    }
+
+    populateAttendanceDetails(attendanceData) {
+        // Always clear attendance details first, then populate if data exists
+        const paidDaysElement = document.querySelector('input[name="paid_days"]');
+        const lopDaysElement = document.querySelector('input[name="lop_days"]');
+        
+        if (paidDaysElement) {
+            paidDaysElement.value = (attendanceData && attendanceData.paid_days !== undefined) ? attendanceData.paid_days : 30;
+        }
+        
+        if (lopDaysElement) {
+            lopDaysElement.value = (attendanceData && attendanceData.lop_days !== undefined) ? attendanceData.lop_days : 0;
+        }
+    }
+
+    populateSalaryComponents(earningsData, deductionsData) {
+        // Update earnings
+        const earningsItems = document.querySelectorAll('#earningsContainer .draggable-item');
+        earningsItems.forEach(item => {
+            const nameInput = item.querySelector('.item-name');
+            const amountInput = item.querySelector('.item-amount');
+            const fieldName = this.getFieldName(nameInput.value);
+            
+            if (earningsData && earningsData[fieldName] !== undefined) {
+                amountInput.value = earningsData[fieldName] || 0;
+            }
+        });
+
+        // Update deductions
+        const deductionsItems = document.querySelectorAll('#deductionsContainer .draggable-item');
+        deductionsItems.forEach(item => {
+            const nameInput = item.querySelector('.item-name');
+            const amountInput = item.querySelector('.item-amount');
+            const fieldName = this.getFieldName(nameInput.value);
+            
+            if (deductionsData && deductionsData[fieldName] !== undefined) {
+                amountInput.value = deductionsData[fieldName] || 0;
+            }
+        });
+
+        this.updateCalculations();
+    }
+
+    getFieldName(displayName) {
+        // Convert display name to database field name
+        const fieldMap = {
+            'Basic Salary': 'basic_salary',
+            'House Rent Allowance': 'house_rent_allowance',
+            'Conveyance Allowance': 'conveyance_allowance',
+            'Medical Allowance': 'medical_allowance',
+            'Special Allowance': 'special_allowance',
+            'Other Allowances': 'other_allowances',
+            'Bonus': 'bonus',
+            'Arrear': 'arrear',
+            'Incentive': 'incentive',
+            'Provident Fund': 'provident_fund',
+            'ESI': 'esi',
+            'Income Tax': 'income_tax',
+            'TDS': 'tds',
+            'Professional Tax': 'professional_tax',
+            'Loan Deduction': 'loan_deduction',
+            'Other Deductions': 'other_deductions'
+        };
+        
+        return fieldMap[displayName] || displayName.toLowerCase().replace(/\s+/g, '_');
+    }
+
+    async previewSlip() {
+        const data = this.collectFormData();
+        
+        if (!data.user_id) {
+            alert('Please select an employee first');
+            return;
+        }
+        
+        try {
+            const response = await fetch('/api/preview-salary-slip', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(data)
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                this.showPreviewModal(result.preview_data);
+            } else {
+                alert('Error generating preview: ' + result.error);
+            }
+        } catch (error) {
+            alert('Error generating preview: ' + error.message);
+        }
+    }
+
+    showPreviewModal(previewData) {
+        // Create modal HTML using Tailwind CSS
+        const modalHtml = `
+        <div id="previewModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+            <div class="relative top-20 mx-auto p-5 border w-11/12 max-w-6xl shadow-lg rounded-md bg-white">
+                <!-- Modal Header -->
+                <div class="flex justify-between items-center pb-3 border-b">
+                    <h3 class="text-xl font-bold text-gray-900">Salary Slip Preview</h3>
+                    <button onclick="closePreviewModal()" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">&times;</button>
+                </div>
+                
+                <!-- Modal Body -->
+                <div class="mt-4 max-h-96 overflow-y-auto">
+                    <div class="salary-slip-preview bg-white p-8 border border-gray-300">
+                        <!-- Company Header -->
+                        <div class="text-center mb-6">
+                            <h3 class="text-2xl font-bold text-blue-600 mb-1">${previewData.company_name}</h3>
+                            <h5 class="text-lg font-semibold text-gray-700 mb-3">SALARY SLIP</h5>
+                        </div>
+
+                        <!-- Pay Period and Employee Info -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                            <div>
+                                <table class="w-full text-sm">
+                                    <tr class="border-b"><td class="font-semibold py-1">Employee Name:</td><td class="py-1">${previewData.employee.name}</td></tr>
+                                    <tr class="border-b"><td class="font-semibold py-1">Employee ID:</td><td class="py-1">${previewData.employee.employee_id}</td></tr>
+                                    <tr class="border-b"><td class="font-semibold py-1">Department:</td><td class="py-1">${previewData.employee.department || 'N/A'}</td></tr>
+                                    <tr class="border-b"><td class="font-semibold py-1">Designation:</td><td class="py-1">${previewData.employee.designation || 'N/A'}</td></tr>
+                                </table>
+                            </div>
+                            <div>
+                                <table class="w-full text-sm">
+                                    <tr class="border-b"><td class="font-semibold py-1">Pay Period:</td><td class="py-1">${new Date(previewData.pay_period.year, previewData.pay_period.month - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</td></tr>
+                                    <tr class="border-b"><td class="font-semibold py-1">Pay Date:</td><td class="py-1">${new Date(previewData.pay_period.pay_date).toLocaleDateString()}</td></tr>
+                                    <tr class="border-b"><td class="font-semibold py-1">Paid Days:</td><td class="py-1">${previewData.attendance.paid_days}</td></tr>
+                                    <tr class="border-b"><td class="font-semibold py-1">LOP Days:</td><td class="py-1">${previewData.attendance.lop_days}</td></tr>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Earnings and Deductions -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                            <div>
+                                <h6 class="text-green-600 font-bold mb-3">EARNINGS</h6>
+                                <table class="w-full border border-gray-300 text-sm">
+                                    <thead class="bg-gray-100">
+                                        <tr><th class="border border-gray-300 px-2 py-1 text-left">Component</th><th class="border border-gray-300 px-2 py-1 text-right">Amount</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        ${Object.entries(previewData.earnings).map(([key, value]) => 
+                                            `<tr><td class="border border-gray-300 px-2 py-1">${key}</td><td class="border border-gray-300 px-2 py-1 text-right">₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>`
+                                        ).join('')}
+                                        <tr class="bg-green-100"><td class="border border-gray-300 px-2 py-1 font-bold">Gross Earnings</td><td class="border border-gray-300 px-2 py-1 text-right font-bold">₹${previewData.totals.gross_earnings.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div>
+                                <h6 class="text-red-600 font-bold mb-3">DEDUCTIONS</h6>
+                                <table class="w-full border border-gray-300 text-sm">
+                                    <thead class="bg-gray-100">
+                                        <tr><th class="border border-gray-300 px-2 py-1 text-left">Component</th><th class="border border-gray-300 px-2 py-1 text-right">Amount</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        ${Object.entries(previewData.deductions).map(([key, value]) => 
+                                            `<tr><td class="border border-gray-300 px-2 py-1">${key}</td><td class="border border-gray-300 px-2 py-1 text-right">₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>`
+                                        ).join('')}
+                                        <tr class="bg-red-100"><td class="border border-gray-300 px-2 py-1 font-bold">Total Deductions</td><td class="border border-gray-300 px-2 py-1 text-right font-bold">₹${previewData.totals.total_deductions.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Net Payable -->
+                        <div class="mb-6">
+                            <div class="bg-blue-100 border border-blue-300 rounded-lg p-4 text-center">
+                                <h4 class="text-xl font-bold text-blue-800">Net Payable: ₹${previewData.totals.net_salary.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h4>
+                                <p class="text-blue-700 mt-2 italic">${previewData.amount_in_words}</p>
+                            </div>
+                        </div>
+
+                        <!-- Bank Details -->
+                        <div>
+                            <h6 class="font-bold mb-2">Bank Details:</h6>
+                            <p class="text-sm mb-1"><strong>Bank:</strong> ${previewData.bank_details.bank_name || 'Not provided'}</p>
+                            <p class="text-sm mb-1"><strong>Account Number:</strong> ${previewData.bank_details.bank_account_number || 'Not provided'}</p>
+                            <p class="text-sm"><strong>IFSC Code:</strong> ${previewData.bank_details.ifsc_code || 'Not provided'}</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Modal Footer -->
+                <div class="flex justify-end space-x-3 pt-4 border-t mt-4">
+                    <button onclick="closePreviewModal()" class="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600 transition-colors">Close</button>
+                    <button onclick="window.print()" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors">Print Preview</button>
+                </div>
+            </div>
+        </div>`;
+
+        // Remove existing modal if any
+        const existingModal = document.getElementById('previewModal');
+        if (existingModal) {
+            existingModal.remove();
+        }
+
+        // Add modal to body
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+        // Add close function to window for onclick handlers
+        window.closePreviewModal = function() {
+            const modal = document.getElementById('previewModal');
+            if (modal) {
+                modal.remove();
+            }
+        };
+
+        // Close modal when clicking outside
+        document.getElementById('previewModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                window.closePreviewModal();
+            }
+        });
+
+        // Close modal on escape key
+        const escapeHandler = function(e) {
+            if (e.key === 'Escape') {
+                window.closePreviewModal();
+                document.removeEventListener('keydown', escapeHandler);
+            }
+        };
+        document.addEventListener('keydown', escapeHandler);
+    }
+
+    async saveAndGenerate() {
+        const data = this.collectFormData();
+        
+        try {
+            const response = await fetch('/api/generate-salary-slip', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(data)
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                this.showToast('Salary slip generated successfully! PDF download will start automatically.', 'success');
+                
+                // Open view page in new tab
+                window.open(`/salary-slip/view/${result.slip_id}`, '_blank');
+                
+                // Automatically download PDF
+                if (result.pdf_url) {
+                    // Create a temporary link to trigger download
+                    const downloadLink = document.createElement('a');
+                    downloadLink.href = result.pdf_url;
+                    downloadLink.style.display = 'none';
+                    document.body.appendChild(downloadLink);
+                    downloadLink.click();
+                    document.body.removeChild(downloadLink);
+                }
+                
+                // Reload to update recent slips
+                setTimeout(() => {
+                    location.reload();
+                }, 1000);
+            } else {
+                this.showToast('Error: ' + result.message, 'error');
+            }
+        } catch (error) {
+            this.showToast('Error generating salary slip: ' + error.message, 'error');
+        }
+    }
+
+    collectFormData() {
+        const formData = new FormData(document.getElementById('employeeForm'));
+        const data = Object.fromEntries(formData.entries());
+        
+        // Add salary components
+        const earningsItems = document.querySelectorAll('#earningsContainer .draggable-item');
+        const deductionsItems = document.querySelectorAll('#deductionsContainer .draggable-item');
+        
+        earningsItems.forEach(item => {
+            const name = item.querySelector('.item-name').value;
+            const amount = parseFloat(item.querySelector('.item-amount').value) || 0;
+            const fieldName = this.getFieldName(name);
+            data[fieldName] = amount;
+        });
+        
+        deductionsItems.forEach(item => {
+            const name = item.querySelector('.item-name').value;
+            const amount = parseFloat(item.querySelector('.item-amount').value) || 0;
+            const fieldName = this.getFieldName(name);
+            data[fieldName] = amount;
+        });
+        
+        // Add other required fields
+        data.user_id = document.getElementById('employeeSelect').value;
+        data.pay_period_month = document.getElementById('payMonth').value;
+        data.pay_period_year = document.getElementById('payYear').value;
+        data.company_name = document.getElementById('companyName').value;
+        data.company_address = document.getElementById('companyAddress').value;
+        
+        return data;
+    }
+
+    resetEmployeeForm() {
+        document.getElementById('employeeForm').reset();
+        document.getElementById('employeeSelect').value = '';
+        
+        // Reset salary components to 0
+        document.querySelectorAll('.item-amount').forEach(input => {
+            input.value = 0;
+        });
+        
+        this.updateCalculations();
+    }
+
+    async loadCompanyTemplate() {
+        try {
+            const response = await fetch('/api/company-template');
+            const data = await response.json();
+            
+            if (data.success && data.template) {
+                document.getElementById('companyName').value = data.template.company_name || 'Motion Modexys Private Limited';
+                document.getElementById('companyAddress').value = data.template.company_address || 'New Lohamandi Harmada Jaipur Rajasthan 302017 India';
+            }
+        } catch (error) {
+            console.error('Error loading company template:', error);
+            // Use default values if loading fails
+            document.getElementById('companyName').value = 'Motion Modexys Private Limited';
+            document.getElementById('companyAddress').value = 'New Lohamandi Harmada Jaipur Rajasthan 302017 India';
+        }
+    }
+
+    async saveCompanyTemplate() {
+        const companyName = document.getElementById('companyName').value.trim();
+        const companyAddress = document.getElementById('companyAddress').value.trim();
+        
+        if (!companyName) {
+            this.showToast('Company name is required', 'error');
+            return;
+        }
+        
+        try {
+            const response = await fetch('/api/save-company-template', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    company_name: companyName,
+                    company_address: companyAddress
+                })
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                this.showToast('Company template saved successfully', 'success');
+            } else {
+                this.showToast('Error saving company template: ' + result.error, 'error');
+            }
+        } catch (error) {
+            console.error('Error saving company template:', error);
+            this.showToast('Error saving company template', 'error');
+        }
+    }
+}
+
+// Initialize the application
+document.addEventListener('DOMContentLoaded', () => {
+    new SalarySlipGenerator();
+});
+</script>
+
+<style>
+.draggable-item {
+    transition: all 0.2s ease;
+}
+
+.draggable-item:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+.sortable-ghost {
+    opacity: 0.5;
+}
+
+.drag-handle {
+    cursor: grab;
+}
+
+.drag-handle:active {
+    cursor: grabbing;
+}
+
+/* Professional color scheme */
+.bg-green-600 { background-color: #059669; }
+.bg-green-700 { background-color: #047857; }
+.bg-red-600 { background-color: #DC2626; }
+.bg-red-700 { background-color: #B91C1C; }
+.hover\\:bg-green-700:hover { background-color: #047857; }
+.hover\\:bg-red-700:hover { background-color: #B91C1C; }
+</style>
+
+{% endblock %} 

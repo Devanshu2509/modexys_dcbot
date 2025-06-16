@@ -1,0 +1,372 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-16 h-16 bg-blue-100 rounded-full mb-4">
+                <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                </svg>
+            </div>
+            <h1 class="text-4xl font-bold text-gray-900 mb-2">Leave Management</h1>
+            <p class="text-xl text-gray-600 mb-6">
+                {% if current_user.role in ['admin', 'hr', 'management'] %}
+                    Manage all employee leave requests
+                {% else %}
+                    Track and manage your leave requests
+                {% endif %}
+            </p>
+            <a href="{{ url_for('request_leave') }}" class="inline-flex items-center px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold rounded-xl hover:from-blue-700 hover:to-indigo-700 focus:outline-none focus:ring-4 focus:ring-blue-500/20 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5">
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                </svg>
+                                Request Leave
+            </a>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="bg-white rounded-2xl shadow-lg border border-gray-100 p-6 mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Status</label>
+            <select class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" id="statusFilter">
+                <option value="">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Start Date</label>
+            <input type="date" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" id="startDateFilter">
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">End Date</label>
+            <input type="date" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" id="endDateFilter">
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">&nbsp;</label>
+            <button class="w-full px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors" id="clearFilters">
+                <svg class="w-4 h-4 inline mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                Clear Filters
+            </button>
+            </div>
+        </div>
+
+        <!-- Leave Requests -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {% for leave in leaves %}
+            <div class="leave-card bg-white rounded-2xl shadow-lg border border-gray-100 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1" 
+                 data-status="{{ leave.status }}"
+                 data-start-date="{{ leave.start_date.strftime('%Y-%m-%d') }}"
+                 data-end-date="{{ leave.end_date.strftime('%Y-%m-%d') }}">
+        <div class="p-6">
+            <div class="flex justify-between items-start mb-4">
+                <div class="flex items-center space-x-3">
+                    <span class="px-2 py-1 text-xs font-medium rounded-full
+                        {% if leave.status == 'approved' %}bg-green-100 text-green-800
+                        {% elif leave.status == 'rejected' %}bg-red-100 text-red-800
+                        {% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                        {{ leave.status.title() }}
+                    </span>
+                    <span class="text-sm text-gray-600">
+                        {{ leave.start_date.strftime('%b %d') }} - {{ leave.end_date.strftime('%b %d, %Y') }}
+                    </span>
+                </div>
+                {% if current_user.role in ['admin', 'hr', 'management'] and leave.status == 'pending' %}
+                <div class="relative">
+                    <button class="p-1 text-gray-400 hover:text-gray-600 focus:outline-none" onclick="toggleLeaveDropdown('{{ leave.id }}')">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"></path>
+                        </svg>
+                    </button>
+                    <div id="leave-dropdown-{{ leave.id }}" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg z-10 border border-gray-200">
+                        <a href="#" onclick="approveLeave('{{ leave.id }}')" class="block px-4 py-2 text-sm text-green-700 hover:bg-green-50 flex items-center">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            Approve
+                        </a>
+                        <a href="#" onclick="showRejectModal('{{ leave.id }}')" class="block px-4 py-2 text-sm text-red-700 hover:bg-red-50 flex items-center">
+                            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                            Reject
+                        </a>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            
+            <div class="mb-4">
+                <h3 class="text-lg font-semibold text-gray-900 flex items-center mb-2">
+                    <svg class="w-4 h-4 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                    </svg>
+                    {{ leave.user_name or 'Unknown User' }}
+                    {% if current_user.role in ['admin', 'hr', 'management'] %}
+                        <span class="text-sm text-gray-500 ml-2">({{ leave.user_id }})</span>
+                    {% endif %}
+                </h3>
+                <p class="text-gray-600">{{ leave.reason }}</p>
+            </div>
+            
+            <div class="grid grid-cols-3 gap-4 py-4 bg-gray-50 rounded-lg mb-4">
+                <div class="text-center">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide">Duration</p>
+                    <p class="font-bold text-gray-900 mt-1">{{ (leave.end_date - leave.start_date).days + 1 }} days</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide">Submitted</p>
+                    <p class="font-bold text-gray-900 mt-1">{{ leave.created_at.strftime('%m/%d') }}</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide">Status</p>
+                    <p class="font-bold mt-1 
+                        {% if leave.status == 'approved' %}text-green-600
+                        {% elif leave.status == 'rejected' %}text-red-600
+                        {% else %}text-yellow-600{% endif %}">
+                        {{ leave.status.title() }}
+                    </p>
+                </div>
+            </div>
+            
+            {% if leave.approved_by %}
+            <div class="pt-4 border-t border-gray-200">
+                <p class="text-sm text-gray-600 flex items-center">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    {% if leave.status == 'approved' %}Approved{% else %}Rejected{% endif %} by: 
+                    <span class="font-medium text-gray-900 ml-1">{{ leave.approved_by_name or 'Unknown Admin' }}</span>
+                    {% if leave.updated_at %}
+                        <span class="text-gray-400 ml-2">on {{ leave.updated_at.strftime('%b %d, %Y at %I:%M %p') }}</span>
+                    {% endif %}
+                </p>
+            </div>
+            {% endif %}
+            
+            {% if leave.rejection_reason %}
+            <div class="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
+                <p class="text-sm text-red-700 flex items-start">
+                    <svg class="w-4 h-4 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.664-.833-2.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
+                    </svg>
+                    <span>{{ leave.rejection_reason }}</span>
+                </p>
+            </div>
+            {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if not leaves %}
+        <div class="text-center py-16">
+            <svg class="w-24 h-24 mx-auto text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+            </svg>
+            <h3 class="text-xl font-medium text-gray-900 mb-2">No leave requests found</h3>
+            <p class="text-gray-500 mb-6">
+                {% if current_user.role in ['admin', 'hr', 'management'] %}
+                    No leave requests have been submitted yet.
+                {% else %}
+                    You haven't submitted any leave requests yet.
+                {% endif %}
+            </p>
+            <a href="{{ url_for('request_leave') }}" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                </svg>
+                Request Leave
+            </a>
+        </div>
+        {% endif %}
+
+        <!-- Reject Leave Modal -->
+        <div id="rejectLeaveModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+            <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+                <div class="mt-3">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-medium text-gray-900">Reject Leave Request</h3>
+                        <button type="button" class="text-gray-400 hover:text-gray-600" onclick="closeRejectModal()">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="mb-4">
+                        <label for="rejectionReason" class="block text-sm font-medium text-gray-700 mb-2">Reason for rejection:</label>
+                        <textarea class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                                  id="rejectionReason" rows="3" 
+                                  placeholder="Please provide a reason for rejecting this leave request..."></textarea>
+                    </div>
+                    <div class="flex justify-end space-x-3">
+                        <button type="button" class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500" onclick="closeRejectModal()">
+                            Cancel
+                        </button>
+                        <button type="button" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500" onclick="rejectLeave()">
+                            Reject Leave
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentLeaveId = null;
+
+// Filter functionality
+document.getElementById('statusFilter').addEventListener('change', filterLeaves);
+document.getElementById('startDateFilter').addEventListener('change', filterLeaves);
+document.getElementById('endDateFilter').addEventListener('change', filterLeaves);
+document.getElementById('clearFilters').addEventListener('click', clearFilters);
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', function(event) {
+    const dropdowns = document.querySelectorAll('[id^="leave-dropdown-"]');
+    dropdowns.forEach(dropdown => {
+        if (!dropdown.contains(event.target) && !dropdown.previousElementSibling.contains(event.target)) {
+            dropdown.classList.add('hidden');
+        }
+    });
+});
+
+function toggleLeaveDropdown(leaveId) {
+    const dropdown = document.getElementById(`leave-dropdown-${leaveId}`);
+    const allDropdowns = document.querySelectorAll('[id^="leave-dropdown-"]');
+    
+    // Close all other dropdowns
+    allDropdowns.forEach(d => {
+        if (d !== dropdown) {
+            d.classList.add('hidden');
+        }
+    });
+    
+    // Toggle current dropdown
+    dropdown.classList.toggle('hidden');
+}
+
+function filterLeaves() {
+    const statusFilter = document.getElementById('statusFilter').value;
+    const startDateFilter = document.getElementById('startDateFilter').value;
+    const endDateFilter = document.getElementById('endDateFilter').value;
+    
+    const leaves = document.querySelectorAll('.leave-card');
+    
+    leaves.forEach(leave => {
+        const status = leave.dataset.status;
+        const startDate = leave.dataset.startDate;
+        const endDate = leave.dataset.endDate;
+        
+        const statusMatch = !statusFilter || status === statusFilter;
+        const startDateMatch = !startDateFilter || startDate >= startDateFilter;
+        const endDateMatch = !endDateFilter || endDate <= endDateFilter;
+        
+        if (statusMatch && startDateMatch && endDateMatch) {
+            leave.style.display = 'block';
+        } else {
+            leave.style.display = 'none';
+        }
+    });
+}
+
+function clearFilters() {
+    document.getElementById('statusFilter').value = '';
+    document.getElementById('startDateFilter').value = '';
+    document.getElementById('endDateFilter').value = '';
+    filterLeaves();
+}
+
+function approveLeave(leaveId) {
+    if (confirm('Are you sure you want to approve this leave request?')) {
+        fetch(`/api/leaves/${leaveId}/approve`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => {
+            console.log('Approve response status:', response.status);
+            return response.json();
+        })
+        .then(data => {
+            console.log('Approve response data:', data);
+            if (data.success) {
+                alert('Leave request approved successfully!');
+                location.reload();
+            } else {
+                alert(`Error approving leave request: ${data.error || 'Unknown error'}`);
+            }
+        })
+        .catch(error => {
+            console.error('Approve error:', error);
+            alert(`Error approving leave request: ${error.message || 'Network error'}`);
+        });
+    }
+}
+
+function showRejectModal(leaveId) {
+    currentLeaveId = leaveId;
+    document.getElementById('rejectionReason').value = '';
+    document.getElementById('rejectLeaveModal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeRejectModal() {
+    document.getElementById('rejectLeaveModal').classList.add('hidden');
+    document.body.style.overflow = 'auto';
+    currentLeaveId = null;
+}
+
+function rejectLeave() {
+    const reason = document.getElementById('rejectionReason').value.trim();
+    
+    if (!reason) {
+        alert('Please provide a reason for rejection.');
+        return;
+    }
+    
+    fetch(`/api/leaves/${currentLeaveId}/reject`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ reason: reason })
+    })
+    .then(response => {
+        console.log('Reject response status:', response.status);
+        return response.json();
+    })
+    .then(data => {
+        console.log('Reject response data:', data);
+        if (data.success) {
+            alert('Leave request rejected successfully!');
+            closeRejectModal();
+            location.reload();
+        } else {
+            alert(`Error rejecting leave request: ${data.error || 'Unknown error'}`);
+        }
+    })
+    .catch(error => {
+        console.error('Reject error:', error);
+        alert(`Error rejecting leave request: ${error.message || 'Network error'}`);
+    });
+}
+
+// Close modal when clicking outside
+document.getElementById('rejectLeaveModal').addEventListener('click', function(event) {
+    if (event.target === this) {
+        closeRejectModal();
+    }
+});
+</script>
+{% endblock %} 

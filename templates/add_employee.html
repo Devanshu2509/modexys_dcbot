@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from 'components/form_fields.html' import text_field, email_field, date_field, number_field, select_field %}
+
+{% block content %}
+<div class="flex justify-between flex-wrap md:flex-nowrap items-center pt-3 pb-2 mb-3 border-b border-gray-200">
+    <h1 class="text-3xl font-bold text-gray-900">Add New Employee</h1>
+    <div class="flex space-x-2 mb-2 md:mb-0">
+        <a href="{{ url_for('employees') }}" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+            </svg>
+            <span>Back to Employees</span>
+        </a>
+    </div>
+</div>
+
+<div class="max-w-4xl mx-auto">
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h3 class="text-lg font-semibold text-gray-900">Employee Information</h3>
+            <p class="text-sm text-gray-600 mt-1">Fill in the details to add a new employee to the system</p>
+        </div>
+        
+        <form method="POST" class="px-6 py-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Basic Information -->
+                <div class="space-y-4">
+                    <h4 class="text-md font-medium text-gray-900 mb-4">Basic Information</h4>
+                    
+                    {{ text_field('name', 'Full Name', '', 'Enter employee full name', required=true) }}
+                    
+                    {{ email_field('email', 'Email Address', '', 'employee@company.com', required=true) }}
+                    
+                    {{ text_field('discord_id', 'Discord ID', '', 'Optional - for Discord integration') }}
+                    
+                    {{ date_field('join_date', 'Join Date', '', required=true) }}
+                    
+                    {{ date_field('birth_date', 'Birth Date', '') }}
+                </div>
+                
+                <!-- Work Information -->
+                <div class="space-y-4">
+                    <h4 class="text-md font-medium text-gray-900 mb-4">Work Information</h4>
+                    
+                    {{ select_field('role', 'Role', [
+                        {'value': 'employee', 'text': 'Employee'},
+                        {'value': 'hr', 'text': 'HR'},
+                        {'value': 'management', 'text': 'Management'},
+                        {'value': 'admin', 'text': 'Admin'}
+                    ], '', required=true) }}
+                    
+                    {{ select_field('department', 'Department', [
+                        'IT',
+                        'HR',
+                        'Finance',
+                        'Marketing',
+                        'Operations',
+                        'Sales',
+                        'Support',
+                        'Management'
+                    ], '', required=true) }}
+                    
+                    {% if current_user.role in ['admin', 'hr'] %}
+                    {{ number_field('salary', 'Salary', '', 'Enter monthly salary', min='0', step='0.01') }}
+                    {% endif %}
+                </div>
+            </div>
+            
+            <!-- Guidelines -->
+            <div class="mt-8 p-4 bg-blue-50 rounded-lg">
+                <h4 class="text-sm font-medium text-blue-900 mb-2">Guidelines:</h4>
+                <ul class="text-sm text-blue-800 space-y-1">
+                    <li>• Full name should match official documents</li>
+                    <li>• Email address will be used for system login</li>
+                    <li>• Discord ID is optional but recommended for bot integration</li>
+                    <li>• Salary information is confidential and only visible to HR/Admin</li>
+                    <li>• All required fields must be filled before submission</li>
+                </ul>
+            </div>
+            
+            <!-- Form Actions -->
+            <div class="flex justify-end space-x-3 mt-8 pt-6 border-t border-gray-200">
+                <a href="{{ url_for('employees') }}" class="px-6 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+                    Cancel
+                </a>
+                <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    Add Employee
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Form validation
+document.querySelector('form').addEventListener('submit', function(e) {
+    const requiredFields = this.querySelectorAll('[required]');
+    let isValid = true;
+    
+    requiredFields.forEach(field => {
+        if (!field.value.trim()) {
+            field.classList.add('border-red-500');
+            isValid = false;
+        } else {
+            field.classList.remove('border-red-500');
+        }
+    });
+    
+    if (!isValid) {
+        e.preventDefault();
+        alert('Please fill in all required fields.');
+    }
+});
+
+// Email validation
+document.querySelector('input[name="email"]').addEventListener('blur', function() {
+    const email = this.value;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    
+    if (email && !emailRegex.test(email)) {
+        this.classList.add('border-red-500');
+        this.setCustomValidity('Please enter a valid email address');
+    } else {
+        this.classList.remove('border-red-500');
+        this.setCustomValidity('');
+    }
+});
+
+// Salary field formatting
+const salaryField = document.querySelector('input[name="salary"]');
+if (salaryField) {
+    salaryField.addEventListener('blur', function() {
+        if (this.value) {
+            this.value = parseFloat(this.value).toFixed(2);
+        }
+    });
+}
+</script>
+{% endblock %} 

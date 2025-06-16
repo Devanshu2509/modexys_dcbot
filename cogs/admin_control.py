@@ -114,9 +114,9 @@ class AdminControl(commands.Cog):
 
             embed.add_field(
                 name="🔧 Available Commands",
-                value="`/cog_status` - View cog status\n"
-                      "`/cog_enable` - Enable a cog\n"
-                      "`/cog_disable` - Disable a cog\n"
+                value="`/cog-status` - View cog status\n"
+                      "`/cog-enable` - Enable a cog\n"
+                      "`/cog-disable` - Disable a cog\n"
                       "`/command_status` - View command status\n"
                       "`/command_enable` - Enable a command\n"
                       "`/command_disable` - Disable a command\n"
@@ -135,7 +135,7 @@ class AdminControl(commands.Cog):
             logger.error(f"Error in admin_panel command: {e}")
             await interaction.response.send_message("❌ An error occurred.", ephemeral=True)
 
-    @app_commands.command(name="cog_status", description="View status of all cogs")
+    @app_commands.command(name="cog-status", description="View status of all cogs")
     async def cog_status(self, interaction: discord.Interaction):
         try:
             if not self.is_admin(interaction.user):
@@ -183,7 +183,7 @@ class AdminControl(commands.Cog):
             logger.error(f"Error in cog_status command: {e}")
             await interaction.response.send_message("❌ An error occurred.", ephemeral=True)
 
-    @app_commands.command(name="cog_disable", description="Disable a cog")
+    @app_commands.command(name="cog-disable", description="Disable a cog")
     @app_commands.describe(cog_name="Name of the cog to disable")
     async def cog_disable(self, interaction: discord.Interaction, cog_name: str):
         try:
@@ -230,7 +230,7 @@ class AdminControl(commands.Cog):
             logger.error(f"Error in cog_disable command: {e}")
             await interaction.response.send_message("❌ An error occurred while disabling the cog.", ephemeral=True)
 
-    @app_commands.command(name="cog_enable", description="Enable a cog")
+    @app_commands.command(name="cog-enable", description="Enable a cog")
     @app_commands.describe(cog_name="Name of the cog to enable")
     async def cog_enable(self, interaction: discord.Interaction, cog_name: str):
         try:
@@ -343,7 +343,7 @@ class AdminControl(commands.Cog):
                 return
 
             # Prevent disabling admin commands
-            admin_commands = ['admin_panel', 'cog_status', 'cog_enable', 'cog_disable', 'command_status', 'command_enable', 'command_disable', 'add_admin', 'remove_admin', 'reload_cog']
+            admin_commands = ['admin_panel', 'cog-status', 'cog-enable', 'cog-disable', 'command_status', 'command_enable', 'command_disable', 'add_admin', 'remove_admin', 'reload_cog']
             if command_name in admin_commands:
                 await interaction.response.send_message("❌ Cannot disable admin control commands.", ephemeral=True)
                 return

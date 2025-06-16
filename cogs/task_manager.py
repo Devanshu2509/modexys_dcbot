@@ -124,9 +124,24 @@ class TaskManager(commands.Cog):
         
         status_info = STATUS_INFO.get(status, STATUS_INFO['pending'])
         
+        # Get project name
+        project_name = "Unknown Project"
+        if hasattr(task, 'project') and task.project:
+            project_name = task.project.name
+        elif hasattr(task, 'project_id') and task.project_id:
+            # Fetch project name if not loaded
+            session = get_db_session()
+            try:
+                from models.database import Project
+                project = session.query(Project).filter_by(id=task.project_id).first()
+                if project:
+                    project_name = project.name
+            finally:
+                session.close()
+        
         embed = discord.Embed(
             title=f"{status_info['emoji']} Task #{task.id}: {task.title}",
-            description=f"**Task Management System** 📋\n*Professional task tracking and assignment*",
+            description=f"**Project: {project_name}** 📋\n*Professional task tracking and assignment*",
             color=status_info['color'],
             timestamp=task.deadline if task.deadline else datetime.utcnow()
         )
@@ -172,6 +187,7 @@ class TaskManager(commands.Cog):
 
     @app_commands.command(name="create_task", description="Create a new task with professional assignment (Manager/Admin only)")
     @app_commands.describe(
+        project_id="Project ID to attach this task to",
         assignee="Team member to assign the task to",
         title="Clear and descriptive task title",
         description="Detailed task description with requirements",
@@ -187,6 +203,7 @@ class TaskManager(commands.Cog):
     async def create_task(
         self, 
         interaction: discord.Interaction, 
+        project_id: int,
         assignee: discord.Member, 
         title: str, 
         description: str, 
@@ -257,6 +274,35 @@ class TaskManager(commands.Cog):
                 return
 
             session = get_db_session()
+            
+            # Validate project exists and is active
+            from models.database import Project
+            project = session.query(Project).filter_by(id=project_id).first()
+            if not project:
+                error_embed = discord.Embed(
+                    title="❌ Project Not Found",
+                    description=f"**No project found with ID: #{project_id}**\n*Please check the project ID and try again.*",
+                    color=TASK_VISUALS['error_color']
+                )
+                error_embed.set_thumbnail(url="https://media.giphy.com/media/14uQ3cOFteDaU/giphy.gif")
+                error_embed.add_field(
+                    name="💡 Tip", 
+                    value="Use `/list_projects` to view all available projects with their IDs!", 
+                    inline=False
+                )
+                await interaction.response.send_message(embed=error_embed, ephemeral=True)
+                return
+            
+            if project.status not in ['planning', 'active']:
+                error_embed = discord.Embed(
+                    title="⚠️ Project Not Available",
+                    description=f"**Project '{project.name}' is {project.status}!**\n*Tasks can only be added to active or planning projects.*",
+                    color=TASK_VISUALS['warning_color']
+                )
+                error_embed.set_thumbnail(url="https://media.giphy.com/media/l2JdU2t5y9fBwdqPC/giphy.gif")
+                await interaction.response.send_message(embed=error_embed, ephemeral=True)
+                return
+            
             new_task = Task(
                 title=title,
                 description=description,
@@ -265,7 +311,8 @@ class TaskManager(commands.Cog):
                 created_by=str(interaction.user.id),
                 points=10,
                 priority=priority,
-                status='pending'
+                status='pending',
+                project_id=project_id
             )
             
             session.add(new_task)
@@ -283,7 +330,7 @@ class TaskManager(commands.Cog):
             priority_info = PRIORITY_LEVELS[priority]
             embed.add_field(
                 name="📋 Task Information",
-                value=f"**ID:** #{new_task.id}\n**Priority:** {priority_info['emoji']} {priority_info['name']}\n**Status:** ⏳ Pending",
+                value=f"**ID:** #{new_task.id}\n**Project:** {project.name}\n**Priority:** {priority_info['emoji']} {priority_info['name']}\n**Status:** ⏳ Pending",
                 inline=True
             )
             

@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - Modexys HR Portal{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+    <!-- Header -->
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-900">Settings</h1>
+            <p class="text-gray-600 mt-1">Manage your account preferences and notifications</p>
+        </div>
+    </div>
+
+    <!-- Settings Cards -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Account Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                    </svg>
+                    Account Settings
+                </h3>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Display Name</div>
+                        <div class="text-sm text-gray-500">How your name appears to others</div>
+                    </div>
+                    <div class="text-gray-700">{{ current_user.name }}</div>
+                </div>
+                
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Email Address</div>
+                        <div class="text-sm text-gray-500">Your contact email</div>
+                    </div>
+                    <div class="text-gray-700">{{ current_user.email or 'Not set' }}</div>
+                </div>
+                
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Role</div>
+                        <div class="text-sm text-gray-500">Your current role in the organization</div>
+                    </div>
+                    <span class="px-2 py-1 text-xs font-medium rounded-full bg-blue-600/10 text-blue-600">
+                        {{ current_user.role.title() }}
+                    </span>
+                </div>
+                
+                {% if current_user.discord_id %}
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Discord Integration</div>
+                        <div class="text-sm text-gray-500">Connected to Discord bot</div>
+                    </div>
+                    <div class="flex items-center text-green-600">
+                        <svg class="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                            <path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"/>
+                        </svg>
+                        Connected
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Notification Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5zM10.586 5.414a2 2 0 112.828 2.828L16 12H8L10.586 5.414z"></path>
+                    </svg>
+                    Notifications
+                </h3>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Task Notifications</div>
+                        <div class="text-sm text-gray-500">Get notified about task assignments</div>
+                    </div>
+                    <button class="toggle-switch relative inline-flex h-6 w-11 items-center rounded-full bg-blue-600">
+                        <span class="inline-block h-4 w-4 transform rounded-full bg-white transition translate-x-6"></span>
+                    </button>
+                </div>
+                
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Leave Request Updates</div>
+                        <div class="text-sm text-gray-500">Updates on leave request status</div>
+                    </div>
+                    <button class="toggle-switch relative inline-flex h-6 w-11 items-center rounded-full bg-blue-600">
+                        <span class="inline-block h-4 w-4 transform rounded-full bg-white transition translate-x-6"></span>
+                    </button>
+                </div>
+                
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">System Announcements</div>
+                        <div class="text-sm text-gray-500">Important system updates</div>
+                    </div>
+                    <button class="toggle-switch relative inline-flex h-6 w-11 items-center rounded-full bg-gray-200">
+                        <span class="inline-block h-4 w-4 transform rounded-full bg-white transition translate-x-1"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Security Settings -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+                    </svg>
+                    Security
+                </h3>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Two-Factor Authentication</div>
+                        <div class="text-sm text-gray-500">Add an extra layer of security</div>
+                    </div>
+                    <button class="px-3 py-1 text-sm font-medium text-blue-600 border border-blue-600 rounded-md hover:bg-blue-600 hover:text-white transition-colors">
+                        Setup
+                    </button>
+                </div>
+                
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Active Sessions</div>
+                        <div class="text-sm text-gray-500">Manage your login sessions</div>
+                    </div>
+                    <button class="px-3 py-1 text-sm font-medium text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors">
+                        View All
+                    </button>
+                </div>
+                
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Privacy Settings</div>
+                        <div class="text-sm text-gray-500">Control your data and privacy</div>
+                    </div>
+                    <button class="px-3 py-1 text-sm font-medium text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors">
+                        Manage
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Preferences -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                    Preferences
+                </h3>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Language</div>
+                        <div class="text-sm text-gray-500">Choose your preferred language</div>
+                    </div>
+                    <select class="px-3 py-1 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option>English (US)</option>
+                        <option>English (UK)</option>
+                        <option>Spanish</option>
+                        <option>French</option>
+                    </select>
+                </div>
+                
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-medium text-gray-900">Timezone</div>
+                        <div class="text-sm text-gray-500">Your local timezone</div>
+                    </div>
+                    <select class="px-3 py-1 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <option>UTC</option>
+                        <option>EST</option>
+                        <option>PST</option>
+                        <option>IST</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Account Actions -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+                Account Actions
+            </h3>
+        </div>
+        <div class="p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <div class="font-medium text-gray-900">Download My Data</div>
+                    <div class="text-sm text-gray-500">Get a copy of your account data</div>
+                </div>
+                <button class="px-3 py-1 text-sm font-medium text-blue-600 border border-blue-600 rounded-md hover:bg-blue-600 hover:text-white transition-colors">
+                    Download
+                </button>
+            </div>
+            
+            <div class="flex items-center justify-between">
+                <div>
+                    <div class="font-medium text-gray-900">Change Password</div>
+                    <div class="text-sm text-gray-500">Update your login credentials</div>
+                </div>
+                <button class="px-3 py-1 text-sm font-medium text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 transition-colors">
+                    Change
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Toggle switches functionality
+    const toggles = document.querySelectorAll('.toggle-switch');
+    
+    toggles.forEach(toggle => {
+        toggle.addEventListener('click', function() {
+            const isOn = this.classList.contains('bg-blue-600');
+            const span = this.querySelector('span');
+            
+            if (isOn) {
+                this.classList.remove('bg-blue-600');
+                this.classList.add('bg-gray-200');
+                span.classList.remove('translate-x-6');
+                span.classList.add('translate-x-1');
+            } else {
+                this.classList.remove('bg-gray-200');
+                this.classList.add('bg-blue-600');
+                span.classList.remove('translate-x-1');
+                span.classList.add('translate-x-6');
+            }
+        });
+    });
+});
+</script>
+{% endblock %} 
