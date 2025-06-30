@@ -1,13 +1,18 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_from_directory
+from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_from_directory, make_response
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, timedelta
 import os
 from dotenv import load_dotenv
-from models.database import get_db_session, Task, LeaveRequest, Attendance, Project, UserPoints, Payroll, get_user_display_name, get_user_by_discord_id, User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words
+from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name, get_user_by_discord_id, User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog, send_social_activity, get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,
+    # NEW: Recruitment and ATS models
+    JobOpening, JobApplication, ReferenceCheck, BackgroundCheck, Interview,
+    # NEW: Audit Trail models
+          SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,
+      cleanup_old_audit_logs, get_audit_log_stats)
 from role_management import determine_user_role, can_access_hr_features, can_access_admin_panel
 from utils.timezone import get_ist_now, convert_to_ist, format_ist_time
-from utils.discord_messaging import send_leave_status_notification
+from utils.discord_messaging import send_leave_status_notification, send_task_assignment_notification
 import json
 import logging
 # Discord OAuth imports
@@ -24,7 +29,7 @@ app.secret_key = os.getenv('FLASK_SECRET_KEY', 'your-secret-key-change-in-produc
 # Discord OAuth Configuration
 app.config['DISCORD_CLIENT_ID'] = os.getenv('DISCORD_CLIENT_ID')
 app.config['DISCORD_CLIENT_SECRET'] = os.getenv('DISCORD_CLIENT_SECRET')
-app.config['DISCORD_REDIRECT_URI'] = os.getenv('DISCORD_REDIRECT_URI', 'http://localhost:5000/auth/discord/callback')
+app.config['DISCORD_REDIRECT_URI'] = os.getenv('DISCORD_REDIRECT_URI', 'https://z8cd1l1l-5000.inc1.devtunnels.ms/auth/discord/callback')
 
 oauth = OAuth(app)
 discord = oauth.register(
@@ -89,7 +94,8 @@ def login():
         # Store remember preference in session for the OAuth callback
         session['remember_me'] = remember_me
         
-        redirect_uri = url_for('auth_callback', _external=True)
+        # Use the configured redirect URI instead of generating it dynamically
+        redirect_uri = app.config['DISCORD_REDIRECT_URI']
         return discord.authorize_redirect(redirect_uri)
     except Exception as e:
         print(f"Discord OAuth redirect failed: {str(e)}")
@@ -258,29 +264,141 @@ def settings():
 @app.route('/profile')
 @login_required
 def profile():
-    """User profile page with real data from database"""
+    """Enhanced user profile page with gamification features"""
     session = get_db_session()
     try:
-        # Removed unused imports: update_user_stats, get_recent_activities
-        
         # Calculate simple statistics directly
         if current_user.discord_id:
             user_id = current_user.discord_id or str(current_user.id)
             # Calculate basic stats
             active_tasks = session.query(Task).filter_by(assigned_to=user_id, status='in_progress').count()
             completed_tasks = session.query(Task).filter_by(assigned_to=user_id, status='completed').count()
-            pending_leaves = session.query(LeaveRequest).filter_by(user_id=user_id, status='pending').count()
+            
+            # Get leave balance from the new system
+            leave_balance = get_or_create_user_leave_balance(session, user_id)
+            
+            # Calculate attendance rate (simple approximation)
+            total_attendance = session.query(Attendance).filter_by(user_id=user_id).count()
+            attendance_rate = min(95, max(75, 85 + (total_attendance * 2)))  # Simple calculation
+            
             stats = {
                 'active_tasks': active_tasks,
                 'completed_tasks': completed_tasks,
-                'pending_leaves': pending_leaves
+                'leave_days_used': leave_balance.leaves_used,
+                'leave_days_total': leave_balance.total_leaves_allocated,
+                'leave_days_pending': leave_balance.leaves_pending,
+                'leave_days_remaining': leave_balance.leaves_remaining,
+                'attendance_rate': attendance_rate
             }
-            activities = []  # Activity tracking removed
+            
+            # Get user points and gamification data
+            user_points_data = session.query(UserPoints).filter_by(user_id=user_id).first()
+            user_points = None
+            if user_points_data:
+                # Calculate level and progress
+                level = (user_points_data.points // 100) + 1
+                points_in_level = user_points_data.points % 100
+                points_to_next = 100 - points_in_level
+                level_progress = (points_in_level / 100) * 100
+                
+                # Get user rank
+                rank = session.query(UserPoints).filter(
+                    UserPoints.points > user_points_data.points
+                ).count() + 1
+                
+                # Create level badge
+                if level >= 20:
+                    level_badge = "👑 Legendary"
+                elif level >= 15:
+                    level_badge = "💎 Diamond"
+                elif level >= 10:
+                    level_badge = "🔥 Master"
+                elif level >= 7:
+                    level_badge = "⭐ Expert"
+                elif level >= 5:
+                    level_badge = "🚀 Advanced"
+                elif level >= 3:
+                    level_badge = "🌟 Intermediate"
+                else:
+                    level_badge = "🌱 Beginner"
+                
+                user_points = {
+                    'points': user_points_data.points,
+                    'level': level,
+                    'level_badge': level_badge,
+                    'points_to_next': points_to_next,
+                    'level_progress': level_progress,
+                    'rank': rank
+                }
+            
+            # Get available rewards
+            available_rewards = session.query(Reward).filter_by(is_active=True).order_by(Reward.points_required).all()
+            
+            # Calculate years of service
+            years_of_service = 0
+            if current_user.join_date:
+                from datetime import datetime
+                years_of_service = (datetime.now().date() - current_user.join_date).days // 365
+            
+            # Get achievements (based on level and points)
+            achievements = []
+            if user_points and user_points['points'] >= 100:
+                achievements.append({
+                    'name': 'First Century',
+                    'description': 'Earned your first 100 points',
+                    'emoji': '💯'
+                })
+            if user_points and user_points['level'] >= 5:
+                achievements.append({
+                    'name': 'Level Master',
+                    'description': 'Reached level 5',
+                    'emoji': '🚀'
+                })
+            if user_points and user_points['points'] >= 500:
+                achievements.append({
+                    'name': 'High Achiever',
+                    'description': 'Earned 500+ points',
+                    'emoji': '🏆'
+                })
+            if completed_tasks >= 10:
+                achievements.append({
+                    'name': 'Task Master',
+                    'description': 'Completed 10+ tasks',
+                    'emoji': '✅'
+                })
+            
+            # Get total users for rank display
+            total_users = session.query(UserPoints).count()
+            
+            # Import datetime for activities
+            from datetime import datetime as dt
+            
+            # Mock recent activities (since activity tracking was removed)
+            activities = [
+                {
+                    'activity_type': 'task_completed',
+                    'activity_description': f'Completed {completed_tasks} tasks',
+                    'created_at': dt.now()
+                }
+            ] if completed_tasks > 0 else []
+            
         else:
-            stats = {'active_tasks': 0, 'completed_tasks': 0, 'pending_leaves': 0}
+            stats = {'active_tasks': 0, 'completed_tasks': 0, 'leave_days_used': 0, 'leave_days_total': 25, 'attendance_rate': 0}
+            user_points = None
+            available_rewards = []
+            years_of_service = 0
+            achievements = []
+            total_users = 0
             activities = []
         
-        return render_template('profile.html', user_stats=stats, recent_activities=activities)
+        return render_template('profile.html', 
+                             user_stats=stats,
+                             recent_activities=activities,
+                             user_points=user_points,
+                             available_rewards=available_rewards,
+                             years_of_service=years_of_service,
+                             achievements=achievements,
+                             total_users=total_users)
     finally:
         session.close()
 
@@ -370,18 +488,26 @@ def add_employee():
     if request.method == 'POST':
         session = get_db_session()
         try:
-            # Check if user already exists by email or Discord ID
+            # Check if user already exists by email, Discord ID, or Employee ID
             email = request.form.get('email')
             discord_id = request.form.get('discord_id')
+            employee_id = request.form.get('employee_id')
             
             existing_user = None
             if email:
                 existing_user = session.query(User).filter_by(email=email).first()
             if not existing_user and discord_id:
                 existing_user = session.query(User).filter_by(discord_id=discord_id).first()
+            if not existing_user and employee_id:
+                existing_user = session.query(User).filter_by(employee_id=employee_id).first()
             
             if existing_user:
-                flash('Employee with this email or Discord ID already exists.', 'error')
+                if existing_user.email == email:
+                    flash('Employee with this email already exists.', 'error')
+                elif existing_user.discord_id == discord_id:
+                    flash('Employee with this Discord ID already exists.', 'error')
+                elif existing_user.employee_id == employee_id:
+                    flash('Employee with this Employee ID already exists. Please use a unique Employee ID.', 'error')
                 return render_template('add_employee.html')
             
             employee = User(
@@ -393,6 +519,7 @@ def add_employee():
                 password_hash='DISCORD_OAUTH_USER',  # Default for Discord users
                 role=request.form.get('role', 'employee'),
                 department=request.form.get('department'),
+                employee_id=employee_id,  # Add employee_id field
                 join_date=datetime.strptime(request.form['join_date'], '%Y-%m-%d').date() if request.form.get('join_date') else None,
                 birth_date=datetime.strptime(request.form['birth_date'], '%Y-%m-%d').date() if request.form.get('birth_date') else None,
                 salary=float(request.form['salary']) if request.form.get('salary') else None,
@@ -400,6 +527,109 @@ def add_employee():
             )
             session.add(employee)
             session.commit()
+            
+            # Create audit log entry
+            create_smart_audit_log(
+                session=session,
+                user_id=current_user.discord_id or str(current_user.id),
+                action_type='create',
+                resource_type='employee',
+                resource_id=str(employee.id),
+                changes_summary=f"Created new employee: {employee.name} (Role: {employee.role}, Department: {employee.department or 'N/A'})",
+                ip_address=request.remote_addr,
+                user_agent=request.headers.get('User-Agent', 'Unknown')
+            )
+            
+            # Send welcome Discord notification if user has Discord ID
+            if discord_id:
+                try:
+                    from utils.discord_messaging import send_general_notification
+                    
+                    welcome_message = f"""Welcome to the team, **{employee.name}**! 🎉
+
+Your account has been set up in our HR Portal system. You now have access to:
+
+• 📋 **Task Management** - View and manage your assigned tasks
+• 📅 **Leave Requests** - Submit and track your leave applications  
+• ⏰ **Attendance Tracking** - Check in/out and view your attendance
+• 🎮 **Gamification System** - Earn points and redeem rewards
+• 💰 **Payroll & Salary Slips** - Access your salary information
+
+**Getting Started:**
+• Visit our HR Portal at the web interface
+• Use Discord commands like `/points`, `/tasks`, `/leaves`
+• Check out `/help` for all available commands
+
+We're excited to have you on board! If you have any questions, feel free to reach out to HR or your manager."""
+                    
+                    send_general_notification(
+                        discord_id,
+                        f'Welcome to {employee.department or "the Company"}! 🎉',
+                        welcome_message,
+                        'welcome'
+                    )
+                    
+                except Exception as e:
+                    logger.warning(f"Failed to send welcome Discord notification: {e}")
+            
+            # Create notifications for admin users about new employee registration
+            try:
+                admin_users = session.query(User).filter(
+                    User.role.in_(['admin', 'hr']),
+                    User.is_active == True
+                ).all()
+                
+                for admin_user in admin_users:
+                    # Skip if admin added themselves
+                    if admin_user.id != current_user.id:
+                        create_web_notification(
+                            session=session,
+                            user_id=admin_user.discord_id,
+                            title=f"New Employee Added: {employee.name}",
+                            message=f"New employee '{employee.name}' has been added to {employee.department or 'the company'} by {current_user.name}. Role: {employee.role.title()}",
+                            notification_type='employee',
+                            priority='normal',
+                            icon='👤',
+                            color='blue',
+                            action_url='/employees',
+                            action_text='View Employees',
+                            related_id=str(employee.id)
+                        )
+                        
+                        # Send Discord notification to admin
+                        try:
+                            from utils.discord_messaging import send_discord_notification
+                            
+                            message_data = {
+                                'title': '👤 New Employee Added',
+                                'description': f'A new employee has been added to the system.',
+                                'fields': [
+                                    {'name': '👤 Employee', 'value': employee.name, 'inline': True},
+                                    {'name': '🏢 Department', 'value': employee.department or 'Not specified', 'inline': True},
+                                    {'name': '📋 Role', 'value': employee.role.title(), 'inline': True},
+                                    {'name': '👨‍💼 Added By', 'value': current_user.name, 'inline': True},
+                                    {'name': '📅 Join Date', 'value': employee.join_date.strftime('%B %d, %Y') if employee.join_date else 'Not specified', 'inline': True},
+                                    {'name': '💰 Salary', 'value': f'₹{employee.salary:,.2f}' if employee.salary else 'Not specified', 'inline': True}
+                                ],
+                                'color': 0x2ECC71,  # Green
+                                'footer': 'HR Portal • Employee Management'
+                            }
+                            
+                            send_discord_notification(
+                                admin_user.discord_id,
+                                'employee_added',
+                                '👤 New Employee Added',
+                                f'{employee.name} joined the team',
+                                message_data,
+                                'normal'
+                            )
+                        except Exception as e:
+                            logger.warning(f"Failed to send Discord notification to admin {admin_user.discord_id}: {e}")
+                            
+                logger.info(f"Created admin notifications for {len(admin_users)} admins about new employee {employee.name}")
+            except Exception as e:
+                logger.warning(f"Failed to create admin notifications for new employee: {e}")
+            
             flash('Employee added successfully!', 'success')
             return redirect(url_for('employees'))
         except Exception as e:
@@ -408,7 +638,177 @@ def add_employee():
         finally:
             session.close()
     
-    return render_template('add_employee.html')
+    # Generate suggested employee ID for GET request
+    session_temp = get_db_session()
+    try:
+        # Get the highest existing employee ID with MM prefix
+        last_employee = session_temp.query(User).filter(
+            User.employee_id.like('MM%')
+        ).order_by(User.employee_id.desc()).first()
+        
+        if last_employee and last_employee.employee_id:
+            # Extract number from last employee ID (e.g., MM003 -> 3)
+            try:
+                last_number = int(last_employee.employee_id[2:])
+                suggested_id = f"MM{last_number + 1:03d}"
+            except ValueError:
+                # If last employee ID doesn't follow MMxxx format, start from MM001
+                suggested_id = "MM001"
+        else:
+            suggested_id = "MM001"
+    except Exception:
+        suggested_id = "MM001"
+    finally:
+        session_temp.close()
+    
+    return render_template('add_employee.html', suggested_employee_id=suggested_id)
+
+@app.route('/api/check-employee-id', methods=['POST'])
+@login_required
+def check_employee_id():
+    """Check if employee ID is unique"""
+    if current_user.role not in ['admin', 'hr']:
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    employee_id = request.json.get('employee_id', '').strip()
+    exclude_user_id = request.json.get('exclude_user_id')  # For edit mode
+    
+    if not employee_id:
+        return jsonify({'available': False, 'message': 'Employee ID is required'})
+    
+    session = get_db_session()
+    try:
+        query = session.query(User).filter(User.employee_id == employee_id)
+        if exclude_user_id:
+            query = query.filter(User.id != exclude_user_id)
+        
+        existing_employee = query.first()
+        
+        if existing_employee:
+            return jsonify({
+                'available': False, 
+                'message': f'Employee ID {employee_id} is already in use by {existing_employee.name}'
+            })
+        else:
+            return jsonify({
+                'available': True, 
+                'message': f'Employee ID {employee_id} is available'
+            })
+            
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        session.close()
+
+# NEW: CSV Export for Employees
+@app.route('/employees/export')
+@login_required
+def export_employees_csv():
+    if not can_access_hr_features(current_user.role):
+        flash('You do not have permission to access this page.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    session = get_db_session()
+    try:
+        # Get filter parameters
+        include_inactive = request.args.get('include_inactive', 'false').lower() == 'true'
+        department_filter = request.args.get('department') if request.args.get('department') else None
+        
+        # Export employees to CSV
+        from models.database import export_employees_to_csv
+        csv_data, filename = export_employees_to_csv(
+            session=session,
+            include_inactive=include_inactive,
+            department_filter=department_filter
+        )
+        
+        if not csv_data:
+            flash('No employees found to export.', 'warning')
+            return redirect(url_for('employees'))
+        
+        # Create audit log entry
+        from models.database import create_smart_audit_log
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id or str(current_user.id),
+            action_type='export',
+            resource_type='employees',
+            changes_summary=f"Exported employee data to CSV (Include inactive: {include_inactive}, Department: {department_filter or 'All'})",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent', 'Unknown')
+        )
+        
+        # Create response with CSV data
+        from flask import Response
+        response = Response(
+            csv_data,
+            mimetype='text/csv',
+            headers={'Content-Disposition': f'attachment; filename={filename}'}
+        )
+        
+        return response
+        
+    except Exception as e:
+        flash(f'Error exporting employees: {str(e)}', 'error')
+        return redirect(url_for('employees'))
+    finally:
+        session.close()
+
+@app.route('/employees/<int:employee_id>/export')
+@login_required
+def export_individual_employee(employee_id):
+    """Export individual employee data to CSV"""
+    from io import StringIO
+    import csv
+    
+    if current_user.role not in ['admin', 'hr']:
+        flash('You do not have permission to export employee data.', 'error')
+        return redirect(url_for('employees'))
+    
+    session = get_db_session()
+    try:
+        employee = session.get(User, employee_id)
+        if not employee:
+            flash('Employee not found.', 'error')
+            return redirect(url_for('employees'))
+        
+        # Create CSV data for individual employee
+        output = StringIO()
+        writer = csv.writer(output)
+        
+        # Convert employee to CSV format using the existing to_csv_dict method
+        employee_data = employee.to_csv_dict()
+        
+        # Write headers (use the keys from to_csv_dict as they are properly formatted)
+        csv_headers = list(employee_data.keys())
+        writer.writerow(csv_headers)
+        
+        # Write employee data row
+        row = [str(employee_data[key]) if employee_data[key] is not None else '' for key in csv_headers]
+        writer.writerow(row)
+        
+        # Create response
+        csv_data = output.getvalue()
+        output.close()
+        
+        # Generate filename
+        employee_name_safe = "".join(c for c in employee.name if c.isalnum() or c in (' ', '-', '_')).rstrip()
+        employee_name_safe = employee_name_safe.replace(' ', '_')
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        filename = f"employee_{employee_name_safe}_{timestamp}.csv"
+        
+        # Create response
+        response = make_response(csv_data)
+        response.headers['Content-Type'] = 'text/csv'
+        response.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+        
+        return response
+        
+    except Exception as e:
+        flash(f'Error exporting employee data: {str(e)}', 'error')
+        return redirect(url_for('view_employee', employee_id=employee_id))
+    finally:
+        session.close()
 
 @app.route('/employees/<int:employee_id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -425,27 +825,243 @@ def edit_employee(employee_id):
             return redirect(url_for('employees'))
         
         if request.method == 'POST':
-            # Update employee information
+            # Debug logging
+            print(f"=== FORM SUBMISSION DEBUG ===")
+            print(f"Form data received: {dict(request.form)}")
+            print(f"Request method: {request.method}")
+            print(f"Employee ID: {employee_id}")
+            
+            # Update basic employee information
             employee.discord_id = request.form.get('discord_id')
             employee.real_name = request.form['name']
             employee.name = request.form['name']
             employee.email = request.form.get('email')
-            employee.role = request.form.get('role', 'employee')
             employee.department = request.form.get('department')
             employee.join_date = datetime.strptime(request.form['join_date'], '%Y-%m-%d').date() if request.form.get('join_date') else None
             employee.birth_date = datetime.strptime(request.form['birth_date'], '%Y-%m-%d').date() if request.form.get('birth_date') else None
             employee.salary = float(request.form['salary']) if request.form.get('salary') else None
             
+            # Update enhanced employee fields
+            employee.employee_id = request.form.get('employee_id')
+            employee.phone_number = request.form.get('phone_number')
+            employee.designation = request.form.get('designation')
+            employee.employee_type = request.form.get('employee_type', 'full_time')
+            employee.gender = request.form.get('gender')
+            employee.marital_status = request.form.get('marital_status')
+            employee.nationality = request.form.get('nationality')
+            employee.blood_group = request.form.get('blood_group')
+            
+            # Emergency contact information
+            employee.emergency_contact_name = request.form.get('emergency_contact_name')
+            employee.emergency_contact_phone = request.form.get('emergency_contact_phone')
+            employee.emergency_contact_relation = request.form.get('emergency_contact_relation')
+            
+            # Address information
+            employee.current_address_line1 = request.form.get('current_address_line1')
+            employee.current_address_line2 = request.form.get('current_address_line2')
+            employee.current_city = request.form.get('current_city')
+            employee.current_state = request.form.get('current_state')
+            employee.current_country = request.form.get('current_country')
+            employee.current_postal_code = request.form.get('current_postal_code')
+            
+            # Check if permanent address is same as current
+            same_as_current = request.form.get('same_as_current_address') == 'on'
+            employee.same_as_current_address = same_as_current
+            
+            if same_as_current:
+                employee.permanent_address_line1 = employee.current_address_line1
+                employee.permanent_address_line2 = employee.current_address_line2
+                employee.permanent_city = employee.current_city
+                employee.permanent_state = employee.current_state
+                employee.permanent_country = employee.current_country
+                employee.permanent_postal_code = employee.current_postal_code
+            else:
+                employee.permanent_address_line1 = request.form.get('permanent_address_line1')
+                employee.permanent_address_line2 = request.form.get('permanent_address_line2')
+                employee.permanent_city = request.form.get('permanent_city')
+                employee.permanent_state = request.form.get('permanent_state')
+                employee.permanent_country = request.form.get('permanent_country')
+                employee.permanent_postal_code = request.form.get('permanent_postal_code')
+            
+            # Banking information
+            employee.bank_name = request.form.get('bank_name')
+            employee.bank_account_number = request.form.get('bank_account_number')
+            employee.bank_account_holder_name = request.form.get('bank_account_holder_name')
+            employee.ifsc_code = request.form.get('ifsc_code')
+            employee.branch_name = request.form.get('branch_name')
+            
+            # Government ID information
+            employee.aadhar_number = request.form.get('aadhar_number')
+            employee.pan_number = request.form.get('pan_number')
+            employee.passport_number = request.form.get('passport_number')
+            employee.driving_license_number = request.form.get('driving_license_number')
+            employee.voter_id_number = request.form.get('voter_id_number')
+            
+            # Professional information
+            employee.reporting_manager_id = request.form.get('reporting_manager_id')
+            employee.work_location = request.form.get('work_location')
+            employee.probation_period_months = int(request.form.get('probation_period_months')) if request.form.get('probation_period_months') else None
+            employee.confirmation_date = datetime.strptime(request.form['confirmation_date'], '%Y-%m-%d').date() if request.form.get('confirmation_date') else None
+            
+            # Educational information
+            employee.highest_qualification = request.form.get('highest_qualification')
+            employee.university_college = request.form.get('university_college')
+            employee.graduation_year = int(request.form.get('graduation_year')) if request.form.get('graduation_year') else None
+            employee.specialization = request.form.get('specialization')
+            employee.previous_experience_years = float(request.form.get('previous_experience_years')) if request.form.get('previous_experience_years') else None
+            
+            # Skills and certifications (handle as comma-separated values)
+            skills_text = request.form.get('skills', '')
+            if skills_text.strip():
+                skills_list = [skill.strip() for skill in skills_text.split(',') if skill.strip()]
+                employee.set_skills_list(skills_list)
+            else:
+                employee.skills = None
+                
+            certifications_text = request.form.get('certifications', '')
+            if certifications_text.strip():
+                cert_list = [cert.strip() for cert in certifications_text.split(',') if cert.strip()]
+                employee.set_certifications_list(cert_list)
+            else:
+                employee.certifications = None
+            
+            # Additional information
+            employee.medical_conditions = request.form.get('medical_conditions')
+            
+            # Calculate profile completion
+            employee.calculate_profile_completion()
+            
+            # Role change validation with hierarchy enforcement
+            new_role = request.form.get('role', 'employee')
+            old_role = employee.role
+            
+            # Define role hierarchy levels (higher number = higher authority)
+            role_levels = {'employee': 1, 'hr': 2, 'management': 3, 'admin': 4}
+            current_user_level = role_levels.get(current_user.role, 1)
+            target_user_level = role_levels.get(old_role, 1)
+            new_role_level = role_levels.get(new_role, 1)
+            
+            # Role change rules:
+            # 1. Only admins can change roles to admin or management
+            # 2. Users cannot promote above their own level
+            # 3. Users cannot change roles of users at or above their level (except admins changing other admins)
+            # 4. Admins can change any role but cannot demote themselves
+            
+            if new_role != old_role:
+                if current_user.role == 'admin':
+                    # Admin restrictions: can't demote themselves
+                    if employee.discord_id == current_user.discord_id and old_role == 'admin' and new_role != 'admin':
+                        flash('You cannot demote yourself from admin role. Ask another admin to do this.', 'error')
+                        return redirect(url_for('edit_employee', employee_id=employee_id))
+                    
+                    # Admin restrictions: can't demote the last admin
+                    if old_role == 'admin' and new_role != 'admin':
+                        active_admin_count = session.query(User).filter_by(role='admin', is_active=True).count()
+                        if active_admin_count <= 1:
+                            flash('Cannot demote the last admin. Promote another user to admin first.', 'error')
+                            return redirect(url_for('edit_employee', employee_id=employee_id))
+                    
+                    # Admin can change any role
+                    employee.role = new_role
+                    
+                elif current_user.role == 'management':
+                    # Management restrictions: can manage employee and HR roles
+                    if target_user_level >= current_user_level:
+                        flash('You cannot modify roles of admin or other management users.', 'error')
+                        return redirect(url_for('edit_employee', employee_id=employee_id))
+                    
+                    if new_role_level >= current_user_level:
+                        flash('You cannot promote users to management or admin roles.', 'error')
+                        return redirect(url_for('edit_employee', employee_id=employee_id))
+                    
+                    if new_role not in ['employee', 'hr']:
+                        flash('You can only assign employee or HR roles.', 'error')
+                        return redirect(url_for('edit_employee', employee_id=employee_id))
+                    
+                    employee.role = new_role
+                    
+                elif current_user.role == 'hr':
+                    # HR restrictions: can only manage employee roles
+                    if target_user_level >= current_user_level:
+                        flash('You cannot modify roles of management or admin users.', 'error')
+                        return redirect(url_for('edit_employee', employee_id=employee_id))
+                    
+                    if new_role_level >= current_user_level:
+                        flash('You cannot promote users to management or admin roles.', 'error')
+                        return redirect(url_for('edit_employee', employee_id=employee_id))
+                    
+                    if new_role not in ['employee']:
+                        flash('You can only assign employee roles.', 'error')
+                        return redirect(url_for('edit_employee', employee_id=employee_id))
+                    
+                    employee.role = new_role
+                    
+                else:
+                    flash('You do not have permission to change user roles.', 'error')
+                    return redirect(url_for('edit_employee', employee_id=employee_id))
+            
             # Admin can change active status
+            old_status = employee.is_active
             if current_user.role == 'admin':
                 employee.is_active = request.form.get('is_active') == 'on'
             
+            # Prepare audit log details
+            changes = []
+            
+            # Track specific changes for audit log
+            if new_role != old_role:
+                changes.append(f"Role: {old_role} → {new_role}")
+            
+            if current_user.role == 'admin' and old_status != employee.is_active:
+                status_change = "activated" if employee.is_active else "deactivated"
+                changes.append(f"Status: {status_change}")
+            
+            # Track other significant changes
+            form_fields = {
+                'name': request.form.get('name', ''),
+                'email': request.form.get('email', ''),
+                'department': request.form.get('department', ''),
+                'discord_id': request.form.get('discord_id', ''),
+                'salary': request.form.get('salary', '')
+            }
+            
+            # Note: We're not tracking all field changes to avoid cluttering audit log
+            # Only track the most significant ones
+            if form_fields['name'] != (employee.real_name or ''):
+                changes.append(f"Name updated")
+            if form_fields['email'] != (employee.email or ''):
+                changes.append(f"Email updated")
+            if form_fields['department'] != (employee.department or ''):
+                changes.append(f"Department updated")
+            
             session.commit()
+            
+            # Create audit log entry
+            if changes:
+                changes_summary = "; ".join(changes)
+                create_smart_audit_log(
+                    session=session,
+                    user_id=current_user.discord_id or str(current_user.id),
+                    action_type='update',
+                    resource_type='employee',
+                    resource_id=str(employee.id),
+                    changes_summary=f"Updated employee {employee.name}: {changes_summary}",
+                    ip_address=request.remote_addr,
+                    user_agent=request.headers.get('User-Agent', 'Unknown')
+                )
+            
             flash('Employee updated successfully!', 'success')
             return redirect(url_for('employees'))
         
+        # Get managers for reporting manager dropdown
+        managers = session.query(User).filter(
+            User.role.in_(['admin', 'hr', 'manager']),
+            User.is_active == True,
+            User.id != employee_id  # Don't include the employee themselves
+        ).all()
+        
         today = datetime.now().date()
-        return render_template('edit_employee.html', employee=employee, today=today)
+        return render_template('edit_employee.html', employee=employee, managers=managers, today=today)
     except Exception as e:
         session.rollback()
         flash(f'Error updating employee: {str(e)}', 'error')
@@ -469,6 +1085,16 @@ def view_employee(employee_id):
         
         # Get additional employee statistics
         today = datetime.now().date()
+        
+        # Calculate years of service
+        years_of_service = None
+        if employee.join_date:
+            join_date = employee.join_date.date() if hasattr(employee.join_date, 'date') else employee.join_date
+            tenure_days = (today - join_date).days
+            years_of_service = round(tenure_days / 365.25, 1)
+        
+        # Add years_of_service to employee object for template access
+        employee.years_of_service = years_of_service
         
         # Get recent attendance (last 30 days)
         from datetime import timedelta
@@ -512,6 +1138,19 @@ def delete_employee(employee_id):
         # Soft delete - deactivate instead of hard delete
         employee.is_active = False
         session.commit()
+        
+        # Create audit log entry
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id or str(current_user.id),
+            action_type='delete',
+            resource_type='employee',
+            resource_id=str(employee.id),
+            changes_summary=f"Employee {employee.name} deactivated (soft delete)",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent', 'Unknown')
+        )
+        
         return jsonify({'success': True, 'message': 'Employee deactivated successfully'})
     except Exception as e:
         session.rollback()
@@ -532,11 +1171,40 @@ def toggle_employee_status(employee_id):
         if not employee:
             return jsonify({'success': False, 'message': 'Employee not found'}), 404
         
+        # Safety check: Prevent admin from disabling themselves
+        if employee.discord_id == current_user.discord_id and employee.is_active:
+            return jsonify({
+                'success': False, 
+                'message': 'You cannot disable your own account. Ask another admin to do this if needed.'
+            }), 400
+        
+        # Safety check: Prevent disabling the last active admin
+        if employee.role == 'admin' and employee.is_active:
+            active_admin_count = session.query(User).filter_by(role='admin', is_active=True).count()
+            if active_admin_count <= 1:
+                return jsonify({
+                    'success': False, 
+                    'message': 'Cannot disable the last active admin. Create another admin first.'
+                }), 400
+        
         # Toggle status
         employee.is_active = not employee.is_active
         status_text = 'activated' if employee.is_active else 'deactivated'
         
         session.commit()
+        
+        # Create audit log entry
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id or str(current_user.id),
+            action_type='update',
+            resource_type='employee',
+            resource_id=str(employee.id),
+            changes_summary=f"Employee {employee.name} {status_text}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent', 'Unknown')
+        )
+        
         return jsonify({
             'success': True, 
             'message': f'Employee {status_text} successfully',
@@ -568,8 +1236,38 @@ def change_employee_role(employee_id):
             return jsonify({'success': False, 'message': 'Employee not found'}), 404
         
         old_role = employee.role
+        
+        # Safety check: Prevent admin from demoting themselves from admin role
+        if (employee.discord_id == current_user.discord_id and 
+            old_role == 'admin' and new_role != 'admin'):
+            return jsonify({
+                'success': False, 
+                'message': 'You cannot demote yourself from admin role. Ask another admin to do this if needed.'
+            }), 400
+        
+        # Safety check: Prevent demoting the last admin
+        if old_role == 'admin' and new_role != 'admin':
+            active_admin_count = session.query(User).filter_by(role='admin', is_active=True).count()
+            if active_admin_count <= 1:
+                return jsonify({
+                    'success': False, 
+                    'message': 'Cannot demote the last admin. Promote another user to admin first.'
+                }), 400
+        
         employee.role = new_role
         session.commit()
+        
+        # Create audit log entry
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id or str(current_user.id),
+            action_type='update',
+            resource_type='employee',
+            resource_id=str(employee.id),
+            changes_summary=f"Role changed for {employee.name}: {old_role} → {new_role}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent', 'Unknown')
+        )
         
         return jsonify({
             'success': True, 
@@ -592,7 +1290,7 @@ def tasks():
         if current_user.role in ['admin', 'hr', 'management']:
             tasks = session.query(Task).join(Project).all()
         else:
-            tasks = session.query(Task).join(Project).filter_by(assigned_to=current_user.discord_id).all()
+            tasks = session.query(Task).join(Project).filter(Task.assigned_to == current_user.discord_id).all()
         
         # Add display names for better UI and convert to JSON-serializable format
         task_data = []
@@ -749,14 +1447,101 @@ def request_leave():
     session = get_db_session()
     try:
         if request.method == 'POST':
+            user_id = current_user.discord_id or str(current_user.id)
+            start_date = datetime.strptime(request.form['start_date'], '%Y-%m-%d')
+            end_date = datetime.strptime(request.form['end_date'], '%Y-%m-%d')
+            
+            # Calculate duration
+            duration_days = (end_date - start_date).days + 1
+            
+            # Check if user has enough leave balance
+            leave_balance = get_or_create_user_leave_balance(session, user_id, start_date.year)
+            
+            if not leave_balance.can_apply_leave(duration_days):
+                flash(f'Insufficient leave balance. You have {leave_balance.leaves_remaining} days remaining.', 'error')
+                return redirect(url_for('request_leave'))
+            
             leave_request = LeaveRequest(
-                user_id=current_user.discord_id or str(current_user.id),
-                start_date=datetime.strptime(request.form['start_date'], '%Y-%m-%d'),
-                end_date=datetime.strptime(request.form['end_date'], '%Y-%m-%d'),
+                user_id=user_id,
+                start_date=start_date,
+                end_date=end_date,
                 reason=request.form['reason']
             )
             session.add(leave_request)
+            
+            # Update leave balance (add to pending)
+            update_leave_balance_on_request(session, user_id, duration_days, start_date.year)
+            
             session.commit()
+            
+            # Send Discord notification to HR/Admin about new leave request
+            try:
+                from utils.discord_messaging import send_discord_notification
+                
+                # Calculate leave duration
+                start_date = leave_request.start_date
+                end_date = leave_request.end_date
+                duration = (end_date - start_date).days + 1
+                
+                # Get all HR and admin users to notify
+                hr_admins = session.query(User).filter(
+                    User.role.in_(['admin', 'hr', 'management']),
+                    User.discord_id.isnot(None),
+                    User.is_active == True
+                ).all()
+                
+                for hr_user in hr_admins:
+                    message_data = {
+                        'title': '📅 New Leave Request Submitted',
+                        'description': f'A new leave request has been submitted and requires your review.',
+                        'fields': [
+                            {'name': '👤 Employee', 'value': current_user.name, 'inline': True},
+                            {'name': '📅 Duration', 'value': f'{duration} day{"s" if duration != 1 else ""}', 'inline': True},
+                            {'name': '📊 Dates', 'value': f'{start_date.strftime("%b %d")} - {end_date.strftime("%b %d, %Y")}', 'inline': False},
+                            {'name': '📝 Reason', 'value': leave_request.reason[:200] + ('...' if len(leave_request.reason) > 200 else ''), 'inline': False},
+                            {'name': '🔗 Action Required', 'value': 'Please review and approve/reject this request in the HR Portal', 'inline': False}
+                        ],
+                        'color': 0xF39C12,  # Orange
+                        'footer': 'HR Portal • Leave Management'
+                    }
+                    
+                    send_discord_notification(
+                        hr_user.discord_id,
+                        'leave_request_submitted',
+                        '📅 New Leave Request',
+                        f'{current_user.name} submitted a leave request',
+                        message_data,
+                        'normal'
+                    )
+                    
+            except Exception as e:
+                logger.warning(f"Failed to send Discord notification for leave request: {e}")
+            
+            # Create web notifications for HR/Admin users
+            try:
+                hr_admins = session.query(User).filter(
+                    User.role.in_(['admin', 'hr', 'management']),
+                    User.is_active == True
+                ).all()
+                
+                for hr_user in hr_admins:
+                    create_web_notification(
+                        session=session,
+                        user_id=hr_user.discord_id,
+                        title=f"New Leave Request: {current_user.name}",
+                        message=f"{current_user.name} submitted a {duration_days}-day leave request from {start_date.strftime('%b %d')} to {end_date.strftime('%b %d, %Y')}. Reason: {leave_request.reason[:100]}{'...' if len(leave_request.reason) > 100 else ''}",
+                        notification_type='leave',
+                        priority='high',
+                        icon='📅',
+                        color='orange',
+                        action_url=f'/leaves',
+                        action_text='Review Request',
+                        related_id=str(leave_request.id)
+                    )
+                    
+                logger.info(f"Created web notifications for {len(hr_admins)} HR/Admin users about leave request {leave_request.id}")
+            except Exception as e:
+                logger.warning(f"Failed to create web notifications for leave request: {e}")
             
             # User stats update removed - previously updated user statistics
             flash('Leave request submitted successfully!', 'success')
@@ -765,9 +1550,14 @@ def request_leave():
         # For GET request, get user's leave statistics
         user_id = current_user.discord_id or str(current_user.id)
         
-        # Update stats to ensure they're current
-        # User stats update removed - previously calculated user statistics
-        user_stats = {'leave_days_used': 0, 'leave_days_total': 21}  # Simple default stats
+        # Get current leave balance
+        leave_balance = get_or_create_user_leave_balance(session, user_id)
+        user_stats = {
+            'leave_days_used': leave_balance.leaves_used,
+            'leave_days_total': leave_balance.total_leaves_allocated,
+            'leave_days_pending': leave_balance.leaves_pending,
+            'leave_days_remaining': leave_balance.leaves_remaining
+        }
         return render_template('request_leave.html', user_stats=user_stats)
         
     except Exception as e:
@@ -1052,9 +1842,47 @@ def payroll():
     
     session = get_db_session()
     try:
-        # Get salary slips as payroll records (since they contain all the data we need)
+        # Get pagination parameters
+        page = request.args.get('page', 1, type=int)
+        per_page = 20  # Show 20 records per page
+        search = request.args.get('search', '', type=str).strip()
+        month_filter = request.args.get('month', '', type=str)
+        year_filter = request.args.get('year', '', type=str)
+        status_filter = request.args.get('status', '', type=str)
+        
+        # Build query for salary slips as payroll records
         from models.database import SalarySlip
-        salary_slips = session.query(SalarySlip).join(User, SalarySlip.user_id == User.discord_id).order_by(SalarySlip.created_at.desc()).all()
+        query = session.query(SalarySlip).join(User, SalarySlip.user_id == User.discord_id)
+        
+        # Apply search filter
+        if search:
+            query = query.filter(User.name.ilike(f'%{search}%'))
+        
+        # Apply month filter
+        if month_filter:
+            query = query.filter(SalarySlip.pay_period_month == int(month_filter))
+        
+        # Apply year filter
+        if year_filter:
+            query = query.filter(SalarySlip.pay_period_year == int(year_filter))
+        
+        # Apply status filter
+        if status_filter:
+            if status_filter == 'pending':
+                query = query.filter(SalarySlip.status.in_(['generated', None]))
+            else:
+                query = query.filter(SalarySlip.status == status_filter)
+        
+        # Order by creation date (most recent first)
+        query = query.order_by(SalarySlip.created_at.desc())
+        
+        # Calculate pagination
+        total_records = query.count()
+        total_pages = (total_records + per_page - 1) // per_page  # Ceiling division
+        offset = (page - 1) * per_page
+        
+        # Get paginated results
+        salary_slips = query.offset(offset).limit(per_page).all()
         
         # Convert salary slips to payroll-like objects for template compatibility
         payroll_records = []
@@ -1079,13 +1907,36 @@ def payroll():
                 
                 @property
                 def payment_date(self):
-                    # For now, return None - we can add this to salary slip JSON later if needed
-                    return None
+                    """Get actual pay date from salary slip"""
+                    return self.salary_slip.pay_date if self.salary_slip else None
             
             payroll_records.append(PayrollRecord(slip))
         
+        # Create pagination info
+        pagination = {
+            'page': page,
+            'per_page': per_page,
+            'total': total_records,
+            'total_pages': total_pages,
+            'has_prev': page > 1,
+            'has_next': page < total_pages,
+            'prev_num': page - 1 if page > 1 else None,
+            'next_num': page + 1 if page < total_pages else None
+        }
+        
+        # Get statistics for all records (not just current page)
+        all_records_query = session.query(SalarySlip).join(User, SalarySlip.user_id == User.discord_id)
+        all_salary_slips = all_records_query.all()
+        all_payroll_records = [PayrollRecord(slip) for slip in all_salary_slips]
+        
         return render_template('payroll.html', 
-                             payroll_records=payroll_records)
+                             payroll_records=payroll_records,
+                             all_payroll_records=all_payroll_records,  # For statistics
+                             pagination=pagination,
+                             current_search=search,
+                             current_month_filter=month_filter,
+                             current_year_filter=year_filter,
+                             current_status_filter=status_filter)
     finally:
         session.close()
 
@@ -1309,18 +2160,20 @@ def update_payroll_status(salary_slip_id):
 @app.route('/salary-slip')
 @login_required
 def salary_slip():
-    month = request.args.get('month', datetime.now().month)
-    year = request.args.get('year', datetime.now().year)
-    
+    """Show user's salary slip history"""
     session = get_db_session()
     try:
-        payroll_record = session.query(Payroll).filter_by(
-            user_id=current_user.discord_id,
-            month=int(month),
-            year=int(year)
-        ).first()
+        # Get all salary slips for the current user
+        user_salary_slips = session.query(SalarySlip).filter_by(
+            user_id=current_user.discord_id
+        ).order_by(SalarySlip.pay_period_year.desc(), SalarySlip.pay_period_month.desc()).all()
         
-        return render_template('salary_slip.html', payroll=payroll_record, month=month, year=year)
+        # If user has no salary slips, show a message
+        if not user_salary_slips:
+            flash('No salary slips found. Please contact HR if you believe this is an error.', 'info')
+            return redirect(url_for('dashboard'))
+        
+        return render_template('salary_slip_history.html', salary_slips=user_salary_slips)
     finally:
         session.close()
 
@@ -1344,8 +2197,8 @@ def salary_slip_generator():
             # Create default template if none exists
             default_template = SalarySlipTemplate(
                 template_name='Default Template',
-                company_name='Your Company Name',
-                company_address='Your Company Address',
+                company_name='Motion Modexys Private limited',
+                company_address='2nd Floor Shraddhanath Complex , New Lohamandi, Harmada, Jaipur, Rajasthan 302017 India',
                 is_default=True
             )
             session.add(default_template)
@@ -1436,7 +2289,7 @@ def get_employee_salary_details(user_id):
                 'name': user.name,
                 'employee_id': salary_details.employee_id or f'EMP{user.id:04d}',
                 'email': user.email,
-                'department': salary_details.department or user.department,
+                'department': user.department,
                 'designation': salary_details.designation,
                 'join_date': user.join_date.isoformat() if user.join_date else None
             },
@@ -1555,11 +2408,19 @@ def save_employee_salary_details():
         # Get or create employee salary details
         salary_details = get_or_create_employee_salary_details(session, user_id)
         
+        # Get user for department updates
+        user = session.query(User).filter_by(discord_id=user_id).first()
+        if not user:
+            return jsonify({'success': False, 'error': 'User not found'}), 404
+        
         # Update employee details
         employee_data = data.get('employee', {})
         salary_details.employee_id = employee_data.get('employee_id')
         salary_details.designation = employee_data.get('designation')
-        salary_details.department = employee_data.get('department')
+        
+        # Update department on user object (not salary_details)
+        if employee_data.get('department'):
+            user.department = employee_data.get('department')
         
         # Update bank details
         bank_data = data.get('bank_details', {})
@@ -1629,10 +2490,18 @@ def generate_salary_slip():
         # Get or create employee salary details first
         salary_details = get_or_create_employee_salary_details(session, user_id)
         
+        # Get user for department updates
+        user = session.query(User).filter_by(discord_id=str(user_id)).first()
+        if not user:
+            return jsonify({'success': False, 'message': 'User not found'}), 404
+        
         # Update employee details from form data
         salary_details.employee_id = data.get('employee_id', salary_details.employee_id)
         salary_details.designation = data.get('designation', salary_details.designation)
-        salary_details.department = data.get('department', salary_details.department)
+        
+        # Update department on user object (not salary_details)
+        if data.get('department'):
+            user.department = data.get('department')
         
         # Bank details
         salary_details.bank_name = data.get('bank_name', salary_details.bank_name)
@@ -1640,30 +2509,59 @@ def generate_salary_slip():
         salary_details.ifsc_code = data.get('ifsc_code', salary_details.ifsc_code)
         salary_details.micr_code = data.get('micr_code', salary_details.micr_code)
         
-        # Earnings - collect from form data
-        earnings_data = {
-            'basic_salary': float(data.get('basic_salary', 0)),
-            'house_rent_allowance': float(data.get('house_rent_allowance', 0)),
-            'conveyance_allowance': float(data.get('conveyance_allowance', 0)),
-            'medical_allowance': float(data.get('medical_allowance', 0)),
-            'special_allowance': float(data.get('special_allowance', 0)),
-            'other_allowances': float(data.get('other_allowances', 0)),
-            'bonus': float(data.get('bonus', 0)),
-            'arrear': float(data.get('arrear', 0)),
-            'incentive': float(data.get('incentive', 0))
-        }
-        salary_details.set_earnings_data(earnings_data)
+        # Dynamically collect ALL earnings and deductions fields from form data
+        # This includes both predefined and custom fields added by users
         
-        # Deductions - collect from form data
-        deductions_data = {
-            'provident_fund': float(data.get('provident_fund', 0)),
-            'esi': float(data.get('esi', 0)),
-            'income_tax': float(data.get('income_tax', 0)),
-            'tds': float(data.get('tds', 0)),
-            'professional_tax': float(data.get('professional_tax', 0)),
-            'loan_deduction': float(data.get('loan_deduction', 0)),
-            'other_deductions': float(data.get('other_deductions', 0))
-        }
+        # Known earnings fields
+        known_earnings = [
+            'basic_salary', 'house_rent_allowance', 'conveyance_allowance', 
+            'medical_allowance', 'special_allowance', 'other_allowances', 
+            'bonus', 'arrear', 'incentive'
+        ]
+        
+        # Known deductions fields  
+        known_deductions = [
+            'provident_fund', 'esi', 'income_tax', 'tds', 
+            'professional_tax', 'loan_deduction', 'other_deductions'
+        ]
+        
+        # System fields to exclude
+        system_fields = [
+            'user_id', 'pay_period_month', 'pay_period_year', 'company_name', 
+            'company_address', 'bank_name', 'bank_account_number', 'ifsc_code', 
+            'micr_code', 'paid_days', 'lop_days', 'name', 'employee_id', 
+            'department', 'designation'
+        ]
+        
+        earnings_data = {}
+        deductions_data = {}
+        
+        # Process all fields from form data
+        for field_name, value in data.items():
+            if field_name in system_fields:
+                continue  # Skip system fields
+                
+            try:
+                float_value = float(value) if value else 0.0
+            except (ValueError, TypeError):
+                continue  # Skip non-numeric values
+            
+            # Categorize fields
+            if field_name in known_earnings:
+                earnings_data[field_name] = float_value
+            elif field_name in known_deductions:
+                deductions_data[field_name] = float_value
+            else:
+                # This is a custom field - determine category based on naming convention
+                # If field name contains common deduction keywords, treat as deduction
+                deduction_keywords = ['deduction', 'tax', 'fund', 'loan', 'insurance', 'esi', 'pf']
+                if any(keyword in field_name.lower() for keyword in deduction_keywords):
+                    deductions_data[field_name] = float_value
+                else:
+                    # Default to earnings for other custom fields
+                    earnings_data[field_name] = float_value
+        
+        salary_details.set_earnings_data(earnings_data)
         salary_details.set_deductions_data(deductions_data)
         
         # Calculate totals
@@ -1707,6 +2605,83 @@ def generate_salary_slip():
         salary_slip.net_salary = salary_details.net_salary
         
         session.commit()
+        
+        # Create notifications for salary slip generation
+        try:
+            # Get employee name for notification
+            employee = session.query(User).filter_by(discord_id=str(user_id)).first()
+            employee_name = employee.name if employee else f"Employee {user_id}"
+            
+            # Notify the employee about their salary slip
+            create_web_notification(
+                session=session,
+                user_id=str(user_id),
+                title=f"Salary Slip Generated",
+                message=f"Your salary slip for {pay_period_month}/{pay_period_year} has been generated. Net Salary: ₹{salary_slip.net_salary:,.2f}",
+                notification_type='payroll',
+                priority='normal',
+                icon='💰',
+                color='green',
+                action_url=f'/salary-slip/view/{salary_slip.id}',
+                action_text='View Salary Slip',
+                related_id=str(salary_slip.id)
+            )
+            
+            # Notify HR admins about salary slip generation
+            hr_admins = session.query(User).filter(
+                User.role.in_(['admin', 'hr']),
+                User.is_active == True
+            ).all()
+            
+            for hr_admin in hr_admins:
+                # Skip if HR admin generated their own salary slip
+                if hr_admin.discord_id != str(user_id):
+                    create_web_notification(
+                        session=session,
+                        user_id=hr_admin.discord_id,
+                        title=f"Salary Slip Generated: {employee_name}",
+                        message=f"Salary slip for {employee_name} ({pay_period_month}/{pay_period_year}) has been generated by {current_user.name}. Net Salary: ₹{salary_slip.net_salary:,.2f}",
+                        notification_type='payroll',
+                        priority='normal',
+                        icon='📊',
+                        color='blue',
+                        action_url=f'/salary-slip/view/{salary_slip.id}',
+                        action_text='Review Slip',
+                        related_id=str(salary_slip.id)
+                    )
+                    
+                    # Send Discord notification to HR admin
+                    try:
+                        from utils.discord_messaging import send_discord_notification
+                        
+                        message_data = {
+                            'title': '📊 Salary Slip Generated',
+                            'description': f'A new salary slip has been generated for **{employee_name}**.',
+                            'fields': [
+                                {'name': '👤 Employee', 'value': employee_name, 'inline': True},
+                                {'name': '📅 Period', 'value': f'{pay_period_month}/{pay_period_year}', 'inline': True},
+                                {'name': '💰 Net Salary', 'value': f'₹{salary_slip.net_salary:,.2f}', 'inline': True},
+                                {'name': '👨‍💼 Generated By', 'value': current_user.name, 'inline': True},
+                                {'name': '📋 Status', 'value': 'Ready for Review', 'inline': True}
+                            ],
+                            'color': 0x3498DB,  # Blue
+                            'footer': 'HR Portal • Payroll Management'
+                        }
+                        
+                        send_discord_notification(
+                            hr_admin.discord_id,
+                            'salary_slip_generated',
+                            '📊 Salary Slip Generated',
+                            f'Salary slip for {employee_name} is ready',
+                            message_data,
+                            'normal'
+                        )
+                    except Exception as e:
+                        logger.warning(f"Failed to send Discord notification to HR admin {hr_admin.discord_id}: {e}")
+                        
+            logger.info(f"Created notifications for salary slip {salary_slip.id} - employee and {len(hr_admins)} HR admins")
+        except Exception as e:
+            logger.warning(f"Failed to create notifications for salary slip generation: {e}")
         
         return jsonify({
             'success': True,
@@ -1754,7 +2729,7 @@ def preview_salary_slip():
                 'name': user.display_name,
                 'employee_id': data.get('employee_id', f'EMP{user.id:04d}'),
                 'email': user.email or '',
-                'department': data.get('department', salary_details.department or user.department),
+                'department': data.get('department', user.department),
                 'designation': data.get('designation', salary_details.designation),
                 'join_date': user.join_date.isoformat() if user.join_date else None
             },
@@ -1775,47 +2750,73 @@ def preview_salary_slip():
             }
         }
         
-        # Process earnings
-        earnings_data = {
-            'basic_salary': float(data.get('basic_salary', 0)),
-            'house_rent_allowance': float(data.get('house_rent_allowance', 0)),
-            'conveyance_allowance': float(data.get('conveyance_allowance', 0)),
-            'medical_allowance': float(data.get('medical_allowance', 0)),
-            'special_allowance': float(data.get('special_allowance', 0)),
-            'other_allowances': float(data.get('other_allowances', 0)),
-            'bonus': float(data.get('bonus', 0)),
-            'arrear': float(data.get('arrear', 0)),
-            'incentive': float(data.get('incentive', 0))
-        }
+        # Dynamically collect ALL earnings and deductions fields from form data
+        # This includes both predefined and custom fields added by users
         
-        # Process deductions
-        deductions_data = {
-            'provident_fund': float(data.get('provident_fund', 0)),
-            'esi': float(data.get('esi', 0)),
-            'income_tax': float(data.get('income_tax', 0)),
-            'tds': float(data.get('tds', 0)),
-            'professional_tax': float(data.get('professional_tax', 0)),
-            'loan_deduction': float(data.get('loan_deduction', 0)),
-            'other_deductions': float(data.get('other_deductions', 0))
-        }
+        # Known earnings fields
+        known_earnings = [
+            'basic_salary', 'house_rent_allowance', 'conveyance_allowance', 
+            'medical_allowance', 'special_allowance', 'other_allowances', 
+            'bonus', 'arrear', 'incentive'
+        ]
+        
+        # Known deductions fields  
+        known_deductions = [
+            'provident_fund', 'esi', 'income_tax', 'tds', 
+            'professional_tax', 'loan_deduction', 'other_deductions'
+        ]
+        
+        # System fields to exclude
+        system_fields = [
+            'user_id', 'pay_period_month', 'pay_period_year', 'company_name', 
+            'company_address', 'bank_name', 'bank_account_number', 'ifsc_code', 
+            'micr_code', 'paid_days', 'lop_days', 'name', 'employee_id', 
+            'department', 'designation'
+        ]
+        
+        earnings_data = {}
+        deductions_data = {}
+        
+        # Process all fields from form data
+        for field_name, value in data.items():
+            if field_name in system_fields:
+                continue  # Skip system fields
+                
+            try:
+                float_value = float(value) if value else 0.0
+            except (ValueError, TypeError):
+                continue  # Skip non-numeric values
+            
+            # Categorize fields
+            if field_name in known_earnings:
+                earnings_data[field_name] = float_value
+            elif field_name in known_deductions:
+                deductions_data[field_name] = float_value
+            else:
+                # This is a custom field - determine category based on naming convention
+                # If field name contains common deduction keywords, treat as deduction
+                deduction_keywords = ['deduction', 'tax', 'fund', 'loan', 'insurance', 'esi', 'pf']
+                if any(keyword in field_name.lower() for keyword in deduction_keywords):
+                    deductions_data[field_name] = float_value
+                else:
+                    # Default to earnings for other custom fields
+                    earnings_data[field_name] = float_value
         
         # Calculate totals
         gross_earnings = sum(earnings_data.values())
         total_deductions = sum(deductions_data.values())
         net_salary = gross_earnings - total_deductions
         
-        # Format earnings and deductions for display
+        # Format earnings and deductions for display (include all values, even zeros)
         earnings_breakdown = {}
         for key, value in earnings_data.items():
-            if value > 0:  # Only include non-zero values
-                display_name = key.replace('_', ' ').title()
-                earnings_breakdown[display_name] = value
+            display_name = key.replace('_', ' ').title()
+            earnings_breakdown[display_name] = value
         
         deductions_breakdown = {}
         for key, value in deductions_data.items():
-            if value > 0:  # Only include non-zero values
-                display_name = key.replace('_', ' ').title()
-                deductions_breakdown[display_name] = value
+            display_name = key.replace('_', ' ').title()
+            deductions_breakdown[display_name] = value
         
         # Get company template
         template = session.query(SalarySlipTemplate).filter_by(is_default=True).first()
@@ -1993,7 +2994,8 @@ def projects():
             project.created_by_name = project.get_created_by_name(session)
             project.project_manager_name = project.get_project_manager_name(session)
             project.task_stats = project.get_task_statistics()
-            project.progress = project.calculate_progress(session)
+            # Calculate progress updates progress_percentage automatically
+            project.calculate_progress(session)
         
         return render_template('projects.html', projects=projects)
     finally:
@@ -2062,7 +3064,8 @@ def view_project(project_id):
         project.created_by_name = project.get_created_by_name(session)
         project.project_manager_name = project.get_project_manager_name(session)
         project.task_stats = project.get_task_statistics()
-        project.progress = project.calculate_progress(session)
+        # Calculate progress updates progress_percentage automatically
+        project.calculate_progress(session)
         
         # Get project members
         members = session.query(ProjectMember).filter_by(project_id=project_id).all()
@@ -2121,9 +3124,83 @@ def update_project_status(project_id):
         if not project:
             return jsonify({'success': False, 'error': 'Project not found'}), 404
         
+        old_status = project.status
         project.status = new_status
         project.updated_at = get_ist_now()
         session.commit()
+        
+        # Create notifications for project status changes
+        if new_status == 'completed':
+            try:
+                # Get project manager and team members
+                project_members = session.query(ProjectMember).filter_by(project_id=project_id).all()
+                member_ids = [member.user_id for member in project_members]
+                
+                # Get all project stakeholders (members + admins)
+                stakeholders = session.query(User).filter(
+                    (User.discord_id.in_(member_ids)) | 
+                    (User.role.in_(['admin', 'management']))
+                ).filter(User.is_active == True).all()
+                
+                for stakeholder in stakeholders:
+                    if stakeholder.discord_id:
+                        # Different message for team members vs admins
+                        if stakeholder.discord_id in member_ids:
+                            title = f"Project Completed: {project.name}"
+                            message = f"🎉 Congratulations! The project '{project.name}' has been completed successfully. Great teamwork!"
+                            priority = 'normal'
+                            icon = '🎉'
+                        else:
+                            title = f"Project Completed: {project.name}"
+                            message = f"Project '{project.name}' has been marked as completed by {current_user.name}. You can review the final deliverables."
+                            priority = 'normal' 
+                            icon = '✅'
+                        
+                        create_web_notification(
+                            session=session,
+                            user_id=stakeholder.discord_id,
+                            title=title,
+                            message=message,
+                            notification_type='project',
+                            priority=priority,
+                            icon=icon,
+                            color='green',
+                            action_url=f'/projects/{project_id}/view',
+                            action_text='View Project',
+                            related_id=str(project_id)
+                        )
+                        
+                        # Send Discord notification
+                        try:
+                            from utils.discord_messaging import send_discord_notification
+                            
+                            message_data = {
+                                'title': '🎉 Project Completed!',
+                                'description': f'**{project.name}** has been completed successfully!',
+                                'fields': [
+                                    {'name': '🏢 Project', 'value': project.name, 'inline': True},
+                                    {'name': '📊 Progress', 'value': f'{project.progress_percentage}%', 'inline': True},
+                                    {'name': '✅ Status Updated By', 'value': current_user.name, 'inline': True},
+                                    {'name': '📅 Completion Date', 'value': get_ist_now().strftime('%B %d, %Y'), 'inline': True}
+                                ],
+                                'color': 0x27AE60,  # Green
+                                'footer': 'Project Management • Congratulations!'
+                            }
+                            
+                            send_discord_notification(
+                                stakeholder.discord_id,
+                                'project_completed',
+                                '🎉 Project Completed!',
+                                f'{project.name} has been completed',
+                                message_data,
+                                'normal'
+                            )
+                        except Exception as e:
+                            logger.warning(f"Failed to send Discord notification to {stakeholder.discord_id}: {e}")
+                            
+                logger.info(f"Created completion notifications for {len(stakeholders)} stakeholders for project {project.name}")
+            except Exception as e:
+                logger.warning(f"Failed to create project completion notifications: {e}")
         
         return jsonify({'success': True})
     except Exception as e:
@@ -2182,6 +3259,34 @@ def assign_task(task_id):
         task.status = 'pending'  # Set to pending when assigned
         session.commit()
         
+        # Send Discord notification for task assignment
+        try:
+            from utils.discord_messaging import send_task_assignment_notification
+            
+            # Get project info for context
+            project = session.query(Project).filter_by(id=task.project_id).first()
+            project_name = project.name if project else "Unknown Project"
+            
+            deadline_str = task.deadline.strftime('%B %d, %Y at %I:%M %p') if task.deadline else 'No deadline set'
+            
+            # Send notification to assignee
+            send_task_assignment_notification(
+                assigned_to,
+                task.title,
+                task.description or 'No description provided',
+                deadline_str,
+                task.priority
+            )
+            
+        except Exception as e:
+            logger.warning(f"Failed to send Discord notification for task assignment: {e}")
+        
+        # Create web notification for task assignment
+        try:
+            notify_task_assigned(session, assigned_to, task.title, task.id)
+        except Exception as e:
+            logger.warning(f"Failed to create web notification for task assignment: {e}")
+        
         return jsonify({'success': True})
     except Exception as e:
         session.rollback()
@@ -2211,9 +3316,160 @@ def update_task_status(task_id):
         if not is_authorized and not is_assigned:
             return jsonify({'success': False, 'error': 'Unauthorized'}), 403
         
+        old_status = task.status
         task.status = new_status
         task.updated_at = get_ist_now()
         session.commit()
+        
+        # Send Discord notification for task status updates
+        try:
+            from utils.discord_messaging import send_discord_notification
+            
+            # Get project info for context
+            project = session.query(Project).filter_by(id=task.project_id).first()
+            project_name = project.name if project else "Unknown Project"
+            
+            status_emojis = {
+                'pending': '⏳',
+                'in_progress': '🔄', 
+                'completed': '✅'
+            }
+            
+            status_colors = {
+                'pending': 0xF39C12,  # Orange
+                'in_progress': 0x3498DB,  # Blue
+                'completed': 0x27AE60  # Green
+            }
+            
+            # If task is completed, award points and notify assignee
+            if new_status == 'completed' and task.assigned_to:
+                # Award points for task completion
+                user_points = session.query(UserPoints).filter_by(user_id=task.assigned_to).first()
+                if not user_points:
+                    user_points = UserPoints(user_id=task.assigned_to, points=0)
+                    session.add(user_points)
+                
+                user_points.points += task.points
+                session.commit()
+                
+                message_data = {
+                    'title': f'🎉 Task Completed!',
+                    'description': f'Congratulations! You have completed a task and earned **{task.points} points**!',
+                    'fields': [
+                        {'name': '📋 Task', 'value': task.title, 'inline': False},
+                        {'name': '🏢 Project', 'value': project_name, 'inline': True},
+                        {'name': '⭐ Points Earned', 'value': str(task.points), 'inline': True},
+                        {'name': '💯 Total Points', 'value': str(user_points.points), 'inline': True}
+                    ],
+                    'color': status_colors['completed'],
+                    'footer': 'Great work! Keep it up! 🌟'
+                }
+                
+                send_discord_notification(
+                    task.assigned_to,
+                    'task_completed',
+                    '🎉 Task Completed!',
+                    f'You completed: {task.title}',
+                    message_data,
+                    'high'
+                )
+                
+                # Create web notification for task completion (user)
+                create_web_notification(
+                    session=session,
+                    user_id=task.assigned_to,
+                    title=f"Task Completed: {task.title}",
+                    message=f"Congratulations! You completed '{task.title}' and earned {task.points} points. Total points: {user_points.points}",
+                    notification_type='task',
+                    priority='normal',
+                    icon='🎉',
+                    color='green',
+                    action_url='/tasks',
+                    action_text='View Tasks',
+                    related_id=str(task_id)
+                )
+                
+                # Create admin/manager notifications for task completion
+                try:
+                    admin_users = session.query(User).filter(
+                        User.role.in_(['admin', 'hr', 'management']),
+                        User.is_active == True
+                    ).all()
+                    
+                    # Get assignee name for notification
+                    assignee = session.query(User).filter_by(discord_id=task.assigned_to).first()
+                    assignee_name = assignee.name if assignee else "Unknown User"
+                    
+                    for admin_user in admin_users:
+                        # Skip if admin is the same as the person who completed the task
+                        if admin_user.discord_id != task.assigned_to:
+                            create_web_notification(
+                                session=session,
+                                user_id=admin_user.discord_id,
+                                title=f"Task Completed: {assignee_name}",
+                                message=f"{assignee_name} completed '{task.title}' in project '{project_name}' and earned {task.points} points.",
+                                notification_type='task',
+                                priority='normal',
+                                icon='✅',
+                                color='blue',
+                                action_url='/tasks',
+                                action_text='View Tasks',
+                                related_id=str(task_id)
+                            )
+                            
+                            # Send Discord notification to admin
+                            admin_message_data = {
+                                'title': '✅ Task Completed',
+                                'description': f'**{assignee_name}** has completed a task.',
+                                'fields': [
+                                    {'name': '📋 Task', 'value': task.title, 'inline': False},
+                                    {'name': '🏢 Project', 'value': project_name, 'inline': True},
+                                    {'name': '👤 Completed By', 'value': assignee_name, 'inline': True},
+                                    {'name': '⭐ Points Earned', 'value': str(task.points), 'inline': True}
+                                ],
+                                'color': 0x27AE60,  # Green
+                                'footer': 'Admin Portal • Task Management'
+                            }
+                            
+                            send_discord_notification(
+                                admin_user.discord_id,
+                                'task_completed_admin',
+                                '✅ Task Completed',
+                                f'{assignee_name} completed {task.title}',
+                                admin_message_data,
+                                'normal'
+                            )
+                            
+                    logger.info(f"Created admin notifications for {len(admin_users)} admins about task completion")
+                except Exception as e:
+                    logger.warning(f"Failed to create admin notifications for task completion: {e}")
+            
+            # Notify task creator/manager about status change (if different from assignee)
+            elif task.created_by and task.created_by != current_user.discord_id:
+                message_data = {
+                    'title': f'{status_emojis[new_status]} Task Status Updated',
+                    'description': f'Task status has been updated from **{old_status.title()}** to **{new_status.title()}**',
+                    'fields': [
+                        {'name': '📋 Task', 'value': task.title, 'inline': False},
+                        {'name': '🏢 Project', 'value': project_name, 'inline': True},
+                        {'name': '👤 Updated By', 'value': current_user.name, 'inline': True},
+                        {'name': '📊 New Status', 'value': f'{status_emojis[new_status]} {new_status.title()}', 'inline': True}
+                    ],
+                    'color': status_colors[new_status],
+                    'footer': 'HR Portal • Task Management'
+                }
+                
+                send_discord_notification(
+                    task.created_by,
+                    'task_status_update',
+                    f'Task Status Updated: {task.title}',
+                    f'Status changed to {new_status}',
+                    message_data,
+                    'normal'
+                )
+        
+        except Exception as e:
+            logger.warning(f"Failed to send Discord notification for task status update: {e}")
         
         return jsonify({'success': True})
     except Exception as e:
@@ -2265,6 +3521,12 @@ def approve_leave(leave_id):
         leave_request.status = 'approved'
         leave_request.approved_by = current_user.discord_id or str(current_user.id)
         leave_request.updated_at = get_ist_now()
+        
+        # Update leave balance - move from pending to used
+        duration_days = leave_request.get_duration_days()
+        leave_year = leave_request.start_date.year
+        update_leave_balance_on_approval(session, leave_request.user_id, duration_days, leave_year)
+        
         session.commit()
         logger.info(f"Leave request {leave_id} approved successfully")
         
@@ -2286,6 +3548,12 @@ def approve_leave(leave_id):
             logger.info(f"Discord notification sent for leave approval {leave_id}")
         except Exception as e:
             logger.warning(f"Failed to send Discord notification: {e}")
+        
+        # Create web notification for leave approval
+        try:
+            notify_leave_status(session, leave_request.user_id, 'approved', leave_request.id)
+        except Exception as e:
+            logger.warning(f"Failed to create web notification for leave approval: {e}")
         
         return jsonify({'success': True, 'message': 'Leave request approved successfully'})
     except Exception as e:
@@ -2329,6 +3597,12 @@ def reject_leave(leave_id):
         leave_request.approved_by = current_user.discord_id or str(current_user.id)
         leave_request.rejection_reason = rejection_reason
         leave_request.updated_at = get_ist_now()
+        
+        # Update leave balance - remove from pending
+        duration_days = leave_request.get_duration_days()
+        leave_year = leave_request.start_date.year
+        update_leave_balance_on_rejection(session, leave_request.user_id, duration_days, leave_year)
+        
         session.commit()
         logger.info(f"Leave request {leave_id} rejected successfully")
         
@@ -2352,6 +3626,12 @@ def reject_leave(leave_id):
         except Exception as e:
             logger.warning(f"Failed to send Discord notification: {e}")
         
+        # Create web notification for leave rejection
+        try:
+            notify_leave_status(session, leave_request.user_id, 'rejected', leave_request.id)
+        except Exception as e:
+            logger.warning(f"Failed to create web notification for leave rejection: {e}")
+        
         return jsonify({'success': True, 'message': 'Leave request rejected successfully'})
     except Exception as e:
         session.rollback()
@@ -2359,6 +3639,1971 @@ def reject_leave(leave_id):
         return jsonify({'success': False, 'error': f'Failed to reject leave: {str(e)}'}), 500
     finally:
         session.close()
+
+@app.route('/api/projects/<int:project_id>/members', methods=['GET'])
+@login_required
+def get_project_members(project_id):
+    session = get_db_session()
+    try:
+        project = session.query(Project).filter_by(id=project_id).first()
+        if not project:
+            return jsonify({'success': False, 'error': 'Project not found'}), 404
+        
+        members = session.query(ProjectMember).filter_by(project_id=project_id).all()
+        member_list = []
+        for member in members:
+            user = session.query(User).filter_by(discord_id=member.user_id).first()
+            member_list.append({
+                'id': member.id,
+                'user_id': member.user_id,
+                'user_name': user.name if user else 'Unknown User',
+                'role': member.role,
+                'joined_at': member.joined_at.isoformat() if member.joined_at else None
+            })
+        
+        return jsonify({'success': True, 'members': member_list})
+    finally:
+        session.close()
+
+@app.route('/api/projects/<int:project_id>/members', methods=['POST'])
+@login_required
+def add_project_member(project_id):
+    if current_user.role not in ['admin', 'management']:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    data = request.get_json()
+    user_id = data.get('user_id')
+    role = data.get('role', 'member')
+    
+    if not user_id:
+        return jsonify({'success': False, 'error': 'User ID required'}), 400
+    
+    if role not in ['member', 'lead', 'manager']:
+        return jsonify({'success': False, 'error': 'Invalid role'}), 400
+    
+    session = get_db_session()
+    try:
+        project = session.query(Project).filter_by(id=project_id).first()
+        if not project:
+            return jsonify({'success': False, 'error': 'Project not found'}), 404
+        
+        # Check if user exists
+        user = session.query(User).filter_by(discord_id=user_id).first()
+        if not user:
+            return jsonify({'success': False, 'error': 'User not found'}), 404
+        
+        # Check if user is already a member
+        existing_member = session.query(ProjectMember).filter_by(
+            project_id=project_id, user_id=user_id
+        ).first()
+        if existing_member:
+            return jsonify({'success': False, 'error': 'User is already a project member'}), 400
+        
+        # Add new member
+        member = ProjectMember(
+            project_id=project_id,
+            user_id=user_id,
+            role=role
+        )
+        session.add(member)
+        session.commit()
+        
+        return jsonify({'success': True, 'message': f'User added to project as {role}'})
+    except Exception as e:
+        session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/projects/<int:project_id>/members/<int:member_id>', methods=['DELETE'])
+@login_required
+def remove_project_member(project_id, member_id):
+    if current_user.role not in ['admin', 'management']:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    session = get_db_session()
+    try:
+        member = session.query(ProjectMember).filter_by(
+            id=member_id, project_id=project_id
+        ).first()
+        
+        if not member:
+            return jsonify({'success': False, 'error': 'Project member not found'}), 404
+        
+        # Don't allow removing the project manager
+        project = session.query(Project).filter_by(id=project_id).first()
+        if member.user_id == project.project_manager:
+            return jsonify({'success': False, 'error': 'Cannot remove project manager'}), 400
+        
+        session.delete(member)
+        session.commit()
+        
+        return jsonify({'success': True, 'message': 'Member removed from project'})
+    except Exception as e:
+        session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/projects/<int:project_id>/progress', methods=['POST'])
+@login_required
+def update_project_progress(project_id):
+    if current_user.role not in ['admin', 'management']:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    data = request.get_json()
+    progress = data.get('progress')
+    
+    if progress is None or not (0 <= progress <= 100):
+        return jsonify({'success': False, 'error': 'Progress must be between 0 and 100'}), 400
+    
+    session = get_db_session()
+    try:
+        project = session.query(Project).filter_by(id=project_id).first()
+        if not project:
+            return jsonify({'success': False, 'error': 'Project not found'}), 404
+        
+        project.progress_percentage = progress
+        project.updated_at = get_ist_now()
+        session.commit()
+        
+        return jsonify({'success': True, 'message': 'Project progress updated'})
+    except Exception as e:
+        session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/projects/<int:project_id>/available-users', methods=['GET'])
+@login_required
+def get_available_users_for_project(project_id):
+    """Get users that can be added to the project (not already members)"""
+    if current_user.role not in ['admin', 'management']:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    session = get_db_session()
+    try:
+        project = session.query(Project).filter_by(id=project_id).first()
+        if not project:
+            return jsonify({'success': False, 'error': 'Project not found'}), 404
+        
+        # Get all active users
+        all_users = session.query(User).filter_by(is_active=True).all()
+        
+        # Get existing project members
+        existing_members = session.query(ProjectMember.user_id).filter_by(project_id=project_id).all()
+        existing_member_ids = [member[0] for member in existing_members]
+        
+        # Filter out existing members
+        available_users = []
+        for user in all_users:
+            if user.discord_id not in existing_member_ids:
+                available_users.append({
+                    'id': user.id,
+                    'discord_id': user.discord_id,
+                    'name': user.name,
+                    'real_name': user.real_name,
+                    'role': user.role,
+                    'department': user.department,
+                    'display_name': user.web_display_name
+                })
+        
+        return jsonify({'success': True, 'users': available_users})
+    finally:
+        session.close()
+
+# Rewards Management
+@app.route('/rewards')
+@login_required
+def rewards():
+    """Rewards page - different views for admins vs normal users"""
+    session = get_db_session()
+    try:
+        if current_user.role in ['admin', 'hr']:
+            # Admin/HR view - show all rewards and management options
+            rewards = session.query(Reward).order_by(Reward.points_required).all()
+            
+            # Get some statistics
+            total_rewards = len(rewards)
+            active_rewards = len([r for r in rewards if r.is_active])
+            
+            # Get top users by points for context
+            top_users = session.query(UserPoints).order_by(UserPoints.points.desc()).limit(5).all()
+            top_users_data = []
+            for user_points in top_users:
+                user = session.query(User).filter_by(discord_id=user_points.user_id).first()
+                if user:
+                    # Load settings for consistent level calculation
+                    from utils.timezone import calculate_user_level
+                    
+                    top_users_data.append({
+                        'name': user.name,
+                        'points': user_points.points,
+                        'level': calculate_user_level(user_points.points)
+                    })
+            
+            return render_template('rewards.html', 
+                                 rewards=rewards,
+                                 total_rewards=total_rewards,
+                                 active_rewards=active_rewards,
+                                 top_users=top_users_data,
+                                 is_admin=True)
+        else:
+            # Normal user view - show available rewards for redemption
+            rewards = session.query(Reward).filter_by(is_active=True).order_by(Reward.points_required).all()
+            
+            # Get user's current points
+            user_points_record = session.query(UserPoints).filter_by(user_id=current_user.discord_id).first()
+            user_points = user_points_record.points if user_points_record else 0
+            
+            # Load settings for consistent calculations
+            from utils.timezone import load_rewards_settings, calculate_user_level
+            settings = load_rewards_settings()
+            points_per_level = settings.get('points_per_level', 100)
+            
+            # Calculate user level and progress using settings
+            user_level = calculate_user_level(user_points)
+            points_in_level = user_points % points_per_level
+            points_to_next = points_per_level - points_in_level
+            level_progress = (points_in_level / points_per_level) * 100
+            
+            # Get user rank
+            rank = session.query(UserPoints).filter(
+                UserPoints.points > user_points
+            ).count() + 1
+            
+            # Get total users for rank display
+            total_users = session.query(UserPoints).count()
+            
+            # Get leaderboard (top 10 users for normal users)
+            top_user_points = session.query(UserPoints).order_by(UserPoints.points.desc()).limit(10).all()
+            leaderboard = []
+            for user_points_data in top_user_points:
+                user = session.query(User).filter_by(discord_id=user_points_data.user_id).first()
+                if user:
+                    leaderboard.append({
+                        'discord_id': user.discord_id,
+                        'name': user.name,
+                        'points': user_points_data.points,
+                        'level': calculate_user_level(user_points_data.points)
+                    })
+            
+            # Create level badge
+            if user_level >= 20:
+                level_badge = "👑 Legendary"
+                level_color = "purple"
+            elif user_level >= 15:
+                level_badge = "💎 Diamond"
+                level_color = "blue"
+            elif user_level >= 10:
+                level_badge = "🔥 Master"
+                level_color = "red"
+            elif user_level >= 7:
+                level_badge = "⭐ Expert"
+                level_color = "yellow"
+            elif user_level >= 5:
+                level_badge = "🚀 Advanced"
+                level_color = "green"
+            elif user_level >= 3:
+                level_badge = "🌟 Intermediate"
+                level_color = "indigo"
+            else:
+                level_badge = "🌱 Beginner"
+                level_color = "gray"
+            
+            user_data = {
+                'points': user_points,
+                'level': user_level,
+                'level_badge': level_badge,
+                'level_color': level_color,
+                'points_to_next': points_to_next,
+                'level_progress': level_progress,
+                'rank': rank,
+                'total_users': total_users,
+                'leaderboard': leaderboard
+            }
+            
+            return render_template('rewards.html', 
+                                 rewards=rewards,
+                                 user_data=user_data,
+                                 is_admin=False)
+    finally:
+        session.close()
+
+@app.route('/rewards/add', methods=['GET', 'POST'])
+@login_required
+def add_reward():
+    """Add new reward"""
+    if current_user.role not in ['admin', 'hr']:
+        flash('You do not have permission to access this page.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    if request.method == 'POST':
+        session = get_db_session()
+        try:
+            reward = Reward(
+                name=request.form['name'],
+                description=request.form['description'],
+                points_required=int(request.form['points_required']),
+                is_active=request.form.get('is_active') == 'on'
+            )
+            session.add(reward)
+            session.commit()
+            flash('Reward created successfully!', 'success')
+            return redirect(url_for('rewards'))
+        except Exception as e:
+            session.rollback()
+            flash(f'Error creating reward: {str(e)}', 'error')
+        finally:
+            session.close()
+    
+    return render_template('add_reward.html')
+
+@app.route('/rewards/<int:reward_id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_reward(reward_id):
+    """Edit existing reward"""
+    if current_user.role not in ['admin', 'hr']:
+        flash('You do not have permission to access this page.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    session = get_db_session()
+    try:
+        reward = session.query(Reward).filter_by(id=reward_id).first()
+        if not reward:
+            flash('Reward not found.', 'error')
+            return redirect(url_for('rewards'))
+        
+        if request.method == 'POST':
+            try:
+                reward.name = request.form['name']
+                reward.description = request.form['description']
+                reward.points_required = int(request.form['points_required'])
+                reward.is_active = request.form.get('is_active') == 'on'
+                reward.updated_at = get_ist_now()
+                session.commit()
+                flash('Reward updated successfully!', 'success')
+                return redirect(url_for('rewards'))
+            except Exception as e:
+                session.rollback()
+                flash(f'Error updating reward: {str(e)}', 'error')
+        
+        return render_template('edit_reward.html', reward=reward)
+    finally:
+        session.close()
+
+@app.route('/rewards/analytics')
+@login_required
+def rewards_analytics():
+    """Rewards analytics page"""
+    if current_user.role not in ['admin', 'hr']:
+        flash('You do not have permission to access this page.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    session = get_db_session()
+    try:
+        # Get analytics data
+        total_rewards = session.query(Reward).count()
+        active_rewards = session.query(Reward).filter_by(is_active=True).count()
+        
+        # Get user points statistics
+        user_points = session.query(UserPoints).all()
+        total_points_distributed = sum(up.points for up in user_points)
+        active_users = len(user_points)
+        
+        analytics_data = {
+            'total_rewards': total_rewards,
+            'active_rewards': active_rewards,
+            'total_points_distributed': total_points_distributed,
+            'active_users': active_users
+        }
+        
+        return render_template('rewards_analytics.html', analytics=analytics_data)
+    finally:
+        session.close()
+
+@app.route('/rewards/settings', methods=['GET', 'POST'])
+@login_required
+def rewards_settings():
+    """Rewards system settings"""
+    if current_user.role not in ['admin', 'hr']:
+        flash('You do not have permission to access this page.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    if request.method == 'POST':
+        try:
+            # Get form data
+            settings_data = {
+                'task_completion_points': int(request.form.get('task_completion_points', 10)),
+                'project_completion_bonus': int(request.form.get('project_completion_bonus', 50)),
+                'high_priority_multiplier': float(request.form.get('high_priority_multiplier', 2.0)),
+                'deadline_bonus': int(request.form.get('deadline_bonus', 5)),
+                'min_points_required': int(request.form.get('min_points_required', 50)),
+                'max_points_required': int(request.form.get('max_points_required', 2000)),
+                'auto_approve_rewards': bool(request.form.get('auto_approve_rewards')),
+                'allow_partial_redemption': bool(request.form.get('allow_partial_redemption')),
+                'notify_points_earned': bool(request.form.get('notify_points_earned')),
+                'notify_reward_redeemed': bool(request.form.get('notify_reward_redeemed')),
+                'notify_new_rewards': bool(request.form.get('notify_new_rewards')),
+                'weekly_points_summary': bool(request.form.get('weekly_points_summary')),
+                'enable_levels': bool(request.form.get('enable_levels')),
+                'points_per_level': int(request.form.get('points_per_level', 100)),
+                'max_level': int(request.form.get('max_level', 20)),
+                'updated_by': current_user.name,
+                'updated_at': get_ist_now().isoformat()
+            }
+            
+            # Save settings to a JSON file (simple approach)
+            import os
+            import json
+            settings_file = 'rewards_settings.json'
+            
+            with open(settings_file, 'w') as f:
+                json.dump(settings_data, f, indent=2)
+            
+            # Trigger Discord bot to reload settings (if it's running)
+            try:
+                from utils.discord_messaging import notify_settings_update
+                notify_settings_update("Rewards settings updated from web interface")
+            except Exception as bot_error:
+                logger.warning(f"Could not notify Discord bot of settings update: {bot_error}")
+            
+            # Create audit log entry
+            session = get_db_session()
+            try:
+                create_smart_audit_log(
+                    session=session,
+                    user_id=current_user.discord_id or str(current_user.id),
+                    action_type='update',
+                    resource_type='settings',
+                    resource_id='rewards_settings',
+                    changes_summary=f"Updated rewards system settings - Discord bot will be notified",
+                    ip_address=request.remote_addr,
+                    user_agent=request.headers.get('User-Agent', 'Unknown')
+                )
+            finally:
+                session.close()
+            
+            flash('Rewards settings updated successfully! Discord bot has been notified to reload settings.', 'success')
+            return redirect(url_for('rewards_settings'))
+            
+        except Exception as e:
+            flash(f'Error updating settings: {str(e)}', 'error')
+            return redirect(url_for('rewards_settings'))
+    
+    # Load current settings
+    settings = {
+        'task_completion_points': 10,
+        'project_completion_bonus': 50,
+        'high_priority_multiplier': 2.0,
+        'deadline_bonus': 5,
+        'min_points_required': 50,
+        'max_points_required': 2000,
+        'auto_approve_rewards': True,
+        'allow_partial_redemption': False,
+        'notify_points_earned': True,
+        'notify_reward_redeemed': True,
+        'notify_new_rewards': True,
+        'weekly_points_summary': False,
+        'enable_levels': True,
+        'points_per_level': 100,
+        'max_level': 20
+    }
+    
+    # Try to load from file
+    try:
+        import os
+        import json
+        settings_file = 'rewards_settings.json'
+        if os.path.exists(settings_file):
+            with open(settings_file, 'r') as f:
+                saved_settings = json.load(f)
+                settings.update(saved_settings)
+    except Exception as e:
+        logger.warning(f"Could not load rewards settings: {e}")
+    
+    return render_template('rewards_settings.html', settings=settings)
+
+# API endpoints for reward management
+@app.route('/api/rewards/<int:reward_id>/toggle', methods=['POST'])
+@login_required
+def toggle_reward_status(reward_id):
+    """Toggle reward active/inactive status"""
+    if current_user.role not in ['admin', 'hr']:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    session = get_db_session()
+    try:
+        reward = session.query(Reward).filter_by(id=reward_id).first()
+        if not reward:
+            return jsonify({'success': False, 'error': 'Reward not found'}), 404
+        
+        reward.is_active = not reward.is_active
+        reward.updated_at = get_ist_now()
+        session.commit()
+        
+        # Create audit log entry
+        status_text = "activated" if reward.is_active else "deactivated"
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id or str(current_user.id),
+            action_type='update',
+            resource_type='reward',
+            resource_id=str(reward.id),
+            changes_summary=f"Reward '{reward.name}' {status_text}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent', 'Unknown')
+        )
+        
+        return jsonify({
+            'success': True, 
+            'message': f'Reward {status_text} successfully',
+            'is_active': reward.is_active
+        })
+    except Exception as e:
+        session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/rewards/<int:reward_id>', methods=['DELETE'])
+@login_required
+def delete_reward(reward_id):
+    """Delete a reward"""
+    if current_user.role not in ['admin', 'hr']:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    session = get_db_session()
+    try:
+        reward = session.query(Reward).filter_by(id=reward_id).first()
+        if not reward:
+            return jsonify({'success': False, 'error': 'Reward not found'}), 404
+        
+        reward_name = reward.name  # Store name before deletion
+        session.delete(reward)
+        session.commit()
+        
+        # Create audit log entry
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id or str(current_user.id),
+            action_type='delete',
+            resource_type='reward',
+            resource_id=str(reward_id),
+            changes_summary=f"Deleted reward '{reward_name}'",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent', 'Unknown')
+        )
+        
+        return jsonify({'success': True, 'message': 'Reward deleted successfully'})
+    except Exception as e:
+        session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/rewards/<int:reward_id>/redeem', methods=['POST'])
+@login_required
+def redeem_reward(reward_id):
+    """Redeem a reward with user points"""
+    if not current_user.discord_id:
+        return jsonify({'success': False, 'error': 'Discord account not connected'})
+    
+    session = get_db_session()
+    try:
+        # Get the reward
+        reward = session.get(Reward, reward_id)
+        if not reward or not reward.is_active:
+            return jsonify({'success': False, 'error': 'Reward not found or inactive'})
+        
+        # Get user points
+        user_points = session.query(UserPoints).filter_by(user_id=current_user.discord_id).first()
+        if not user_points or user_points.points < reward.points_required:
+            return jsonify({'success': False, 'error': 'Insufficient points'})
+        
+        # Deduct points
+        user_points.points -= reward.points_required
+        session.commit()
+        
+        # Send Discord notification (queue for background processing)
+        try:
+            from utils.discord_messaging import send_discord_notification
+            
+            message_data = {
+                'title': '🎁 Reward Redeemed!',
+                'description': f'You have successfully redeemed: **{reward.name}**',
+                'fields': [
+                    {'name': 'Reward', 'value': reward.name, 'inline': True},
+                    {'name': 'Points Used', 'value': str(reward.points_required), 'inline': True},
+                    {'name': 'Remaining Points', 'value': str(user_points.points), 'inline': True}
+                ],
+                'color': 0x00FF00,
+                'footer': 'Thank you for your hard work! 🌟'
+            }
+            
+            send_discord_notification(
+                current_user.discord_id,
+                'reward_redemption',
+                '🎁 Reward Redeemed!',
+                f'You have successfully redeemed: {reward.name}',
+                message_data,
+                'high'
+            )
+        except Exception as e:
+            logger.error(f"Error queuing Discord message: {e}")
+        
+        # Create web notification for reward redemption (user notification)
+        try:
+            create_web_notification(
+                session=session,
+                user_id=current_user.discord_id,
+                title=f"Reward Redeemed: {reward.name}",
+                message=f"You successfully redeemed '{reward.name}' for {reward.points_required} points. Remaining points: {user_points.points}",
+                notification_type='reward',
+                priority='normal',
+                icon='🎁',
+                color='green',
+                action_url='/rewards',
+                action_text='View Rewards'
+            )
+        except Exception as e:
+            logger.warning(f"Failed to create user web notification for reward redemption: {e}")
+        
+        # Create admin notifications for reward redemption
+        try:
+            admin_users = session.query(User).filter(
+                User.role.in_(['admin', 'hr']),
+                User.is_active == True
+            ).all()
+            
+            for admin_user in admin_users:
+                create_web_notification(
+                    session=session,
+                    user_id=admin_user.discord_id,
+                    title=f"Reward Redeemed: {current_user.name}",
+                    message=f"{current_user.name} redeemed '{reward.name}' for {reward.points_required} points. Please provide the physical reward to the employee.",
+                    notification_type='reward',
+                    priority='high',
+                    icon='🎁',
+                    color='purple',
+                    action_url='/rewards',
+                    action_text='Manage Rewards',
+                    related_id=str(reward_id)
+                )
+                
+                # Send Discord notification to admin about reward redemption
+                try:
+                    message_data = {
+                        'title': '🎁 Reward Redemption Alert',
+                        'description': f'**{current_user.name}** has redeemed a reward that requires your attention.',
+                        'fields': [
+                            {'name': '👤 Employee', 'value': current_user.name, 'inline': True},
+                            {'name': '🎁 Reward', 'value': reward.name, 'inline': True},
+                            {'name': '💰 Points Used', 'value': str(reward.points_required), 'inline': True},
+                            {'name': '📝 Action Required', 'value': 'Please provide the physical reward to the employee', 'inline': False}
+                        ],
+                        'color': 0x9B59B6,  # Purple
+                        'footer': 'Admin Portal • Reward Management'
+                    }
+                    
+                    send_discord_notification(
+                        admin_user.discord_id,
+                        'reward_redemption_admin',
+                        '🎁 Reward Redemption Alert',
+                        f'{current_user.name} redeemed {reward.name}',
+                        message_data,
+                        'high'
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to send Discord notification to admin {admin_user.discord_id}: {e}")
+                    
+            logger.info(f"Created admin notifications for {len(admin_users)} admins about reward redemption")
+        except Exception as e:
+            logger.warning(f"Failed to create admin web notifications for reward redemption: {e}")
+        
+        return jsonify({
+            'success': True, 
+            'message': 'Reward redeemed successfully!',
+            'remaining_points': user_points.points
+        })
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error redeeming reward {reward_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)})
+    finally:
+        session.close()
+
+# Social Activities Management Routes
+@app.route('/social-activities')
+@login_required
+def social_activities():
+    """Social activities management page (admin only)"""
+    if current_user.role not in ['admin', 'hr']:
+        flash('You do not have permission to access this page.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    session = get_db_session()
+    try:
+        # Get all social activities
+        activities = session.query(SocialActivity).order_by(SocialActivity.category, SocialActivity.points_cost).all()
+        
+        # Get recent activity logs
+        recent_logs = session.query(SocialActivityLog).order_by(SocialActivityLog.created_at.desc()).limit(20).all()
+        
+        # Add user names to logs
+        for log in recent_logs:
+            log.sender_name = log.get_sender_name(session)
+            log.recipient_name = log.get_recipient_name(session)
+        
+        # Get statistics
+        from sqlalchemy import func
+        total_activities_sent = session.query(func.count(SocialActivityLog.id)).scalar() or 0
+        total_points_spent = session.query(func.sum(SocialActivityLog.points_spent)).scalar() or 0
+        
+        # Most popular activity
+        popular_activity = session.query(
+            SocialActivity.display_name,
+            func.count(SocialActivityLog.id).label('count')
+        ).join(SocialActivityLog).group_by(SocialActivity.id).order_by(func.count(SocialActivityLog.id).desc()).first()
+        
+        stats = {
+            'total_activities_sent': total_activities_sent,
+            'total_points_spent': total_points_spent,
+            'most_popular_activity': popular_activity.display_name if popular_activity else 'None',
+            'popularity_count': popular_activity.count if popular_activity else 0
+        }
+        
+        return render_template('social_activities.html', 
+                             activities=activities,
+                             recent_logs=recent_logs,
+                             stats=stats)
+    finally:
+        session.close()
+
+@app.route('/api/social-activities/<int:activity_id>/update', methods=['POST'])
+@login_required
+def update_social_activity(activity_id):
+    """Update social activity settings"""
+    if current_user.role not in ['admin', 'hr']:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    data = request.get_json()
+    
+    session = get_db_session()
+    try:
+        activity = session.query(SocialActivity).filter_by(id=activity_id).first()
+        if not activity:
+            return jsonify({'success': False, 'error': 'Activity not found'}), 404
+        
+        # Update fields if provided
+        if 'points_cost' in data:
+            points_cost = int(data['points_cost'])
+            if points_cost < 0 or points_cost > 100:
+                return jsonify({'success': False, 'error': 'Points cost must be between 0 and 100'}), 400
+            activity.points_cost = points_cost
+        
+        if 'is_active' in data:
+            activity.is_active = bool(data['is_active'])
+        
+        if 'display_name' in data:
+            activity.display_name = data['display_name'].strip()
+        
+        if 'description' in data:
+            activity.description = data['description'].strip()
+        
+        activity.updated_at = get_ist_now()
+        session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Activity "{activity.display_name}" updated successfully'
+        })
+        
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Invalid points cost value'}), 400
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error updating social activity {activity_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/social-activities/<int:activity_id>/toggle', methods=['POST'])
+@login_required
+def toggle_social_activity(activity_id):
+    """Toggle social activity active/inactive status"""
+    if current_user.role not in ['admin', 'hr']:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    session = get_db_session()
+    try:
+        activity = session.query(SocialActivity).filter_by(id=activity_id).first()
+        if not activity:
+            return jsonify({'success': False, 'error': 'Activity not found'}), 404
+        
+        activity.is_active = not activity.is_active
+        activity.updated_at = get_ist_now()
+        session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Activity "{activity.display_name}" {"activated" if activity.is_active else "deactivated"} successfully',
+            'is_active': activity.is_active
+        })
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error toggling social activity {activity_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/user/<user_id>/social-stats')
+@login_required
+def get_user_social_stats_api(user_id):
+    """Get social activity statistics for a specific user"""
+    if current_user.role not in ['admin', 'hr', 'management']:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+    
+    session = get_db_session()
+    try:
+        stats = get_user_social_stats(session, user_id)
+        
+        # Get user info
+        user = session.query(User).filter_by(discord_id=user_id).first()
+        user_name = user.name if user else 'Unknown User'
+        
+        return jsonify({
+            'success': True,
+            'user_name': user_name,
+            'stats': stats
+        })
+        
+    except Exception as e:
+        logger.error(f"Error getting social stats for user {user_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/social-activities/leaderboard')
+@login_required
+def social_activities_leaderboard():
+    """Get social activities leaderboard"""
+    session = get_db_session()
+    try:
+        from sqlalchemy import func
+        
+        # Top senders (most activities sent)
+        top_senders = session.query(
+            SocialActivityLog.sender_id,
+            func.count(SocialActivityLog.id).label('activities_sent'),
+            func.sum(SocialActivityLog.points_spent).label('points_spent')
+        ).group_by(SocialActivityLog.sender_id).order_by(func.count(SocialActivityLog.id).desc()).limit(10).all()
+        
+        # Top receivers (most activities received)
+        top_receivers = session.query(
+            SocialActivityLog.recipient_id,
+            func.count(SocialActivityLog.id).label('activities_received')
+        ).group_by(SocialActivityLog.recipient_id).order_by(func.count(SocialActivityLog.id).desc()).limit(10).all()
+        
+        # Add user names
+        senders_data = []
+        for sender in top_senders:
+            user = session.query(User).filter_by(discord_id=sender.sender_id).first()
+            senders_data.append({
+                'user_name': user.name if user else 'Unknown User',
+                'activities_sent': sender.activities_sent,
+                'points_spent': sender.points_spent or 0
+            })
+        
+        receivers_data = []
+        for receiver in top_receivers:
+            user = session.query(User).filter_by(discord_id=receiver.recipient_id).first()
+            receivers_data.append({
+                'user_name': user.name if user else 'Unknown User',
+                'activities_received': receiver.activities_received
+            })
+        
+        return jsonify({
+            'success': True,
+            'top_senders': senders_data,
+            'top_receivers': receivers_data
+        })
+        
+    except Exception as e:
+        logger.error(f"Error getting social activities leaderboard: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+# Notification Routes
+@app.route('/notifications')
+@login_required
+def notifications():
+    """Display user notifications"""
+    session = get_db_session()
+    try:
+        # Get user notifications
+        notifications = get_user_notifications(session, current_user.discord_id, limit=50)
+        
+        # Get statistics
+        total_notifications = len(notifications)
+        unread_notifications = get_unread_notification_count(session, current_user.discord_id)
+        
+        # Count high priority notifications
+        high_priority_notifications = len([n for n in notifications if n.priority in ['high', 'urgent']])
+        
+        # Count notifications read today
+        from datetime import date
+        today = date.today()
+        read_today_notifications = len([n for n in notifications if n.is_read and n.read_at and n.read_at.date() == today])
+        
+        return render_template('notifications.html',
+                             notifications=notifications,
+                             total_notifications=total_notifications,
+                             unread_notifications=unread_notifications,
+                             high_priority_notifications=high_priority_notifications,
+                             read_today_notifications=read_today_notifications)
+    finally:
+        session.close()
+
+
+
+@app.route('/api/notifications', methods=['GET'])
+@login_required
+def api_notifications():
+    """Get notifications via API"""
+    session = get_db_session()
+    try:
+        page = int(request.args.get('page', 1))
+        limit = int(request.args.get('limit', 20))
+        filter_type = request.args.get('filter', 'all')
+        unread_only = request.args.get('unread_only', 'false').lower() == 'true'
+        
+        # Calculate offset
+        offset = (page - 1) * limit
+        
+        # Get notifications
+        query = session.query(WebNotification).filter_by(user_id=current_user.discord_id, is_dismissed=False)
+        
+        if unread_only:
+            query = query.filter_by(is_read=False)
+        
+        if filter_type != 'all':
+            query = query.filter_by(notification_type=filter_type)
+        
+        # Filter out expired notifications
+        current_time = get_ist_now()
+        query = query.filter(
+            (WebNotification.expires_at.is_(None)) | 
+            (WebNotification.expires_at > current_time)
+        )
+        
+        notifications = query.order_by(WebNotification.created_at.desc()).offset(offset).limit(limit).all()
+        
+        # Convert to dict for JSON response
+        notifications_data = []
+        for notification in notifications:
+            notifications_data.append({
+                'id': notification.id,
+                'title': notification.title,
+                'message': notification.message,
+                'notification_type': notification.notification_type,
+                'priority': notification.priority,
+                'icon': notification.icon,
+                'color': notification.color,
+                'action_url': notification.action_url,
+                'action_text': notification.action_text,
+                'is_read': notification.is_read,
+                'created_at': notification.created_at.isoformat(),
+                'read_at': notification.read_at.isoformat() if notification.read_at else None
+            })
+        
+        return jsonify({
+            'success': True,
+            'notifications': notifications_data,
+            'page': page,
+            'limit': limit
+        })
+        
+    except Exception as e:
+        logger.error(f"Error getting notifications: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/notifications/<int:notification_id>/read', methods=['POST'])
+@login_required
+def api_mark_notification_read(notification_id):
+    """Mark a notification as read"""
+    session = get_db_session()
+    try:
+        success = mark_notification_as_read(session, notification_id, current_user.discord_id)
+        
+        if success:
+            return jsonify({'success': True, 'message': 'Notification marked as read'})
+        else:
+            return jsonify({'success': False, 'error': 'Notification not found'}), 404
+            
+    except Exception as e:
+        logger.error(f"Error marking notification as read: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/notifications/<int:notification_id>/dismiss', methods=['POST'])
+@login_required
+def api_dismiss_notification(notification_id):
+    """Dismiss a notification"""
+    session = get_db_session()
+    try:
+        success = dismiss_notification(session, notification_id, current_user.discord_id)
+        
+        if success:
+            return jsonify({'success': True, 'message': 'Notification dismissed'})
+        else:
+            return jsonify({'success': False, 'error': 'Notification not found'}), 404
+            
+    except Exception as e:
+        logger.error(f"Error dismissing notification: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/notifications/mark-all-read', methods=['POST'])
+@login_required
+def api_mark_all_notifications_read():
+    """Mark all notifications as read for the current user"""
+    session = get_db_session()
+    try:
+        # Get all unread notifications for the user
+        unread_notifications = session.query(WebNotification).filter_by(
+            user_id=current_user.discord_id,
+            is_read=False,
+            is_dismissed=False
+        ).all()
+        
+        # Mark them all as read
+        for notification in unread_notifications:
+            notification.mark_as_read()
+        
+        session.commit()
+        
+        return jsonify({
+            'success': True, 
+            'message': f'Marked {len(unread_notifications)} notifications as read',
+            'count': len(unread_notifications)
+        })
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error marking all notifications as read: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/notifications/unread-count', methods=['GET'])
+@login_required
+def api_unread_notification_count():
+    """Get count of unread notifications"""
+    session = get_db_session()
+    try:
+        count = get_unread_notification_count(session, current_user.discord_id)
+        return jsonify({'success': True, 'count': count})
+        
+    except Exception as e:
+        logger.error(f"Error getting unread notification count: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    finally:
+        session.close()
+
+
+
+# Template helper for unread notification count
+@app.template_global()
+def get_unread_notification_count_template():
+    """Template function to get unread notification count for current user"""
+    if not current_user.is_authenticated:
+        return 0
+    
+    session = get_db_session()
+    try:
+        return get_unread_notification_count(session, current_user.discord_id)
+    except:
+        return 0
+    finally:
+        session.close()
+
+# NEW: Applicant Tracking System (ATS) Routes
+
+@app.route('/recruitment')
+@login_required
+def recruitment():
+    """ATS - Applicant Tracking System main page"""
+    if not can_access_hr_features(current_user.role):
+        flash('Access denied. HR features required.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    db_session = get_db_session()
+    try:
+        # Get pagination parameters
+        page = request.args.get('page', 1, type=int)
+        per_page = request.args.get('per_page', 20, type=int)
+        search = request.args.get('search', '')
+        status_filter = request.args.get('status', '')
+        job_filter = request.args.get('job', '')
+        
+        # Get job openings
+        job_openings = db_session.query(JobOpening).order_by(JobOpening.created_at.desc()).all()
+        
+        # Build applications query with filters
+        applications_query = db_session.query(JobApplication).join(JobOpening)
+        
+        if search:
+            from sqlalchemy import or_
+            applications_query = applications_query.filter(
+                or_(
+                    JobApplication.applicant_name.ilike(f'%{search}%'),
+                    JobApplication.applicant_email.ilike(f'%{search}%'),
+                    JobOpening.title.ilike(f'%{search}%')
+                )
+            )
+        
+        if status_filter:
+            applications_query = applications_query.filter(JobApplication.status == status_filter)
+        
+        if job_filter:
+            applications_query = applications_query.filter(JobApplication.job_opening_id == int(job_filter))
+        
+        # Get applications with limit and offset for manual pagination
+        applications_query = applications_query.order_by(JobApplication.applied_at.desc())
+        total = applications_query.count()
+        applications = applications_query.offset((page - 1) * per_page).limit(per_page).all()
+        
+        # Create pagination object manually
+        class PaginationHelper:
+            def __init__(self, page, per_page, total, items):
+                self.page = page
+                self.per_page = per_page
+                self.total = total
+                self.items = items
+                self.pages = (total + per_page - 1) // per_page
+                self.has_prev = page > 1
+                self.has_next = page < self.pages
+                self.prev_num = page - 1 if self.has_prev else None
+                self.next_num = page + 1 if self.has_next else None
+            
+            def iter_pages(self, left_edge=2, left_current=2, right_current=3, right_edge=2):
+                last = self.pages
+                for num in range(1, last + 1):
+                    if num <= left_edge or \
+                       (self.page - left_current - 1 < num < self.page + right_current) or \
+                       num > last - right_edge:
+                        yield num
+        
+        applications_pagination = PaginationHelper(page, per_page, total, applications)
+        
+        # Calculate stats
+        active_openings_count = db_session.query(JobOpening).filter_by(status='active').count()
+        total_applications_count = db_session.query(JobApplication).count()
+        pending_applications_count = db_session.query(JobApplication).filter_by(status='applied').count()
+        hired_this_month_count = db_session.query(JobApplication).filter(
+            JobApplication.status == 'hired',
+            JobApplication.updated_at >= datetime.now().replace(day=1)
+        ).count()
+        
+        # Group applications by status for pipeline view
+        pipeline = {}
+        for status in ['applied', 'screening', 'interview_scheduled', 'interviewed', 'offered', 'hired', 'rejected']:
+            pipeline[status] = db_session.query(JobApplication).filter_by(status=status).all()
+        
+        return render_template('recruitment.html', 
+                             job_openings=job_openings,
+                             applications=applications,
+                             applications_pagination=applications_pagination,
+                             active_openings_count=active_openings_count,
+                             total_applications_count=total_applications_count,
+                             pending_applications_count=pending_applications_count,
+                             hired_this_month_count=hired_this_month_count,
+                             pipeline=pipeline,
+                             current_search=search,
+                             current_status_filter=status_filter,
+                             current_job_filter=job_filter)
+    finally:
+        db_session.close()
+
+@app.route('/recruitment/opening/add', methods=['POST'])
+@login_required
+def add_job_opening():
+    """Add new job opening (external posting)"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        opening = JobOpening(
+            title=request.form['title'],
+            department=request.form['department'],
+            description=request.form.get('description'),
+            requirements=request.form.get('requirements'),
+            location=request.form.get('location'),
+            employment_type=request.form.get('employment_type', 'full_time'),
+            experience_level=request.form.get('experience_level'),
+            external_platform=request.form.get('external_platform'),
+            external_url=request.form.get('external_url'),
+            status=request.form.get('status', 'active'),
+            priority=request.form.get('priority', 'medium'),
+            positions_available=int(request.form.get('positions_available', 1)),
+            budget_min=float(request.form['budget_min']) if request.form.get('budget_min') else None,
+            budget_max=float(request.form['budget_max']) if request.form.get('budget_max') else None,
+            created_by=current_user.discord_id
+        )
+        
+        # Set dates if provided
+        if request.form.get('posted_date'):
+            opening.posted_date = datetime.strptime(request.form['posted_date'], '%Y-%m-%d')
+        if request.form.get('closing_date'):
+            opening.closing_date = datetime.strptime(request.form['closing_date'], '%Y-%m-%d')
+        
+        db_session.add(opening)
+        db_session.commit()
+        
+        # Create smart audit log
+        create_smart_audit_log(
+            session=db_session,
+            user_id=current_user.discord_id,
+            action_type='create',
+            resource_type='job_opening',
+            resource_id=opening.id,
+            changes_summary=f"Created job opening: {opening.title}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        flash('Job opening created successfully!', 'success')
+        return redirect(url_for('recruitment'))
+    except Exception as e:
+        db_session.rollback()
+        flash(f'Error creating job opening: {str(e)}', 'error')
+        return redirect(url_for('recruitment'))
+    finally:
+        db_session.close()
+
+@app.route('/recruitment/application/add', methods=['POST'])
+@login_required
+def add_job_application():
+    """Add new job application"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        import json
+        
+        # Parse skills if provided
+        skills_text = request.form.get('key_skills', '')
+        skills_list = [skill.strip() for skill in skills_text.split(',') if skill.strip()] if skills_text else []
+        
+        # Parse tags if provided
+        tags_text = request.form.get('tags', '')
+        tags_list = [tag.strip() for tag in tags_text.split(',') if tag.strip()] if tags_text else []
+        
+        application = JobApplication(
+            job_opening_id=int(request.form['job_opening_id']),
+            # Personal Information
+            applicant_name=request.form['applicant_name'],
+            applicant_email=request.form['applicant_email'],
+            applicant_phone=request.form.get('applicant_phone'),
+            applicant_city=request.form.get('applicant_city'),
+            applicant_state=request.form.get('applicant_state'),
+            applicant_country=request.form.get('applicant_country'),
+            # Professional Information
+            current_company=request.form.get('current_company'),
+            current_designation=request.form.get('current_designation'),
+            total_experience_years=int(request.form['total_experience_years']) if request.form.get('total_experience_years') else None,
+            current_salary=float(request.form['current_salary']) if request.form.get('current_salary') else None,
+            expected_salary=float(request.form['expected_salary']) if request.form.get('expected_salary') else None,
+            notice_period_days=int(request.form['notice_period_days']) if request.form.get('notice_period_days') else None,
+            # Portfolio and Links
+            portfolio_url=request.form.get('portfolio_url'),
+            linkedin_url=request.form.get('linkedin_url'),
+            github_url=request.form.get('github_url'),
+            # Application Details
+            source=request.form.get('source'),
+            assigned_to=request.form.get('assigned_to') if request.form.get('assigned_to') else None,
+            key_skills=json.dumps(skills_list) if skills_list else None,
+            tags=json.dumps(tags_list) if tags_list else None,
+            internal_notes=request.form.get('internal_notes'),
+            cover_letter=request.form.get('cover_letter'),
+            status=request.form.get('status', 'applied')
+        )
+        
+        # Set availability date if provided
+        if request.form.get('availability_date'):
+            application.availability_date = datetime.strptime(request.form['availability_date'], '%Y-%m-%d').date()
+        
+        db_session.add(application)
+        db_session.commit()
+        
+        # Create smart audit log
+        create_smart_audit_log(
+            session=db_session,
+            user_id=current_user.discord_id,
+            action_type='create',
+            resource_type='job_application',
+            resource_id=application.id,
+            changes_summary=f"Added application for {application.applicant_name}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        flash('Application added successfully!', 'success')
+        return redirect(url_for('recruitment'))
+    except Exception as e:
+        db_session.rollback()
+        flash(f'Error adding application: {str(e)}', 'error')
+        return redirect(url_for('recruitment'))
+    finally:
+        db_session.close()
+
+@app.route('/recruitment/application/<int:app_id>/update', methods=['POST'])
+@login_required
+def update_application():
+    """Update application status and details"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        app_id = int(request.form['application_id'])
+        application = db_session.get(JobApplication, app_id)
+        
+        if not application:
+            return jsonify({'success': False, 'message': 'Application not found'}), 404
+        
+        old_status = application.status
+        
+        # Update fields
+        if 'status' in request.form:
+            application.status = request.form['status']
+        if 'assigned_to' in request.form:
+            application.assigned_to = request.form['assigned_to'] if request.form['assigned_to'] else None
+        if 'internal_notes' in request.form:
+            application.internal_notes = request.form['internal_notes']
+        if 'rejection_reason' in request.form:
+            application.rejection_reason = request.form['rejection_reason']
+        
+        # Handle tags
+        if 'tags' in request.form:
+            import json
+            tags_text = request.form['tags']
+            tags_list = [tag.strip() for tag in tags_text.split(',') if tag.strip()] if tags_text else []
+            application.tags = json.dumps(tags_list) if tags_list else None
+        
+        db_session.commit()
+        
+        # Create audit log
+        changes_summary = f"Updated application for {application.applicant_name}"
+        if old_status != application.status:
+            changes_summary += f" (status: {old_status} → {application.status})"
+        
+        create_audit_log(
+            session=db_session,
+            user_id=current_user.discord_id,
+            action_type='update',
+            resource_type='job_application',
+            resource_id=application.id,
+            changes_summary=changes_summary,
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        return jsonify({'success': True, 'message': 'Application updated successfully'})
+    except Exception as e:
+        db_session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+    finally:
+        db_session.close()
+
+@app.route('/recruitment/interview/schedule', methods=['POST'])
+@login_required
+def schedule_interview():
+    """Schedule an interview for an application"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        import json
+        
+        interview = Interview(
+            application_id=int(request.form['application_id']),
+            round_number=int(request.form.get('round_number', 1)),
+            interview_type=request.form['interview_type'],
+            title=request.form.get('title'),
+            duration_minutes=int(request.form.get('duration_minutes', 60)),
+            location=request.form.get('location'),
+            meeting_link=request.form.get('meeting_link'),
+            conducted_by=current_user.discord_id,
+            notes=request.form.get('notes')
+        )
+        
+        # Set scheduled date if provided
+        if request.form.get('scheduled_date') and request.form.get('scheduled_time'):
+            date_str = f"{request.form['scheduled_date']} {request.form['scheduled_time']}"
+            interview.scheduled_date = datetime.strptime(date_str, '%Y-%m-%d %H:%M')
+        
+        # Handle interviewer names
+        if request.form.get('interviewer_names'):
+            names = [name.strip() for name in request.form['interviewer_names'].split(',') if name.strip()]
+            interview.interviewer_names = json.dumps(names)
+        
+        db_session.add(interview)
+        
+        # Update application status if needed
+        application = db_session.get(JobApplication, interview.application_id)
+        if application and application.status == 'applied':
+            application.status = 'interview_scheduled'
+            application.next_interview_scheduled = interview.scheduled_date
+        
+        db_session.commit()
+        
+        # Create audit log
+        create_audit_log(
+            session=db_session,
+            user_id=current_user.discord_id,
+            action_type='create',
+            resource_type='interview',
+            resource_id=interview.id,
+            changes_summary=f"Scheduled {interview.interview_type} interview for {application.applicant_name}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        return jsonify({'success': True, 'message': 'Interview scheduled successfully'})
+    except Exception as e:
+        db_session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+    finally:
+        db_session.close()
+
+@app.route('/recruitment/application/<int:app_id>/view')
+@login_required
+def view_application(app_id):
+    """View application details"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        application = db_session.get(JobApplication, app_id)
+        if not application:
+            return jsonify({'success': False, 'message': 'Application not found'}), 404
+        
+        # Get interview feedback
+        interviews = db_session.query(Interview).filter_by(application_id=app_id).order_by(Interview.scheduled_date.desc()).all()
+        
+        interview_data = []
+        for interview in interviews:
+            interview_data.append({
+                'id': interview.id,
+                'interview_type': interview.interview_type,
+                'interview_date': interview.scheduled_date.strftime('%Y-%m-%d %H:%M:%S') if interview.scheduled_date else None,
+                'interviewer_names': interview.interviewer_names,
+                'score': interview.score,
+                'feedback': interview.feedback,
+                'recommendation': interview.recommendation,
+                'notes': interview.notes,
+                'created_at': interview.created_at.strftime('%Y-%m-%d %H:%M:%S')
+            })
+        
+        return jsonify({
+            'success': True,
+            'application': {
+                'id': application.id,
+                'applicant_name': application.applicant_name,
+                'applicant_email': application.applicant_email,
+                'applicant_phone': application.applicant_phone,
+                'current_company': application.current_company,
+                'current_designation': application.current_designation,
+                'total_experience_years': application.total_experience_years,
+                'current_salary': application.current_salary,
+                'expected_salary': application.expected_salary,
+                'linkedin_url': application.linkedin_url,
+                'portfolio_url': application.portfolio_url,
+                'github_url': application.github_url,
+                'status': application.status,
+                'source': application.source,
+                'tags': application.tags,
+                'internal_notes': application.internal_notes,
+                'applied_at': application.applied_at.strftime('%Y-%m-%d %H:%M:%S'),
+                'job_opening': {
+                    'title': application.job_opening.title,
+                    'department': application.job_opening.department
+                },
+                'interviews': interview_data
+            }
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+    finally:
+        db_session.close()
+
+@app.route('/recruitment/application/<int:app_id>/delete', methods=['POST'])
+@login_required
+def delete_application(app_id):
+    """Delete application"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        application = db_session.get(JobApplication, app_id)
+        if not application:
+            flash('Application not found', 'error')
+            return redirect(url_for('recruitment'))
+        
+        applicant_name = application.applicant_name
+        db_session.delete(application)
+        db_session.commit()
+        
+        # Create audit log
+        create_audit_log(
+            session=db_session,
+            user_id=current_user.discord_id,
+            action_type='delete',
+            resource_type='job_application',
+            resource_id=app_id,
+            changes_summary=f"Deleted application for {applicant_name}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        flash('Application deleted successfully!', 'success')
+        return redirect(url_for('recruitment'))
+    except Exception as e:
+        db_session.rollback()
+        flash(f'Error deleting application: {str(e)}', 'error')
+        return redirect(url_for('recruitment'))
+    finally:
+        db_session.close()
+
+@app.route('/recruitment/opening/<int:opening_id>/close', methods=['POST'])
+@login_required
+def close_job_opening(opening_id):
+    """Close job opening"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        opening = db_session.get(JobOpening, opening_id)
+        if not opening:
+            flash('Job opening not found', 'error')
+            return redirect(url_for('recruitment'))
+        
+        opening.status = 'closed'
+        db_session.commit()
+        
+        # Create audit log
+        create_audit_log(
+            session=db_session,
+            user_id=current_user.discord_id,
+            action_type='update',
+            resource_type='job_opening',
+            resource_id=opening_id,
+            changes_summary=f"Closed job opening: {opening.title}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        flash('Job opening closed successfully!', 'success')
+        return redirect(url_for('recruitment'))
+    except Exception as e:
+        db_session.rollback()
+        flash(f'Error closing job opening: {str(e)}', 'error')
+        return redirect(url_for('recruitment'))
+    finally:
+        db_session.close()
+
+@app.route('/recruitment/opening/<int:opening_id>/delete', methods=['POST'])
+@login_required
+def delete_job_opening(opening_id):
+    """Delete job opening"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        opening = db_session.get(JobOpening, opening_id)
+        if not opening:
+            flash('Job opening not found', 'error')
+            return redirect(url_for('recruitment'))
+        
+        # Check if there are applications for this opening
+        app_count = db_session.query(JobApplication).filter_by(job_opening_id=opening_id).count()
+        if app_count > 0:
+            flash(f'Cannot delete job opening with {app_count} applications. Close it instead.', 'error')
+            return redirect(url_for('recruitment'))
+        
+        title = opening.title
+        db_session.delete(opening)
+        db_session.commit()
+        
+        # Create audit log
+        create_audit_log(
+            session=db_session,
+            user_id=current_user.discord_id,
+            action_type='delete',
+            resource_type='job_opening',
+            resource_id=opening_id,
+            changes_summary=f"Deleted job opening: {title}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        flash('Job opening deleted successfully!', 'success')
+        return redirect(url_for('recruitment'))
+    except Exception as e:
+        db_session.rollback()
+        flash(f'Error deleting job opening: {str(e)}', 'error')
+        return redirect(url_for('recruitment'))
+    finally:
+        db_session.close()
+
+# Status update and feedback routes
+@app.route('/recruitment/application/<int:app_id>/update-status', methods=['POST'])
+@login_required
+def update_application_status(app_id):
+    """Update application status"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        application = db_session.get(JobApplication, app_id)
+        if not application:
+            return jsonify({'success': False, 'message': 'Application not found'}), 404
+            
+        data = request.get_json()
+        old_status = application.status
+        new_status = data.get('status')
+        
+        if not new_status:
+            return jsonify({'success': False, 'message': 'Status is required'}), 400
+        
+        application.status = new_status
+        application.updated_at = datetime.utcnow()
+        db_session.commit()
+        
+        # Create audit log
+        create_audit_log(
+            session=db_session,
+            user_id=current_user.discord_id,
+            action_type='update',
+            resource_type='job_application_status',
+            resource_id=app_id,
+            changes_summary=f"Status changed from {old_status} to {new_status} for {application.applicant_name}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        db_session.rollback()
+        print(f"Error updating application status: {str(e)}")
+        return jsonify({'success': False, 'message': f'Database error: {str(e)}'}), 500
+    finally:
+        db_session.close()
+
+@app.route('/recruitment/application/<int:app_id>/add-feedback', methods=['POST'])
+@login_required
+def add_interview_feedback(app_id):
+    """Add interview feedback"""
+    if not can_access_hr_features(current_user.role):
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        application = db_session.get(JobApplication, app_id)
+        if not application:
+            return jsonify({'success': False, 'message': 'Application not found'}), 404
+            
+        data = request.get_json()
+        
+        # Create interview feedback record
+        feedback = Interview(
+            application_id=app_id,
+            round_number=1,  # You might want to calculate this based on existing interviews
+            interview_type=data.get('interview_type'),
+            interviewer_names=f'["{data.get("interviewer_name")}"]',  # JSON format
+            scheduled_date=datetime.utcnow(),
+            status='completed',
+            feedback=data.get('feedback'),
+            score=data.get('rating'),
+            recommendation=data.get('recommendation'),
+            conducted_by=current_user.discord_id
+        )
+        
+        db_session.add(feedback)
+        
+        # Update application status if it's not already interviewed or beyond
+        if application.status in ['applied', 'screening', 'interview_scheduled']:
+            application.status = 'interviewed'
+            application.updated_at = datetime.utcnow()
+        
+        db_session.commit()
+        
+        # Create audit log
+        create_audit_log(
+            session=db_session,
+            user_id=current_user.discord_id,
+            action_type='create',
+            resource_type='interview_feedback',
+            resource_id=feedback.id,
+            changes_summary=f"Added {data.get('interview_type')} feedback for {application.applicant_name} by {data.get('interviewer_name')}",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        db_session.rollback()
+        print(f"Error adding interview feedback: {str(e)}")
+        return jsonify({'success': False, 'message': f'Database error: {str(e)}'}), 500
+    finally:
+        db_session.close()
+
+# NEW: Audit Trail Management Routes
+
+# NEW: Audit Logs Routes
+
+@app.route('/audit-logs')
+@login_required
+def audit_logs():
+    """Audit logs page - Admin only"""
+    if current_user.role != 'admin':
+        flash('Access denied. Admin privileges required.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    db_session = get_db_session()
+    try:
+        # Get recent audit logs
+        audit_logs = db_session.query(SystemAuditLog).order_by(SystemAuditLog.timestamp.desc()).limit(100).all()
+        
+        # Get recent login logs
+        login_logs = db_session.query(LoginLog).order_by(LoginLog.login_time.desc()).limit(100).all()
+        
+        # Add user names to login logs
+        for login in login_logs:
+            login.user_display_name = login.get_user_display_name(db_session)
+            login.location_display = login.get_location_string()
+            login.device_display = login.get_device_string()
+        
+        # Calculate stats for template
+        today = datetime.now().date()
+        total_activities_count = db_session.query(SystemAuditLog).count()
+        todays_logins_count = db_session.query(LoginLog).filter(
+            LoginLog.login_time >= today,
+            LoginLog.success == True
+        ).count()
+        failed_attempts_count = db_session.query(LoginLog).filter_by(success=False).count()
+        security_alerts_count = db_session.query(LoginLog).filter_by(is_suspicious=True).count()
+        
+        # Note: We don't log viewing of audit logs to prevent infinite loop and database bloat
+        
+        return render_template('audit_logs.html',
+                             audit_logs=audit_logs,
+                             login_logs=login_logs,
+                             total_activities_count=total_activities_count,
+                             todays_logins_count=todays_logins_count,
+                             failed_attempts_count=failed_attempts_count,
+                             security_alerts_count=security_alerts_count)
+    finally:
+        db_session.close()
+
+@app.route('/audit/log-details/<int:log_id>')
+@login_required
+def get_log_details(log_id):
+    """Get detailed information about a specific audit log"""
+    if current_user.role != 'admin':
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        log = db_session.get(SystemAuditLog, log_id)
+        if not log:
+            return jsonify({'success': False, 'error': 'Log not found'}), 404
+        
+        return jsonify({
+            'success': True,
+            'log': {
+                'timestamp': log.timestamp.strftime('%Y-%m-%d %H:%M:%S'),
+                'user_name': log.user_name,
+                'action': log.action_type,
+                'resource_type': log.resource_type,
+                'ip_address': log.ip_address,
+                'platform': log.platform,
+                'request_method': log.request_method,
+                'request_url': log.request_url,
+                'user_agent': log.user_agent,
+                'session_id': log.session_id,
+                'description': log.changes_summary,
+                'error_message': log.error_message,
+                'is_suspicious': getattr(log, 'is_suspicious', False),
+                'request_data': getattr(log, 'request_data', None)
+            }
+        })
+    finally:
+        db_session.close()
+
+@app.route('/audit/export')
+@login_required
+def export_audit_logs():
+    """Export audit logs to CSV"""
+    if current_user.role != 'admin':
+        flash('Access denied. Admin privileges required.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    db_session = get_db_session()
+    try:
+        import csv
+        from io import StringIO
+        from flask import Response
+        
+        # Get all audit logs
+        logs = db_session.query(SystemAuditLog).order_by(SystemAuditLog.timestamp.desc()).all()
+        
+        # Create CSV content
+        output = StringIO()
+        writer = csv.writer(output)
+        
+        # Write header
+        writer.writerow([
+            'Timestamp', 'User', 'Action', 'Resource Type', 'Resource ID',
+            'IP Address', 'User Agent', 'Description', 'Request Method', 'Request URL'
+        ])
+        
+        # Write data
+        for log in logs:
+            writer.writerow([
+                log.timestamp.strftime('%Y-%m-%d %H:%M:%S'),
+                log.user_name or 'System',
+                log.action_type,
+                log.resource_type,
+                log.resource_id,
+                log.ip_address,
+                log.user_agent,
+                log.changes_summary,
+                log.request_method,
+                log.request_url
+            ])
+        
+        # Create response
+        output.seek(0)
+        return Response(
+            output.getvalue(),
+            mimetype='text/csv',
+            headers={'Content-Disposition': f'attachment; filename=audit_logs_{datetime.now().strftime("%Y%m%d_%H%M%S")}.csv'}
+        )
+    finally:
+        db_session.close()
+
+@app.route('/audit/cleanup', methods=['POST'])
+@login_required
+def cleanup_audit_logs():
+    """Clean up old audit logs to manage database size"""
+    if current_user.role != 'admin':
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        # Get current stats
+        before_stats = get_audit_log_stats(db_session)
+        
+        # Run cleanup with configurable retention period
+        days_to_keep = int(request.form.get('days_to_keep', 90))
+        if days_to_keep < 30:  # Minimum 30 days for compliance
+            days_to_keep = 30
+            
+        result = cleanup_old_audit_logs(db_session, days_to_keep)
+        
+        if result:
+            # Get stats after cleanup
+            after_stats = get_audit_log_stats(db_session)
+            
+            # Log the cleanup action
+            create_smart_audit_log(
+                session=db_session,
+                user_id=current_user.discord_id,
+                action_type='system_cleanup',
+                resource_type='audit_logs',
+                changes_summary=f"Cleaned up {result['total_deleted']} old audit log entries (retention: {days_to_keep} days)",
+                ip_address=request.remote_addr,
+                user_agent=request.headers.get('User-Agent'),
+                request_method=request.method,
+                request_url=request.url
+            )
+            
+            return jsonify({
+                'success': True,
+                'message': f'Cleanup completed successfully',
+                'details': {
+                    'total_deleted': result['total_deleted'],
+                    'routine_logs_deleted': result['routine_logs_deleted'],
+                    'old_logs_deleted': result['old_logs_deleted'],
+                    'old_logins_deleted': result['old_logins_deleted'],
+                    'logs_before': before_stats['total_audit_logs'] if before_stats else 0,
+                    'logs_after': after_stats['total_audit_logs'] if after_stats else 0,
+                    'retention_days': days_to_keep
+                }
+            })
+        else:
+            return jsonify({'success': False, 'message': 'Cleanup failed'}), 500
+            
+    except Exception as e:
+        db_session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+    finally:
+        db_session.close()
+
+@app.route('/audit/stats')
+@login_required
+def audit_log_stats_api():
+    """Get audit log statistics for admin dashboard"""
+    if current_user.role != 'admin':
+        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    
+    db_session = get_db_session()
+    try:
+        stats = get_audit_log_stats(db_session)
+        if stats:
+            return jsonify({'success': True, 'stats': stats})
+        else:
+            return jsonify({'success': False, 'message': 'Failed to get stats'}), 500
+    finally:
+        db_session.close()
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000) 

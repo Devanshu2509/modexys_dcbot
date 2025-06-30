@@ -1,0 +1,11 @@
+{
+    "disabled_cogs": [],
+    "disabled_commands": [],
+    "admin_users": [],
+    "admin_roles": [
+        "Admin",
+        "Administrator",
+        "Owner",
+        "Bot Admin"
+    ]
+}

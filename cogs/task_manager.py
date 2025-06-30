@@ -318,6 +318,26 @@ class TaskManager(commands.Cog):
             session.add(new_task)
             session.commit()
             
+            # Create web notification for the assignee
+            try:
+                from models.database import create_web_notification
+                create_web_notification(
+                    session=session,
+                    user_id=str(assignee.id),
+                    title=f"New Task Assigned: {title}",
+                    message=f"You have been assigned a task in project {project.name}. Priority: {priority.title()}. Deadline: {deadline_dt.strftime('%B %d, %Y at %I:%M %p')}",
+                    notification_type='task',
+                    priority='high' if priority == 'high' else 'normal',
+                    icon='📋',
+                    color='blue',
+                    action_url=f'/tasks',
+                    action_text='View Tasks',
+                    related_id=str(new_task.id)
+                )
+                logger.info(f"Created web notification for task assignment to user {assignee.id}")
+            except Exception as e:
+                logger.error(f"Failed to create web notification for task assignment: {e}")
+            
             embed = discord.Embed(
                 title="✨ Task Created Successfully!",
                 description=f"**{title}** has been assigned to {assignee.mention}! 🎯\n*Professional task tracking activated*",
@@ -471,6 +491,46 @@ class TaskManager(commands.Cog):
             task.status = status
             task.updated_at = datetime.utcnow()
             session.commit()
+            
+            # Create web notification for task status change
+            try:
+                from models.database import create_web_notification
+                
+                # Notify assignee if they didn't update it themselves
+                if task.assigned_to != user_id:
+                    create_web_notification(
+                        session=session,
+                        user_id=task.assigned_to,
+                        title=f"Task Status Updated: {task.title}",
+                        message=f"Your task status has been changed to '{status_info['name']}' by {interaction.user.name}",
+                        notification_type='task',
+                        priority='normal',
+                        icon='🔄',
+                        color='blue',
+                        action_url=f'/tasks',
+                        action_text='View Tasks',
+                        related_id=str(task.id)
+                    )
+                
+                # Notify creator if they didn't update it and it's different from assignee
+                if task.created_by != user_id and task.created_by != task.assigned_to:
+                    create_web_notification(
+                        session=session,
+                        user_id=task.created_by,
+                        title=f"Task Status Updated: {task.title}",
+                        message=f"Task status has been changed to '{status_info['name']}' by {interaction.user.name}",
+                        notification_type='task',
+                        priority='normal',
+                        icon='📊',
+                        color='green' if status == 'completed' else 'blue',
+                        action_url=f'/tasks',
+                        action_text='View Tasks',
+                        related_id=str(task.id)
+                    )
+                    
+                logger.info(f"Created web notifications for task status update for task {task.id}")
+            except Exception as e:
+                logger.error(f"Failed to create web notifications for task status update: {e}")
             
             # Award points if task is being completed and wasn't completed before
             points_awarded = False

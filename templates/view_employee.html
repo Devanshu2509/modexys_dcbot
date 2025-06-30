@@ -1,29 +1,46 @@
 {% extends "base.html" %}
 
+{% block title %}Employee Details: {{ employee.name }} - Motion Modexys Employee Hub{% endblock %}
+
 {% block content %}
-<div class="flex justify-between flex-wrap md:flex-nowrap items-center pt-3 pb-2 mb-3 border-b border-gray-200">
-    <h1 class="text-3xl font-bold text-gray-900">Employee Details: {{ employee.name }}</h1>
-    <div class="flex space-x-2 mb-2 md:mb-0">
+<div class="max-w-6xl mx-auto">
+    <!-- Header -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-900">Employee Details</h1>
+                    <p class="text-gray-600 mt-1">Comprehensive view of {{ employee.name }}'s profile</p>
+                </div>
+                <div class="flex space-x-3">
         {% if current_user.role in ['admin', 'hr'] %}
-        <a href="{{ url_for('edit_employee', employee_id=employee.id) }}" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <a href="{{ url_for('export_individual_employee', employee_id=employee.id) }}" 
+                       class="inline-flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-colors">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                        </svg>
+                        Export Data
+                    </a>
+                    <a href="{{ url_for('edit_employee', employee_id=employee.id) }}" 
+                       class="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
             </svg>
-            <span>Edit Employee</span>
+                        Edit Employee
         </a>
         {% endif %}
-        <a href="{{ url_for('employees') }}" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <a href="{{ url_for('employees') }}" 
+                       class="inline-flex items-center px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 transition-colors">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
             </svg>
-            <span>Back to Employees</span>
+                        Back to Employees
         </a>
+                </div>
     </div>
 </div>
 
-<div class="max-w-4xl mx-auto space-y-6">
     <!-- Employee Header Card -->
-    <div class="bg-white rounded-lg shadow-sm border border-gray-200">
         <div class="px-6 py-6">
             <div class="flex items-center space-x-6">
                 <div class="w-20 h-20 bg-blue-600 text-white rounded-full flex items-center justify-center text-2xl font-bold">
@@ -31,9 +48,9 @@
                 </div>
                 <div class="flex-1">
                     <h2 class="text-2xl font-bold text-gray-900">{{ employee.name }}</h2>
-                    <p class="text-lg text-gray-600">{{ employee.role.title() if employee.role else 'No role assigned' }}</p>
+                    <p class="text-lg text-gray-600">{{ employee.designation or (employee.role.title() if employee.role else 'No designation assigned') }}</p>
                     <p class="text-sm text-gray-500">{{ employee.department if employee.department else 'No department assigned' }}</p>
-                    <div class="flex items-center space-x-4 mt-2">
+                    <div class="flex items-center space-x-4 mt-3">
                         {% if employee.discord_id %}
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
                             <svg class="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20">
@@ -52,103 +69,495 @@
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
                             ID: {{ employee.id }}
                         </span>
+                        {% if employee.employee_type %}
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                            {{ employee.employee_type.title() }}
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+                
+                <!-- Profile Completion -->
+                <div class="text-center">
+                    {% set completion = employee.calculate_profile_completion() %}
+                    <div class="text-3xl font-bold text-gray-900">{{ completion }}%</div>
+                    <div class="text-sm text-gray-500 mb-2">Profile Complete</div>
+                    <div class="w-20 bg-gray-200 rounded-full h-2">
+                        <div class="bg-blue-600 h-2 rounded-full" data-width="{{ completion }}"></div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Employee Information Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Personal Information -->
+    <!-- Tabbed Content -->
         <div class="bg-white rounded-lg shadow-sm border border-gray-200">
-            <div class="px-6 py-4 border-b border-gray-200">
-                <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+        <!-- Tab Navigation -->
+        <div class="border-b border-gray-200">
+            <nav class="flex space-x-8 px-6" aria-label="Tabs">
+                <button class="tab-button py-4 px-1 border-b-2 border-blue-500 font-medium text-sm text-blue-600" data-tab="basic">
+                    Basic Information
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="personal">
+                    Personal Details
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="address">
+                    Address Information
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="banking">
+                    Banking & IDs
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="professional">
+                    Professional
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="education">
+                    Education & Skills
+                </button>
+            </nav>
+        </div>
+
+        <!-- Tab Content -->
+        <div class="p-6">
+            <!-- Basic Information Tab -->
+            <div id="basic-tab" class="tab-content">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
                     <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                     </svg>
-                    Personal Information
+                    Basic Information
                 </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Full Name</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.name or 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Employee ID</label>
+                        <p class="mt-1 text-sm font-medium text-blue-600">{{ employee.employee_id or 'Not assigned' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Email Address</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.email or 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Phone Number</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.phone_number or 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Discord ID</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.discord_id or 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Role</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.role.title() if employee.role else 'Not assigned' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Department</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.department or 'Not assigned' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Join Date</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.join_date.strftime('%B %d, %Y') if employee.join_date else 'Not provided' }}</p>
+                    </div>
+                    {% if employee.salary and current_user.role in ['admin', 'hr'] %}
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Salary</label>
+                        <p class="mt-1 text-sm font-medium text-green-600">${{ "{:,.2f}".format(employee.salary) }} / month</p>
+                    </div>
+                    {% endif %}
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Status</label>
+                        <p class="mt-1">
+                            {% if employee.is_active %}
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                Active
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                Inactive
+                            </span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
             </div>
-            <div class="px-6 py-4 space-y-4">
+
+            <!-- Personal Details Tab -->
+            <div id="personal-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    Personal Details
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Birth Date</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.birth_date.strftime('%B %d, %Y') if employee.birth_date else 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Gender</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.gender.title() if employee.gender else 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Marital Status</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.marital_status.title() if employee.marital_status else 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Nationality</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.nationality or 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Blood Group</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.blood_group or 'Not provided' }}</p>
+                    </div>
                 <div>
-                    <label class="text-sm font-medium text-gray-500">Full Name</label>
-                    <p class="text-sm text-gray-900">{{ employee.name }}</p>
+                        <label class="block text-sm font-medium text-gray-500">Medical Conditions</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.medical_conditions or 'None' }}</p>
+                    </div>
+                </div>
+                
+                <!-- Emergency Contact -->
+                <div class="mt-8 pt-6 border-t border-gray-200">
+                    <h4 class="text-md font-semibold text-gray-900 mb-4">Emergency Contact</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Contact Name</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.emergency_contact_name or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Contact Phone</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.emergency_contact_phone or 'Not provided' }}</p>
                 </div>
                 <div>
-                    <label class="text-sm font-medium text-gray-500">Email Address</label>
-                    <p class="text-sm text-gray-900">{{ employee.email }}</p>
+                            <label class="block text-sm font-medium text-gray-500">Relationship</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.emergency_contact_relation or 'Not provided' }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Address Information Tab -->
+            <div id="address-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                    Address Information
+                </h3>
+                
+                <!-- Current Address -->
+                <div class="mb-8">
+                    <h4 class="text-md font-semibold text-gray-900 mb-4">Current Address</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Address Line 1</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.current_address_line1 or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Address Line 2</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.current_address_line2 or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">City</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.current_city or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">State</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.current_state or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Country</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.current_country or 'Not provided' }}</p>
                 </div>
                 <div>
-                    <label class="text-sm font-medium text-gray-500">Discord ID</label>
-                    <p class="text-sm text-gray-900">{{ employee.discord_id or 'Not provided' }}</p>
+                            <label class="block text-sm font-medium text-gray-500">Postal Code</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.current_postal_code or 'Not provided' }}</p>
+                        </div>
+                    </div>
                 </div>
-                {% if employee.birth_date %}
+                
+                <!-- Permanent Address -->
+                <div class="pt-6 border-t border-gray-200">
+                    <div class="flex items-center mb-4">
+                        <h4 class="text-md font-semibold text-gray-900">Permanent Address</h4>
+                        {% if employee.same_as_current_address %}
+                        <span class="ml-3 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                            Same as Current Address
+                        </span>
+                        {% endif %}
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Address Line 1</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.permanent_address_line1 or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Address Line 2</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.permanent_address_line2 or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">City</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.permanent_city or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">State</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.permanent_state or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Country</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.permanent_country or 'Not provided' }}</p>
+                        </div>
                 <div>
-                    <label class="text-sm font-medium text-gray-500">Birth Date</label>
-                    <p class="text-sm text-gray-900">{{ employee.birth_date.strftime('%B %d, %Y') }}</p>
+                            <label class="block text-sm font-medium text-gray-500">Postal Code</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.permanent_postal_code or 'Not provided' }}</p>
+                        </div>
+                    </div>
                 </div>
+            </div>
+
+            <!-- Banking & IDs Tab -->
+            <div id="banking-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
+                    </svg>
+                    Banking & IDs
+                </h3>
+                
+                <!-- Banking Details -->
+                <div class="mb-8">
+                    <h4 class="text-md font-semibold text-gray-900 mb-4">Banking Details</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Bank Name</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.bank_name or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Account Number</label>
+                            <p class="mt-1 text-sm text-gray-900">
+                                {% if employee.bank_account_number and current_user.role in ['admin', 'hr'] %}
+                                    {{ employee.bank_account_number }}
+                                {% elif employee.bank_account_number %}
+                                    ****{{ employee.bank_account_number[-4:] if employee.bank_account_number|length > 4 else employee.bank_account_number }}
+                                {% else %}
+                                    Not provided
                 {% endif %}
+                            </p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Account Holder Name</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.bank_account_holder_name or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">IFSC Code</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.ifsc_code or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Branch Name</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.branch_name or 'Not provided' }}</p>
+                        </div>
             </div>
         </div>
 
-        <!-- Work Information -->
-        <div class="bg-white rounded-lg shadow-sm border border-gray-200">
-            <div class="px-6 py-4 border-b border-gray-200">
-                <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                <!-- Government IDs -->
+                <div class="pt-6 border-t border-gray-200">
+                    <h4 class="text-md font-semibold text-gray-900 mb-4">Government IDs</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Aadhar Number</label>
+                            <p class="mt-1 text-sm text-gray-900">
+                                {% if employee.aadhar_number %}
+                                    ****-****-{{ employee.aadhar_number[-4:] if employee.aadhar_number|length > 4 else employee.aadhar_number }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">PAN Number</label>
+                            <p class="mt-1 text-sm text-gray-900">
+                                {% if employee.pan_number %}
+                                    {{ employee.pan_number[:3] }}****{{ employee.pan_number[-1:] if employee.pan_number|length > 3 else employee.pan_number }}
+                                {% else %}
+                                    Not provided
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Passport Number</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.passport_number or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Driving License Number</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.driving_license_number or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Voter ID Number</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.voter_id_number or 'Not provided' }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Professional Tab -->
+            <div id="professional-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
                     <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2z"/>
                     </svg>
-                    Work Information
+                    Professional Information
                 </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Designation</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.designation or 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Employee Type</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.employee_type.title() if employee.employee_type else 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Reporting Manager</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.reporting_manager_id or 'Not assigned' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Work Location</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.work_location or 'Not provided' }}</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Probation Period</label>
+                        <p class="mt-1 text-sm text-gray-900">
+                            {% if employee.probation_period_months %}
+                                {{ employee.probation_period_months }} month{{ 's' if employee.probation_period_months != 1 else '' }}
+                            {% else %}
+                                Not specified
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-500">Confirmation Date</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.confirmation_date.strftime('%B %d, %Y') if employee.confirmation_date else 'Not confirmed' }}</p>
             </div>
-            <div class="px-6 py-4 space-y-4">
                 <div>
-                    <label class="text-sm font-medium text-gray-500">Role</label>
-                    <p class="text-sm text-gray-900">{{ employee.role.title() if employee.role else 'Not assigned' }}</p>
+                        <label class="block text-sm font-medium text-gray-500">Previous Experience</label>
+                        <p class="mt-1 text-sm text-gray-900">
+                            {% if employee.previous_experience_years %}
+                                {{ employee.previous_experience_years }} year{{ 's' if employee.previous_experience_years != 1 else '' }}
+                            {% else %}
+                                Not specified
+                            {% endif %}
+                        </p>
                 </div>
                 <div>
-                    <label class="text-sm font-medium text-gray-500">Department</label>
-                    <p class="text-sm text-gray-900">{{ employee.department or 'Not assigned' }}</p>
+                        <label class="block text-sm font-medium text-gray-500">Years of Service</label>
+                        <p class="mt-1 text-sm text-gray-900">
+                            {% if employee.years_of_service %}
+                                {{ employee.years_of_service }} years
+                            {% else %}
+                                N/A
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Education & Skills Tab -->
+            <div id="education-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path d="M12 14l9-5-9-5-9 5 9 5z"/>
+                        <path d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/>
+                    </svg>
+                    Education & Skills
+                </h3>
+                
+                <!-- Education -->
+                <div class="mb-8">
+                    <h4 class="text-md font-semibold text-gray-900 mb-4">Education</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Highest Qualification</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.highest_qualification or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">University/College</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.university_college or 'Not provided' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Graduation Year</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.graduation_year or 'Not provided' }}</p>
                 </div>
                 <div>
-                    <label class="text-sm font-medium text-gray-500">Join Date</label>
-                    <p class="text-sm text-gray-900">{{ employee.join_date.strftime('%B %d, %Y') if employee.join_date else 'Not provided' }}</p>
+                            <label class="block text-sm font-medium text-gray-500">Specialization</label>
+                            <p class="mt-1 text-sm text-gray-900">{{ employee.specialization or 'Not provided' }}</p>
+                        </div>
+                    </div>
                 </div>
-                {% if employee.salary and current_user.role in ['admin', 'hr'] %}
+                
+                <!-- Skills & Certifications -->
+                <div class="pt-6 border-t border-gray-200">
+                    <h4 class="text-md font-semibold text-gray-900 mb-4">Skills & Certifications</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-500">Skills</label>
+                            <div class="mt-1">
+                                {% if employee.skills %}
+                                    {% set skills_list = employee.skills.split(',') %}
+                                    <div class="flex flex-wrap gap-2">
+                                        {% for skill in skills_list %}
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                            {{ skill.strip() }}
+                                        </span>
+                                        {% endfor %}
+                                    </div>
+                                {% else %}
+                                    <p class="text-sm text-gray-900">Not provided</p>
+                                {% endif %}
+                            </div>
+                        </div>
                 <div>
-                    <label class="text-sm font-medium text-gray-500">Salary</label>
-                    <p class="text-sm text-gray-900 font-medium text-green-600">${{ "{:,.2f}".format(employee.salary) }} / month</p>
+                            <label class="block text-sm font-medium text-gray-500">Certifications</label>
+                            <div class="mt-1">
+                                {% if employee.certifications %}
+                                    {% set certs_list = employee.certifications.split(',') %}
+                                    <div class="flex flex-wrap gap-2">
+                                        {% for cert in certs_list %}
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                            {{ cert.strip() }}
+                                        </span>
+                                        {% endfor %}
+                                    </div>
+                                {% else %}
+                                    <p class="text-sm text-gray-900">Not provided</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                {% endif %}
             </div>
         </div>
     </div>
 
+    <!-- Statistics and Timeline -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
     <!-- Statistics -->
     <div class="bg-white rounded-lg shadow-sm border border-gray-200">
         <div class="px-6 py-4 border-b border-gray-200">
-            <h3 class="text-lg font-semibold text-gray-900 flex items-center">
-                <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-                </svg>
-                Employee Statistics
-            </h3>
+                <h3 class="text-lg font-semibold text-gray-900">Employee Statistics</h3>
         </div>
         <div class="px-6 py-6">
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+                <div class="grid grid-cols-2 gap-6">
                 <div class="text-center">
-                    <div class="text-2xl font-bold text-blue-600">{{ employee.id }}</div>
+                        <div class="text-2xl font-bold text-blue-600">{{ employee.employee_id or 'Not Assigned' }}</div>
                     <div class="text-sm text-gray-500">Employee ID</div>
                 </div>
                 <div class="text-center">
                     <div class="text-2xl font-bold text-green-600">
-                        {% if employee.join_date and today %}
-                        {% set join_date = employee.join_date.date() if employee.join_date.date is defined else employee.join_date %}
-                        {% set current_date = today.date() if today.date is defined else today %}
-                        {% set tenure_days = (current_date - join_date).days %}
-                        {% set tenure_years = (tenure_days / 365.25) | round(1) %}
-                        {{ tenure_years }}
+                             {% if employee.join_date %}
+                                 {{ "%.1f"|format(employee.years_of_service) if employee.years_of_service else "N/A" }}
                         {% else %}
                         N/A
                         {% endif %}
@@ -156,11 +565,13 @@
                     <div class="text-sm text-gray-500">Years of Service</div>
                 </div>
                 <div class="text-center">
-                    <div class="text-2xl font-bold text-purple-600">Active</div>
+                        <div class="text-2xl font-bold text-purple-600">
+                            {% if employee.is_active %}Active{% else %}Inactive{% endif %}
+                        </div>
                     <div class="text-sm text-gray-500">Status</div>
                 </div>
                 <div class="text-center">
-                    <div class="text-2xl font-bold text-orange-600">
+                        <div class="text-2xl font-bold">
                         {% if employee.discord_id %}
                         <span class="text-green-600">✓</span>
                         {% else %}
@@ -173,15 +584,10 @@
         </div>
     </div>
 
-    <!-- Recent Activity (Placeholder for future implementation) -->
+        <!-- Recent Activity -->
     <div class="bg-white rounded-lg shadow-sm border border-gray-200">
         <div class="px-6 py-4 border-b border-gray-200">
-            <h3 class="text-lg font-semibold text-gray-900 flex items-center">
-                <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                </svg>
-                Recent Activity
-            </h3>
+                <h3 class="text-lg font-semibold text-gray-900">Recent Activity</h3>
         </div>
         <div class="px-6 py-8 text-center">
             <svg class="w-12 h-12 mx-auto text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -192,12 +598,52 @@
         </div>
     </div>
 </div>
-
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-// Add any JavaScript functionality here if needed
-console.log('Employee view loaded for:', '{{ employee.name }}');
+// Tab functionality - exact same as edit_employee.html
+document.querySelectorAll('.tab-button').forEach(button => {
+    button.addEventListener('click', function() {
+        const targetTab = this.getAttribute('data-tab');
+        
+        // Update button states
+        document.querySelectorAll('.tab-button').forEach(btn => {
+            btn.classList.remove('border-blue-500', 'text-blue-600');
+            btn.classList.add('border-transparent', 'text-gray-500');
+        });
+        this.classList.remove('border-transparent', 'text-gray-500');
+        this.classList.add('border-blue-500', 'text-blue-600');
+        
+        // Update tab content
+        document.querySelectorAll('.tab-content').forEach(content => {
+            content.classList.add('hidden');
+        });
+        document.getElementById(targetTab + '-tab').classList.remove('hidden');
+    });
+});
+
+// Initialize page when loaded
+function initPage() {
+    console.log('Initializing employee view page...');
+    
+    // Set progress bar width
+    const progressBar = document.querySelector('[data-width]');
+    if (progressBar) {
+        const width = progressBar.getAttribute('data-width');
+        progressBar.style.width = width + '%';
+        console.log('Progress bar set to:', width + '%');
+    }
+    
+    console.log('Page initialized successfully');
+}
+
+// Run when page loads
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPage);
+} else {
+    initPage();
+}
 </script>
 {% endblock %} 

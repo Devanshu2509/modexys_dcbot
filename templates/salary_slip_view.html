@@ -215,25 +215,25 @@
                         <tr class="border-b border-gray-300">
                             <!-- Earnings column -->
                             <td class="border-r border-black px-4 py-2">
-                                {% if i < earnings_list|length and earnings_list[i][1] > 0 %}
+                                {% if i < earnings_list|length %}
                                     {{ earnings_list[i][0] }}
                                 {% endif %}
                             </td>
                             <td class="border-r border-black px-4 py-2 text-right">
-                                {% if i < earnings_list|length and earnings_list[i][1] > 0 %}
-                                    Rs.{{ "{:,.2f}".format(earnings_list[i][1]) }}
+                                {% if i < earnings_list|length %}
+                                    Rs.{{ "{:,.2f}".format(earnings_list[i][1]|float if earnings_list[i][1] else 0) }}
                                 {% endif %}
                             </td>
                             
                             <!-- Deductions column -->
                             <td class="border-r border-black px-4 py-2">
-                                {% if i < deductions_list|length and deductions_list[i][1] > 0 %}
+                                {% if i < deductions_list|length %}
                                     {{ deductions_list[i][0] }}
                                 {% endif %}
                             </td>
                             <td class="px-4 py-2 text-right">
-                                {% if i < deductions_list|length and deductions_list[i][1] > 0 %}
-                                    Rs.{{ "{:,.2f}".format(deductions_list[i][1]) }}
+                                {% if i < deductions_list|length %}
+                                    Rs.{{ "{:,.2f}".format(deductions_list[i][1]|float if deductions_list[i][1] else 0) }}
                                 {% endif %}
                             </td>
                         </tr>
@@ -242,9 +242,9 @@
                         <!-- Totals row -->
                         <tr class="bg-gray-100 border-t-2 border-black">
                             <td class="border-r border-black px-4 py-3 font-bold">Gross Earnings</td>
-                            <td class="border-r border-black px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.gross_earnings) }}</td>
+                            <td class="border-r border-black px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.gross_earnings|float if salary_slip.gross_earnings else 0) }}</td>
                             <td class="border-r border-black px-4 py-3 font-bold">Total Deductions</td>
-                            <td class="px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.total_deductions) }}</td>
+                            <td class="px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.total_deductions|float if salary_slip.total_deductions else 0) }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -256,7 +256,7 @@
                     <div class="flex justify-between items-center">
                         <span class="font-bold text-lg">TOTAL NET PAYABLE</span>
                         <span class="font-medium">Gross Earnings - Total Deductions</span>
-                        <span class="font-bold text-xl">Rs.{{ "{:,.2f}".format(salary_slip.net_salary) }}</span>
+                        <span class="font-bold text-xl">Rs.{{ "{:,.2f}".format(salary_slip.net_salary|float if salary_slip.net_salary else 0) }}</span>
                     </div>
                 </div>
             </div>
@@ -428,25 +428,25 @@
                         <tr class="border-b border-gray-300">
                             <!-- Earnings column -->
                             <td class="border-r border-black px-4 py-2">
-                                {% if i < earnings_list|length and earnings_list[i][1] > 0 %}
+                                {% if i < earnings_list|length %}
                                     {{ earnings_list[i][0] }}
                                 {% endif %}
                             </td>
                             <td class="border-r border-black px-4 py-2 text-right">
-                                {% if i < earnings_list|length and earnings_list[i][1] > 0 %}
-                                    Rs.{{ "{:,.2f}".format(earnings_list[i][1]) }}
+                                {% if i < earnings_list|length %}
+                                    Rs.{{ "{:,.2f}".format(earnings_list[i][1]|float if earnings_list[i][1] else 0) }}
                                 {% endif %}
                             </td>
                             
                             <!-- Deductions column -->
                             <td class="border-r border-black px-4 py-2">
-                                {% if i < deductions_list|length and deductions_list[i][1] > 0 %}
+                                {% if i < deductions_list|length %}
                                     {{ deductions_list[i][0] }}
                                 {% endif %}
                             </td>
                             <td class="px-4 py-2 text-right">
-                                {% if i < deductions_list|length and deductions_list[i][1] > 0 %}
-                                    Rs.{{ "{:,.2f}".format(deductions_list[i][1]) }}
+                                {% if i < deductions_list|length %}
+                                    Rs.{{ "{:,.2f}".format(deductions_list[i][1]|float if deductions_list[i][1] else 0) }}
                                 {% endif %}
                             </td>
                         </tr>
@@ -455,9 +455,9 @@
                         <!-- Totals row -->
                         <tr class="bg-gray-100 border-t-2 border-black">
                             <td class="border-r border-black px-4 py-3 font-bold">Gross Earnings</td>
-                            <td class="border-r border-black px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.gross_earnings) }}</td>
+                            <td class="border-r border-black px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.gross_earnings|float if salary_slip.gross_earnings else 0) }}</td>
                             <td class="border-r border-black px-4 py-3 font-bold">Total Deductions</td>
-                            <td class="px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.total_deductions) }}</td>
+                            <td class="px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.total_deductions|float if salary_slip.total_deductions else 0) }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -469,7 +469,7 @@
                     <div class="flex justify-between items-center">
                         <span class="font-bold text-lg">TOTAL NET PAYABLE</span>
                         <span class="font-medium">Gross Earnings - Total Deductions</span>
-                        <span class="font-bold text-xl">Rs.{{ "{:,.2f}".format(salary_slip.net_salary) }}</span>
+                        <span class="font-bold text-xl">Rs.{{ "{:,.2f}".format(salary_slip.net_salary|float if salary_slip.net_salary else 0) }}</span>
                     </div>
                 </div>
             </div>

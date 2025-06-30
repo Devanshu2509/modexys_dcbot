@@ -1,0 +1,1658 @@
+{% extends "base.html" %}
+
+{% block title %}Applicant Tracking System{% endblock %}
+
+{% block extra_css %}
+<style>
+
+    
+    /* Better visibility for dropdowns */
+    .applications-table tbody tr:hover {
+        background-color: #f9fafb;
+    }
+    
+    /* Ensure dropdown button gets proper hover effect */
+    .status-dropdown-wrapper button:hover {
+        transform: scale(1.02);
+        transition: transform 0.1s ease;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="mb-8">
+            <h1 class="text-3xl font-bold text-gray-900">Applicant Tracking System</h1>
+            <p class="mt-2 text-gray-600">Manage job openings, track applications, and streamline your hiring process</p>
+        </div>
+
+        <!-- Statistics Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-blue-500 hover:shadow-lg transition-shadow">
+                <div class="flex items-center">
+                    <div class="flex-1">
+                        <p class="text-sm font-medium text-gray-600">Active Openings</p>
+                        <p class="text-2xl font-bold text-blue-600">{{ active_openings_count }}</p>
+                    </div>
+                    <div class="p-3 bg-blue-100 rounded-full">
+                        <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2V6"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-green-500 hover:shadow-lg transition-shadow">
+                <div class="flex items-center">
+                    <div class="flex-1">
+                        <p class="text-sm font-medium text-gray-600">Total Applications</p>
+                        <p class="text-2xl font-bold text-green-600">{{ total_applications_count }}</p>
+                    </div>
+                    <div class="p-3 bg-green-100 rounded-full">
+                        <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-yellow-500 hover:shadow-lg transition-shadow">
+                <div class="flex items-center">
+                    <div class="flex-1">
+                        <p class="text-sm font-medium text-gray-600">Pending Review</p>
+                        <p class="text-2xl font-bold text-yellow-600">{{ pending_applications_count }}</p>
+                    </div>
+                    <div class="p-3 bg-yellow-100 rounded-full">
+                        <svg class="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-purple-500 hover:shadow-lg transition-shadow">
+                <div class="flex items-center">
+                    <div class="flex-1">
+                        <p class="text-sm font-medium text-gray-600">Hired This Month</p>
+                        <p class="text-2xl font-bold text-purple-600">{{ hired_this_month_count }}</p>
+                    </div>
+                    <div class="p-3 bg-purple-100 rounded-full">
+                        <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="mb-8 flex flex-wrap gap-4">
+            <button onclick="openAddOpeningModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors flex items-center">
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                </svg>
+                Add Job Opening
+            </button>
+            <button onclick="openAddApplicationModal()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-medium transition-colors flex items-center">
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path>
+                </svg>
+                Add Application
+            </button>
+        </div>
+
+        <!-- Main Content Tabs -->
+        <div class="bg-white rounded-lg shadow-md">
+            <div class="border-b border-gray-200">
+                <nav class="-mb-px flex space-x-8 px-6">
+                    <button onclick="showTab('pipeline')" id="pipeline-tab" class="tab-button border-blue-500 text-blue-600 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">
+                        Hiring Pipeline
+                    </button>
+                    <button onclick="showTab('applications')" id="applications-tab" class="tab-button border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">
+                        All Applications
+                    </button>
+                    <button onclick="showTab('openings')" id="openings-tab" class="tab-button border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">
+                        Job Openings
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Pipeline View -->
+            <div id="pipeline-content" class="tab-content p-6">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Hiring Pipeline</h3>
+                <div class="grid grid-cols-1 lg:grid-cols-7 gap-4">
+                    <!-- Applied Column -->
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="font-semibold text-gray-900">Applied</h4>
+                            <span class="bg-blue-100 text-blue-800 text-xs font-medium px-2 py-1 rounded-full">
+                                {{ pipeline.applied|length }}
+                            </span>
+                        </div>
+                        <div class="space-y-3">
+                            {% for app in pipeline.applied %}
+                            <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 border-blue-500 hover:shadow-md transition-shadow cursor-pointer" onclick="viewApplication({{ app.id }})">
+                                <div class="font-medium text-gray-900 text-sm">{{ app.applicant_name }}</div>
+                                <div class="text-xs text-gray-600">{{ app.job_opening.title }}</div>
+                                <div class="text-xs text-gray-500 mt-1">{{ app.applied_at.strftime('%b %d') }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Screening Column -->
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="font-semibold text-gray-900">Screening</h4>
+                            <span class="bg-yellow-100 text-yellow-800 text-xs font-medium px-2 py-1 rounded-full">
+                                {{ pipeline.screening|length }}
+                            </span>
+                        </div>
+                        <div class="space-y-3">
+                            {% for app in pipeline.screening %}
+                            <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 border-yellow-500 hover:shadow-md transition-shadow cursor-pointer" onclick="viewApplication({{ app.id }})">
+                                <div class="font-medium text-gray-900 text-sm">{{ app.applicant_name }}</div>
+                                <div class="text-xs text-gray-600">{{ app.job_opening.title }}</div>
+                                <div class="text-xs text-gray-500 mt-1">{{ app.applied_at.strftime('%b %d') }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Interview Scheduled Column -->
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="font-semibold text-gray-900">Interview Scheduled</h4>
+                            <span class="bg-purple-100 text-purple-800 text-xs font-medium px-2 py-1 rounded-full">
+                                {{ pipeline.interview_scheduled|length }}
+                            </span>
+                        </div>
+                        <div class="space-y-3">
+                            {% for app in pipeline.interview_scheduled %}
+                            <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 border-purple-500 hover:shadow-md transition-shadow cursor-pointer" onclick="viewApplication({{ app.id }})">
+                                <div class="font-medium text-gray-900 text-sm">{{ app.applicant_name }}</div>
+                                <div class="text-xs text-gray-600">{{ app.job_opening.title }}</div>
+                                <div class="text-xs text-gray-500 mt-1">{{ app.applied_at.strftime('%b %d') }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Interviewed Column -->
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="font-semibold text-gray-900">Interviewed</h4>
+                            <span class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2 py-1 rounded-full">
+                                {{ pipeline.interviewed|length }}
+                            </span>
+                        </div>
+                        <div class="space-y-3">
+                            {% for app in pipeline.interviewed %}
+                            <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 border-indigo-500 hover:shadow-md transition-shadow cursor-pointer" onclick="viewApplication({{ app.id }})">
+                                <div class="font-medium text-gray-900 text-sm">{{ app.applicant_name }}</div>
+                                <div class="text-xs text-gray-600">{{ app.job_opening.title }}</div>
+                                <div class="text-xs text-gray-500 mt-1">{{ app.applied_at.strftime('%b %d') }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Offered Column -->
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="font-semibold text-gray-900">Offered</h4>
+                            <span class="bg-green-100 text-green-800 text-xs font-medium px-2 py-1 rounded-full">
+                                {{ pipeline.offered|length }}
+                            </span>
+                        </div>
+                        <div class="space-y-3">
+                            {% for app in pipeline.offered %}
+                            <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 border-green-500 hover:shadow-md transition-shadow cursor-pointer" onclick="viewApplication({{ app.id }})">
+                                <div class="font-medium text-gray-900 text-sm">{{ app.applicant_name }}</div>
+                                <div class="text-xs text-gray-600">{{ app.job_opening.title }}</div>
+                                <div class="text-xs text-gray-500 mt-1">{{ app.applied_at.strftime('%b %d') }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Hired Column -->
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="font-semibold text-gray-900">Hired</h4>
+                            <span class="bg-green-100 text-green-800 text-xs font-medium px-2 py-1 rounded-full">
+                                {{ pipeline.hired|length }}
+                            </span>
+                        </div>
+                        <div class="space-y-3">
+                            {% for app in pipeline.hired %}
+                            <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 border-green-600 hover:shadow-md transition-shadow cursor-pointer" onclick="viewApplication({{ app.id }})">
+                                <div class="font-medium text-gray-900 text-sm">{{ app.applicant_name }}</div>
+                                <div class="text-xs text-gray-600">{{ app.job_opening.title }}</div>
+                                <div class="text-xs text-gray-500 mt-1">{{ app.applied_at.strftime('%b %d') }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Rejected Column -->
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="font-semibold text-gray-900">Rejected</h4>
+                            <span class="bg-red-100 text-red-800 text-xs font-medium px-2 py-1 rounded-full">
+                                {{ pipeline.rejected|length }}
+                            </span>
+                        </div>
+                        <div class="space-y-3">
+                            {% for app in pipeline.rejected %}
+                            <div class="bg-white rounded-lg p-3 shadow-sm border-l-4 border-red-500 hover:shadow-md transition-shadow cursor-pointer" onclick="viewApplication({{ app.id }})">
+                                <div class="font-medium text-gray-900 text-sm">{{ app.applicant_name }}</div>
+                                <div class="text-xs text-gray-600">{{ app.job_opening.title }}</div>
+                                <div class="text-xs text-gray-500 mt-1">{{ app.applied_at.strftime('%b %d') }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Applications List View -->
+            <div id="applications-content" class="tab-content hidden p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-lg font-semibold text-gray-900">All Applications</h3>
+                    
+                    <!-- Search and Filters -->
+                    <div class="flex space-x-4">
+                        <div class="relative">
+                            <input type="text" id="search-input" placeholder="Search applicants..." 
+                                   value="{{ current_search }}"
+                                   class="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                                </svg>
+                            </div>
+                        </div>
+                        
+                        <select id="status-filter" class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">All Statuses</option>
+                            <option value="applied" {% if current_status_filter == 'applied' %}selected{% endif %}>Applied</option>
+                            <option value="screening" {% if current_status_filter == 'screening' %}selected{% endif %}>Screening</option>
+                            <option value="interview_scheduled" {% if current_status_filter == 'interview_scheduled' %}selected{% endif %}>Interview Scheduled</option>
+                            <option value="interviewed" {% if current_status_filter == 'interviewed' %}selected{% endif %}>Interviewed</option>
+                            <option value="offered" {% if current_status_filter == 'offered' %}selected{% endif %}>Offered</option>
+                            <option value="hired" {% if current_status_filter == 'hired' %}selected{% endif %}>Hired</option>
+                            <option value="rejected" {% if current_status_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+                        </select>
+                        
+                        <select id="job-filter" class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">All Jobs</option>
+                            {% for opening in job_openings %}
+                            <option value="{{ opening.id }}" {% if current_job_filter == opening.id|string %}selected{% endif %}>{{ opening.title }}</option>
+                            {% endfor %}
+                        </select>
+                        
+                        <button onclick="applyFilters()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                            Filter
+                        </button>
+                        <button onclick="clearFilters()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+                            Clear
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="table-container">
+                    <table class="applications-table min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Applicant</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Position</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Source</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Applied</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            {% for app in applications %}
+                            <tr class="hover:bg-gray-50">
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <div class="flex items-center">
+                                        <div>
+                                            <div class="text-sm font-medium text-gray-900">{{ app.applicant_name }}</div>
+                                            <div class="text-sm text-gray-500">{{ app.applicant_email }}</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <div class="text-sm text-gray-900">{{ app.job_opening.title }}</div>
+                                    <div class="text-sm text-gray-500">{{ app.job_opening.department }}</div>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <select onchange="updateApplicationStatus({{ app.id }}, this.value)" class="text-xs font-semibold rounded px-2 py-1 border-0 cursor-pointer
+                                        {% if app.status == 'applied' %}bg-blue-100 text-blue-800
+                                        {% elif app.status == 'screening' %}bg-yellow-100 text-yellow-800
+                                        {% elif app.status == 'interview_scheduled' %}bg-purple-100 text-purple-800
+                                        {% elif app.status == 'interviewed' %}bg-indigo-100 text-indigo-800
+                                        {% elif app.status == 'offered' %}bg-green-100 text-green-800
+                                        {% elif app.status == 'hired' %}bg-green-100 text-green-800
+                                        {% elif app.status == 'rejected' %}bg-red-100 text-red-800
+                                        {% else %}bg-gray-100 text-gray-800{% endif %}">
+                                        <option value="applied" {% if app.status == 'applied' %}selected{% endif %}>Applied</option>
+                                        <option value="screening" {% if app.status == 'screening' %}selected{% endif %}>Screening</option>
+                                        <option value="interview_scheduled" {% if app.status == 'interview_scheduled' %}selected{% endif %}>Interview Scheduled</option>
+                                        <option value="interviewed" {% if app.status == 'interviewed' %}selected{% endif %}>Interviewed</option>
+                                        <option value="offered" {% if app.status == 'offered' %}selected{% endif %}>Offered</option>
+                                        <option value="hired" {% if app.status == 'hired' %}selected{% endif %}>Hired</option>
+                                        <option value="rejected" {% if app.status == 'rejected' %}selected{% endif %}>Rejected</option>
+                                    </select>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {{ app.source or 'Direct' }}
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    {{ app.applied_at.strftime('%b %d, %Y') }}
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                    <div class="flex space-x-2">
+                                        <button onclick="viewApplication({{ app.id }})" class="text-blue-600 hover:text-blue-900">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                            </svg>
+                                        </button>
+                                        <button onclick="scheduleInterview({{ app.id }})" class="text-green-600 hover:text-green-900">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                                            </svg>
+                                        </button>
+                                        <button onclick="deleteApplication({{ app.id }}, '{{ app.applicant_name }}')" class="text-red-600 hover:text-red-900">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="6" class="px-6 py-4 text-center text-gray-500">No applications found</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- Pagination -->
+                {% if applications_pagination %}
+                <div class="flex items-center justify-between mt-6">
+                    <div class="text-sm text-gray-700">
+                        Showing {{ ((applications_pagination.page - 1) * applications_pagination.per_page + 1) }} to 
+                        {{ (applications_pagination.page * applications_pagination.per_page) if applications_pagination.page * applications_pagination.per_page < applications_pagination.total else applications_pagination.total }} 
+                        of {{ applications_pagination.total }} results
+                    </div>
+                    
+                    <div class="flex space-x-2">
+                        {% if applications_pagination.has_prev %}
+                        <a href="{{ url_for('recruitment', page=applications_pagination.prev_num, search=current_search, status=current_status_filter, job=current_job_filter) }}" 
+                           class="px-3 py-2 bg-white border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
+                            Previous
+                        </a>
+                        {% endif %}
+                        
+                        {% for page_num in applications_pagination.iter_pages() %}
+                            {% if page_num %}
+                                {% if page_num != applications_pagination.page %}
+                                <a href="{{ url_for('recruitment', page=page_num, search=current_search, status=current_status_filter, job=current_job_filter) }}" 
+                                   class="px-3 py-2 bg-white border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
+                                    {{ page_num }}
+                                </a>
+                                {% else %}
+                                <span class="px-3 py-2 bg-blue-600 border border-blue-600 rounded-md text-sm font-medium text-white">
+                                    {{ page_num }}
+                                </span>
+                                {% endif %}
+                            {% else %}
+                            <span class="px-3 py-2 text-gray-500">…</span>
+                            {% endif %}
+                        {% endfor %}
+                        
+                        {% if applications_pagination.has_next %}
+                        <a href="{{ url_for('recruitment', page=applications_pagination.next_num, search=current_search, status=current_status_filter, job=current_job_filter) }}" 
+                           class="px-3 py-2 bg-white border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
+                            Next
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Job Openings View -->
+            <div id="openings-content" class="tab-content hidden p-6">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Job Openings</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {% for opening in job_openings %}
+                    <div class="bg-white border border-gray-200 rounded-lg p-6 hover:shadow-md transition-shadow">
+                        <div class="flex items-start justify-between mb-4">
+                            <h4 class="text-lg font-semibold text-gray-900">{{ opening.title }}</h4>
+                            <div class="flex items-center space-x-2">
+                                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full
+                                    {% if opening.status == 'active' %}bg-green-100 text-green-800
+                                    {% elif opening.status == 'closed' %}bg-red-100 text-red-800
+                                    {% elif opening.status == 'on_hold' %}bg-yellow-100 text-yellow-800
+                                    {% else %}bg-gray-100 text-gray-800{% endif %}">
+                                    {{ opening.status.replace('_', ' ').title() }}
+                                </span>
+                                
+                                <!-- Actions Dropdown -->
+                                <div class="relative">
+                                    <button onclick="toggleDropdown({{ opening.id }})" class="text-gray-400 hover:text-gray-600">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"></path>
+                                        </svg>
+                                    </button>
+                                    <div id="dropdown-{{ opening.id }}" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg z-10 border border-gray-200">
+                                        <div class="py-1">
+                                            {% if opening.status == 'active' %}
+                                            <button onclick="closeJobOpening({{ opening.id }}, '{{ opening.title }}')" class="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                                Close Opening
+                                            </button>
+                                            {% endif %}
+                                            {% if opening.get_application_count() == 0 %}
+                                            <button onclick="deleteJobOpening({{ opening.id }}, '{{ opening.title }}')" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100">
+                                                Delete Opening
+                                            </button>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="space-y-2 mb-4">
+                            <p class="text-sm text-gray-600"><span class="font-medium">Department:</span> {{ opening.department }}</p>
+                            <p class="text-sm text-gray-600"><span class="font-medium">Location:</span> {{ opening.location or 'Not specified' }}</p>
+                            <p class="text-sm text-gray-600"><span class="font-medium">Type:</span> {{ opening.employment_type.replace('_', ' ').title() }}</p>
+                            {% if opening.external_platform %}
+                            <p class="text-sm text-gray-600"><span class="font-medium">Platform:</span> {{ opening.external_platform.title() }}</p>
+                            {% endif %}
+                        </div>
+
+                        <div class="flex items-center justify-between">
+                            <div class="text-sm text-gray-500">
+                                {{ opening.get_application_count() }} applications
+                            </div>
+                            {% if opening.external_url %}
+                            <a href="{{ opening.external_url }}" target="_blank" class="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                                View Posting →
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="col-span-3 text-center py-8">
+                        <div class="text-gray-500 mb-4">No job openings found</div>
+                        <button onclick="openAddOpeningModal()" class="text-blue-600 hover:text-blue-800 font-medium">
+                            Create your first job opening
+                        </button>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Job Opening Modal -->
+<div id="addOpeningModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-11/12 md:w-3/4 lg:w-1/2 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-gray-900">Add Job Opening</h3>
+                <button onclick="closeAddOpeningModal()" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            
+            <form action="{{ url_for('add_job_opening') }}" method="POST" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Job Title *</label>
+                        <input type="text" name="title" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Department *</label>
+                        <input type="text" name="department" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                    <textarea name="description" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Location</label>
+                        <input type="text" name="location" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Employment Type</label>
+                        <select name="employment_type" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="full_time">Full Time</option>
+                            <option value="part_time">Part Time</option>
+                            <option value="contract">Contract</option>
+                            <option value="internship">Internship</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">External Platform</label>
+                        <input type="text" name="external_platform" placeholder="e.g., LinkedIn, Naukri" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">External URL</label>
+                        <input type="url" name="external_url" placeholder="https://" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Budget Min (₹)</label>
+                        <input type="number" name="budget_min" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Budget Max (₹)</label>
+                        <input type="number" name="budget_max" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4">
+                    <button type="button" onclick="closeAddOpeningModal()" class="px-4 py-2 text-gray-700 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">
+                        Create Opening
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Add Application Modal -->
+<div id="addApplicationModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden overflow-y-auto h-full w-full z-50">
+    <div class="relative top-10 mx-auto p-5 border w-11/12 md:w-4/5 lg:w-3/4 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-gray-900">Add Job Application</h3>
+                <button onclick="closeAddApplicationModal()" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            
+            <form action="{{ url_for('add_job_application') }}" method="POST" class="space-y-6">
+                <!-- Job Opening Selection -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Job Opening *</label>
+                    <select name="job_opening_id" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">Select a job opening</option>
+                        {% for opening in job_openings %}
+                        <option value="{{ opening.id }}">{{ opening.title }} - {{ opening.department }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- Personal Information -->
+                <div>
+                    <h4 class="text-md font-semibold text-gray-900 mb-3">Personal Information</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
+                            <input type="text" name="applicant_name" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Email *</label>
+                            <input type="email" name="applicant_email" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+                            <input type="tel" name="applicant_phone" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">City</label>
+                            <input type="text" name="applicant_city" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Professional Information -->
+                <div>
+                    <h4 class="text-md font-semibold text-gray-900 mb-3">Professional Information</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Current Company</label>
+                            <input type="text" name="current_company" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Current Designation</label>
+                            <input type="text" name="current_designation" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Total Experience (Years)</label>
+                            <input type="number" name="total_experience_years" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Notice Period (Days)</label>
+                            <input type="number" name="notice_period_days" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Current Salary (₹)</label>
+                            <input type="number" name="current_salary" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Expected Salary (₹)</label>
+                            <input type="number" name="expected_salary" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Portfolio & Links -->
+                <div>
+                    <h4 class="text-md font-semibold text-gray-900 mb-3">Portfolio & Links</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">LinkedIn URL</label>
+                            <input type="url" name="linkedin_url" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Portfolio URL</label>
+                            <input type="url" name="portfolio_url" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">GitHub URL</label>
+                            <input type="url" name="github_url" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Source</label>
+                            <select name="source" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">Select source</option>
+                                <option value="linkedin">LinkedIn</option>
+                                <option value="naukri">Naukri</option>
+                                <option value="indeed">Indeed</option>
+                                <option value="referral">Referral</option>
+                                <option value="website">Company Website</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Additional Information -->
+                <div>
+                    <h4 class="text-md font-semibold text-gray-900 mb-3">Additional Information</h4>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Key Skills (comma-separated)</label>
+                            <input type="text" name="key_skills" placeholder="e.g., JavaScript, React, Node.js" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Tags (comma-separated)</label>
+                            <input type="text" name="tags" placeholder="e.g., good_fit, immediate_joiner, senior_level" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Internal Notes</label>
+                            <textarea name="internal_notes" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4">
+                    <button type="button" onclick="closeAddApplicationModal()" class="px-4 py-2 text-gray-700 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors">
+                        Add Application
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+// Tab functionality
+function showTab(tabName) {
+    // Hide all tab contents
+    document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.add('hidden');
+    });
+    
+    // Remove active styles from all tabs
+    document.querySelectorAll('.tab-button').forEach(button => {
+        button.classList.remove('border-blue-500', 'text-blue-600');
+        button.classList.add('border-transparent', 'text-gray-500');
+    });
+    
+    // Show selected tab content
+    document.getElementById(tabName + '-content').classList.remove('hidden');
+    
+    // Add active styles to selected tab
+    const activeTab = document.getElementById(tabName + '-tab');
+    activeTab.classList.remove('border-transparent', 'text-gray-500');
+    activeTab.classList.add('border-blue-500', 'text-blue-600');
+}
+
+// Modal functions
+function openAddOpeningModal() {
+    document.getElementById('addOpeningModal').classList.remove('hidden');
+}
+
+function closeAddOpeningModal() {
+    document.getElementById('addOpeningModal').classList.add('hidden');
+}
+
+function openAddApplicationModal() {
+    document.getElementById('addApplicationModal').classList.remove('hidden');
+}
+
+function closeAddApplicationModal() {
+    document.getElementById('addApplicationModal').classList.add('hidden');
+}
+
+// Search and Filter functions
+function applyFilters() {
+    const search = document.getElementById('search-input').value;
+    const status = document.getElementById('status-filter').value;
+    const job = document.getElementById('job-filter').value;
+    
+    const params = new URLSearchParams();
+    if (search) params.append('search', search);
+    if (status) params.append('status', status);
+    if (job) params.append('job', job);
+    params.append('tab', 'applications'); // Keep on applications tab
+    
+    window.location.href = '/recruitment?' + params.toString();
+}
+
+function clearFilters() {
+    window.location.href = '/recruitment';
+}
+
+// Enter key search and tab handling
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('search-input');
+    if (searchInput) {
+        searchInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                applyFilters();
+            }
+        });
+    }
+    
+    // Check URL for tab parameter and show correct tab
+    const urlParams = new URLSearchParams(window.location.search);
+    const activeTab = urlParams.get('tab') || 'pipeline';
+    showTab(activeTab);
+});
+
+// Application functions
+function viewApplication(appId) {
+    fetch(`/recruitment/application/${appId}/view`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showApplicationModal(data.application);
+            } else {
+                alert('Error loading application: ' + data.message);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error loading application details');
+        });
+}
+
+function showApplicationModal(app) {
+    const modal = document.createElement('div');
+    modal.className = 'fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50';
+    modal.innerHTML = `
+        <div class="relative top-10 mx-auto p-6 border w-11/12 md:w-4/5 lg:w-3/4 xl:w-2/3 shadow-xl rounded-lg bg-white max-h-screen overflow-y-auto">
+            <div class="mt-3">
+                <!-- Header -->
+                <div class="flex items-center justify-between mb-6 pb-4 border-b border-gray-200">
+                    <div class="flex items-center space-x-4">
+                        <div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+                            <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="text-xl font-bold text-gray-900">${app.applicant_name}</h3>
+                            <p class="text-gray-600">${app.job_opening.title} • ${app.job_opening.department}</p>
+                            <div class="flex items-center space-x-2 mt-1">
+                                <select onchange="updateModalApplicationStatus(${app.id}, this.value)" class="text-xs font-semibold rounded px-2 py-1 border-0 cursor-pointer ${getStatusColor(app.status)}">
+                                    <option value="applied" ${app.status === 'applied' ? 'selected' : ''}>Applied</option>
+                                    <option value="screening" ${app.status === 'screening' ? 'selected' : ''}>Screening</option>
+                                    <option value="interview_scheduled" ${app.status === 'interview_scheduled' ? 'selected' : ''}>Interview Scheduled</option>
+                                    <option value="interviewed" ${app.status === 'interviewed' ? 'selected' : ''}>Interviewed</option>
+                                    <option value="offered" ${app.status === 'offered' ? 'selected' : ''}>Offered</option>
+                                    <option value="hired" ${app.status === 'hired' ? 'selected' : ''}>Hired</option>
+                                    <option value="rejected" ${app.status === 'rejected' ? 'selected' : ''}>Rejected</option>
+                                </select>
+                                <span class="text-sm text-gray-500">Applied ${new Date(app.applied_at).toLocaleDateString()}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="closeViewModal()" class="text-gray-400 hover:text-gray-600 p-2 rounded-full hover:bg-gray-100">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+                
+                <!-- Quick Actions -->
+                <div class="flex space-x-3 mb-6">
+                    <button onclick="scheduleInterview(${app.id})" class="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                        </svg>
+                        Schedule Interview
+                    </button>
+                    <button onclick="addInterviewFeedback(${app.id})" class="flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                        </svg>
+                        Add Feedback
+                    </button>
+                    <button onclick="updateCandidateStatus(${app.id})" class="flex items-center px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        Update Status
+                    </button>
+                </div>
+                
+                <!-- Content Tabs -->
+                <div class="border-b border-gray-200 mb-6">
+                    <nav class="-mb-px flex space-x-8">
+                        <button onclick="showModalTab('personal')" id="modal-personal-tab" class="modal-tab-button border-blue-500 text-blue-600 whitespace-nowrap py-2 px-1 border-b-2 font-medium text-sm">
+                            Personal Info
+                        </button>
+                        <button onclick="showModalTab('professional')" id="modal-professional-tab" class="modal-tab-button border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap py-2 px-1 border-b-2 font-medium text-sm">
+                            Professional
+                        </button>
+                        <button onclick="showModalTab('portfolio')" id="modal-portfolio-tab" class="modal-tab-button border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap py-2 px-1 border-b-2 font-medium text-sm">
+                            Portfolio & Links
+                        </button>
+                        <button onclick="showModalTab('timeline')" id="modal-timeline-tab" class="modal-tab-button border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap py-2 px-1 border-b-2 font-medium text-sm">
+                            Timeline & Notes
+                        </button>
+                    </nav>
+                </div>
+                
+                <!-- Tab Content -->
+                <div id="modal-personal-content" class="modal-tab-content">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                                <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                                </svg>
+                                Contact Information
+                            </h4>
+                            <div class="space-y-3">
+                                <div class="flex items-center">
+                                    <span class="w-20 text-sm font-medium text-gray-600">Name:</span>
+                                    <span class="text-sm text-gray-900">${app.applicant_name}</span>
+                                </div>
+                                <div class="flex items-center">
+                                    <span class="w-20 text-sm font-medium text-gray-600">Email:</span>
+                                    <a href="mailto:${app.applicant_email}" class="text-sm text-blue-600 hover:underline">${app.applicant_email}</a>
+                                </div>
+                                <div class="flex items-center">
+                                    <span class="w-20 text-sm font-medium text-gray-600">Phone:</span>
+                                    <span class="text-sm text-gray-900">${app.applicant_phone || 'Not provided'}</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                                <svg class="w-5 h-5 mr-2 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                </svg>
+                                Location
+                            </h4>
+                            <div class="space-y-3">
+                                <div class="flex items-center">
+                                    <span class="w-20 text-sm font-medium text-gray-600">City:</span>
+                                    <span class="text-sm text-gray-900">${app.applicant_city || 'Not provided'}</span>
+                                </div>
+                                <div class="flex items-center">
+                                    <span class="w-20 text-sm font-medium text-gray-600">State:</span>
+                                    <span class="text-sm text-gray-900">${app.applicant_state || 'Not provided'}</span>
+                                </div>
+                                <div class="flex items-center">
+                                    <span class="w-20 text-sm font-medium text-gray-600">Country:</span>
+                                    <span class="text-sm text-gray-900">${app.applicant_country || 'Not provided'}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="modal-professional-content" class="modal-tab-content hidden">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                                <svg class="w-5 h-5 mr-2 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2V6"></path>
+                                </svg>
+                                Current Position
+                            </h4>
+                            <div class="space-y-3">
+                                <div>
+                                    <span class="block text-sm font-medium text-gray-600">Company</span>
+                                    <span class="text-sm text-gray-900">${app.current_company || 'Not provided'}</span>
+                                </div>
+                                <div>
+                                    <span class="block text-sm font-medium text-gray-600">Designation</span>
+                                    <span class="text-sm text-gray-900">${app.current_designation || 'Not provided'}</span>
+                                </div>
+                                <div>
+                                    <span class="block text-sm font-medium text-gray-600">Experience</span>
+                                    <span class="text-sm text-gray-900">${app.total_experience_years || 'Not provided'} years</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                                <svg class="w-5 h-5 mr-2 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"></path>
+                                </svg>
+                                Compensation
+                            </h4>
+                            <div class="space-y-3">
+                                <div>
+                                    <span class="block text-sm font-medium text-gray-600">Current Salary</span>
+                                    <span class="text-sm text-gray-900">₹${app.current_salary ? app.current_salary.toLocaleString() : 'Not provided'}</span>
+                                </div>
+                                <div>
+                                    <span class="block text-sm font-medium text-gray-600">Expected Salary</span>
+                                    <span class="text-sm text-gray-900">₹${app.expected_salary ? app.expected_salary.toLocaleString() : 'Not provided'}</span>
+                                </div>
+                                <div>
+                                    <span class="block text-sm font-medium text-gray-600">Notice Period</span>
+                                    <span class="text-sm text-gray-900">${app.notice_period_days || 'Not provided'} days</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    ${app.key_skills ? `
+                        <div class="mt-6 bg-blue-50 p-4 rounded-lg">
+                            <h4 class="font-semibold text-gray-900 mb-3">Key Skills</h4>
+                            <div class="flex flex-wrap gap-2">
+                                ${JSON.parse(app.key_skills || '[]').map(skill => `
+                                    <span class="inline-flex px-3 py-1 text-sm bg-blue-100 text-blue-800 rounded-full">${skill}</span>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+                
+                <div id="modal-portfolio-content" class="modal-tab-content hidden">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="space-y-4">
+                            ${app.linkedin_url ? `
+                                <a href="${app.linkedin_url}" target="_blank" class="flex items-center p-4 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors">
+                                    <div class="w-12 h-12 bg-blue-600 rounded-lg flex items-center justify-center mr-4">
+                                        <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24">
+                                            <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-gray-900">LinkedIn Profile</p>
+                                        <p class="text-sm text-gray-600">View professional profile</p>
+                                    </div>
+                                </a>
+                            ` : ''}
+                            
+                            ${app.portfolio_url ? `
+                                <a href="${app.portfolio_url}" target="_blank" class="flex items-center p-4 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors">
+                                    <div class="w-12 h-12 bg-purple-600 rounded-lg flex items-center justify-center mr-4">
+                                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-gray-900">Portfolio Website</p>
+                                        <p class="text-sm text-gray-600">View work samples</p>
+                                    </div>
+                                </a>
+                            ` : ''}
+                            
+                            ${app.github_url ? `
+                                <a href="${app.github_url}" target="_blank" class="flex items-center p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+                                    <div class="w-12 h-12 bg-gray-800 rounded-lg flex items-center justify-center mr-4">
+                                        <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24">
+                                            <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-gray-900">GitHub Profile</p>
+                                        <p class="text-sm text-gray-600">View code repositories</p>
+                                    </div>
+                                </a>
+                            ` : ''}
+                        </div>
+                        
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-semibold text-gray-900 mb-3">Application Source</h4>
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">
+                                    <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <p class="font-medium text-gray-900">${app.source ? app.source.charAt(0).toUpperCase() + app.source.slice(1) : 'Direct'}</p>
+                                    <p class="text-sm text-gray-600">Application source</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="modal-timeline-content" class="modal-tab-content hidden">
+                    <div class="space-y-6">
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <h4 class="font-semibold text-gray-900 mb-3">Application Timeline</h4>
+                            <div class="flow-root">
+                                <ul class="-mb-8">
+                                    <li>
+                                        <div class="relative pb-8">
+                                            <div class="relative flex space-x-3">
+                                                <div>
+                                                    <span class="h-8 w-8 rounded-full bg-blue-500 flex items-center justify-center ring-8 ring-white">
+                                                        <svg class="h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+                                                        </svg>
+                                                    </span>
+                                                </div>
+                                                <div class="min-w-0 flex-1">
+                                                    <div>
+                                                        <p class="text-sm font-medium text-gray-900">Application Submitted</p>
+                                                        <p class="text-sm text-gray-500">${new Date(app.applied_at).toLocaleDateString()} at ${new Date(app.applied_at).toLocaleTimeString()}</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </li>
+                                    <!-- Add more timeline events here based on status changes -->
+                                </ul>
+                            </div>
+                        </div>
+                        
+                        <!-- Interview Feedback Section -->
+                        ${app.interviews && app.interviews.length > 0 ? `
+                            <div class="bg-purple-50 p-4 rounded-lg">
+                                <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                                    <svg class="w-5 h-5 mr-2 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
+                                    </svg>
+                                    Interview Feedback
+                                </h4>
+                                <div class="space-y-4">
+                                    ${app.interviews.map(interview => `
+                                        <div class="bg-white p-4 rounded-lg border border-purple-200">
+                                            <div class="flex justify-between items-start mb-3">
+                                                <div>
+                                                    <h5 class="font-medium text-gray-900">${interview.interview_type.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}</h5>
+                                                    <p class="text-sm text-gray-600">${interview.interview_date ? new Date(interview.interview_date).toLocaleDateString() : 'Date not set'}</p>
+                                                </div>
+                                                <div class="flex items-center space-x-2">
+                                                    ${interview.score ? `
+                                                        <div class="flex items-center">
+                                                            <svg class="w-4 h-4 text-yellow-400 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                                                                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path>
+                                                            </svg>
+                                                            <span class="text-sm font-medium text-gray-900">${interview.score}/10</span>
+                                                        </div>
+                                                    ` : ''}
+                                                    ${interview.recommendation ? `
+                                                        <span class="px-2 py-1 text-xs rounded-full ${
+                                                            interview.recommendation === 'strong_hire' ? 'bg-green-100 text-green-800' :
+                                                            interview.recommendation === 'hire' ? 'bg-blue-100 text-blue-800' :
+                                                            interview.recommendation === 'no_hire' ? 'bg-red-100 text-red-800' :
+                                                            'bg-gray-100 text-gray-800'
+                                                        }">
+                                                            ${interview.recommendation.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                                                        </span>
+                                                    ` : ''}
+                                                </div>
+                                            </div>
+                                            ${interview.interviewer_names ? `
+                                                <p class="text-sm text-gray-600 mb-2">
+                                                    <span class="font-medium">Interviewer(s):</span> ${Array.isArray(interview.interviewer_names) ? interview.interviewer_names.join(', ') : interview.interviewer_names}
+                                                </p>
+                                            ` : ''}
+                                            ${interview.feedback ? `
+                                                <div class="bg-gray-50 p-3 rounded border">
+                                                    <p class="text-sm text-gray-700 whitespace-pre-wrap">${interview.feedback}</p>
+                                                </div>
+                                            ` : ''}
+                                            ${interview.notes ? `
+                                                <p class="text-sm text-gray-600 mt-2">
+                                                    <span class="font-medium">Notes:</span> ${interview.notes}
+                                                </p>
+                                            ` : ''}
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        ` : ''}
+                        
+                        ${app.internal_notes ? `
+                            <div class="bg-yellow-50 p-4 rounded-lg">
+                                <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                                    <svg class="w-5 h-5 mr-2 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                                    </svg>
+                                    Internal Notes
+                                </h4>
+                                <p class="text-gray-700 whitespace-pre-wrap">${app.internal_notes}</p>
+                            </div>
+                        ` : ''}
+                        
+                        ${app.tags ? `
+                            <div class="bg-blue-50 p-4 rounded-lg">
+                                <h4 class="font-semibold text-gray-900 mb-3">Tags</h4>
+                                <div class="flex flex-wrap gap-2">
+                                    ${JSON.parse(app.tags || '[]').map(tag => `
+                                        <span class="inline-flex px-3 py-1 text-sm bg-blue-100 text-blue-800 rounded-full">#${tag}</span>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+                
+                <!-- Footer -->
+                <div class="flex justify-between items-center pt-6 mt-6 border-t border-gray-200">
+                    <div class="text-sm text-gray-500">
+                        Last updated: ${new Date(app.updated_at || app.applied_at).toLocaleDateString()}
+                    </div>
+                    <div class="flex space-x-3">
+                        <button onclick="closeViewModal()" class="px-4 py-2 text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300 transition-colors">
+                            Close
+                        </button>
+                        <button onclick="printApplicationDetails()" class="px-4 py-2 text-blue-700 bg-blue-100 rounded-lg hover:bg-blue-200 transition-colors">
+                            Print
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    modal.id = 'viewApplicationModal';
+}
+
+// Helper function to get status color
+function getStatusColor(status) {
+    const colors = {
+        'applied': 'bg-blue-100 text-blue-800',
+        'screening': 'bg-yellow-100 text-yellow-800',
+        'interview_scheduled': 'bg-purple-100 text-purple-800',
+        'interviewed': 'bg-indigo-100 text-indigo-800',
+        'offered': 'bg-green-100 text-green-800',
+        'hired': 'bg-green-100 text-green-800',
+        'rejected': 'bg-red-100 text-red-800'
+    };
+    return colors[status] || 'bg-gray-100 text-gray-800';
+}
+
+// Modal tab functionality
+function showModalTab(tabName) {
+    // Hide all modal tab contents
+    document.querySelectorAll('.modal-tab-content').forEach(content => {
+        content.classList.add('hidden');
+    });
+    
+    // Remove active styles from all modal tabs
+    document.querySelectorAll('.modal-tab-button').forEach(button => {
+        button.classList.remove('border-blue-500', 'text-blue-600');
+        button.classList.add('border-transparent', 'text-gray-500');
+    });
+    
+    // Show selected modal tab content
+    document.getElementById(`modal-${tabName}-content`).classList.remove('hidden');
+    
+    // Add active styles to selected modal tab
+    const activeTab = document.getElementById(`modal-${tabName}-tab`);
+    activeTab.classList.remove('border-transparent', 'text-gray-500');
+    activeTab.classList.add('border-blue-500', 'text-blue-600');
+}
+
+function closeViewModal() {
+    const modal = document.getElementById('viewApplicationModal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+
+
+// Update application status from modal
+function updateModalApplicationStatus(appId, newStatus) {
+    fetch(`/recruitment/application/${appId}/update-status`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            status: newStatus
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Close the modal and refresh the page
+            closeViewModal();
+            location.reload();
+        } else {
+            alert('Error updating status: ' + (data.message || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error updating status');
+    });
+}
+
+
+
+// Update application status
+function updateApplicationStatus(appId, newStatus) {
+    fetch(`/recruitment/application/${appId}/update-status`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            status: newStatus
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload(); // Refresh to show updated status
+        } else {
+            alert('Error updating status: ' + (data.message || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error updating status');
+    });
+}
+
+// Add interview feedback
+function addInterviewFeedback(appId) {
+    const modal = document.createElement('div');
+    modal.className = 'fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50';
+    modal.innerHTML = `
+        <div class="relative top-20 mx-auto p-6 border w-11/12 md:w-1/2 lg:w-1/3 shadow-lg rounded-lg bg-white">
+            <div class="mt-3">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Add Interview Feedback</h3>
+                    <button onclick="closeFeedbackModal()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+                
+                <form id="feedbackForm" onsubmit="submitFeedback(event, ${appId})">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Interview Type</label>
+                            <select name="interview_type" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">Select interview type</option>
+                                <option value="phone_screening">Phone Screening</option>
+                                <option value="technical">Technical Interview</option>
+                                <option value="behavioral">Behavioral Interview</option>
+                                <option value="panel">Panel Interview</option>
+                                <option value="final">Final Interview</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Interviewer Name</label>
+                            <input type="text" name="interviewer_name" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Enter interviewer name">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Rating (1-10)</label>
+                            <input type="number" name="rating" min="1" max="10" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Rate the candidate">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Feedback</label>
+                            <textarea name="feedback" rows="4" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Enter detailed feedback about the interview"></textarea>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Recommendation</label>
+                            <select name="recommendation" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">Select recommendation</option>
+                                <option value="strong_hire">Strong Hire</option>
+                                <option value="hire">Hire</option>
+                                <option value="no_hire">No Hire</option>
+                                <option value="strong_no_hire">Strong No Hire</option>
+                            </select>
+                        </div>
+                        
+                        <div class="flex justify-end space-x-3 pt-4">
+                            <button type="button" onclick="closeFeedbackModal()" class="px-4 py-2 text-gray-700 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors">
+                                Cancel
+                            </button>
+                            <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">
+                                Save Feedback
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    modal.id = 'feedbackModal';
+}
+
+function closeFeedbackModal() {
+    const modal = document.getElementById('feedbackModal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+function submitFeedback(event, appId) {
+    event.preventDefault();
+    const form = event.target;
+    const formData = new FormData(form);
+    
+    const feedbackData = {
+        interview_type: formData.get('interview_type'),
+        interviewer_name: formData.get('interviewer_name'),
+        rating: parseInt(formData.get('rating')),
+        feedback: formData.get('feedback'),
+        recommendation: formData.get('recommendation')
+    };
+    
+    fetch(`/recruitment/application/${appId}/add-feedback`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(feedbackData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            closeFeedbackModal();
+            alert('Feedback added successfully!');
+            // Optionally refresh or update the view
+        } else {
+            alert('Error adding feedback: ' + (data.message || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error submitting feedback');
+    });
+}
+
+// Update candidate status function
+function updateCandidateStatus(appId) {
+    // This could open a more comprehensive status update modal
+    // For now, we'll use the existing dropdown functionality
+    toggleStatusDropdown(appId);
+}
+
+// Print application details
+function printApplicationDetails() {
+    window.print();
+}
+
+
+
+function scheduleInterview(appId) {
+    // Close view modal if open
+    closeViewModal();
+    
+    const modal = document.createElement('div');
+    modal.className = 'fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50';
+    modal.innerHTML = `
+        <div class="relative top-20 mx-auto p-5 border w-11/12 md:w-1/2 shadow-lg rounded-md bg-white">
+            <div class="mt-3">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-gray-900">Schedule Interview</h3>
+                    <button onclick="closeInterviewModal()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+                
+                <form onsubmit="submitInterview(event, ${appId})" class="space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Interview Type</label>
+                            <select name="interview_type" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="phone">Phone Screen</option>
+                                <option value="video">Video Interview</option>
+                                <option value="in_person">In-Person</option>
+                                <option value="technical">Technical Round</option>
+                                <option value="hr">HR Round</option>
+                                <option value="final">Final Round</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Round Number</label>
+                            <input type="number" name="round_number" value="1" min="1" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                            <input type="date" name="scheduled_date" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Time</label>
+                            <input type="time" name="scheduled_time" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Duration (minutes)</label>
+                        <input type="number" name="duration_minutes" value="60" min="15" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Location/Meeting Link</label>
+                        <input type="text" name="meeting_link" placeholder="Video link or physical location" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+                        <textarea name="notes" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                    </div>
+                    
+                    <div class="flex justify-end space-x-3 pt-4">
+                        <button type="button" onclick="closeInterviewModal()" class="px-4 py-2 text-gray-700 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors">
+                            Cancel
+                        </button>
+                        <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">
+                            Schedule Interview
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    modal.id = 'interviewModal';
+}
+
+function closeInterviewModal() {
+    const modal = document.getElementById('interviewModal');
+    if (modal) {
+        modal.remove();
+    }
+}
+
+function submitInterview(event, appId) {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    formData.append('application_id', appId);
+    
+    fetch('/recruitment/interview/schedule', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            closeInterviewModal();
+            alert('Interview scheduled successfully!');
+            location.reload();
+        } else {
+            alert('Error scheduling interview: ' + data.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error scheduling interview');
+    });
+}
+
+function deleteApplication(appId, applicantName) {
+    if (confirm(`Are you sure you want to delete the application from ${applicantName}? This action cannot be undone.`)) {
+        fetch(`/recruitment/application/${appId}/delete`, {
+            method: 'POST'
+        })
+        .then(response => {
+            if (response.ok) {
+                location.reload();
+            } else {
+                alert('Error deleting application');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error deleting application');
+        });
+    }
+}
+
+// Job Opening functions
+function toggleDropdown(openingId) {
+    const dropdown = document.getElementById(`dropdown-${openingId}`);
+    
+    // Close all other dropdowns
+    document.querySelectorAll('[id^="dropdown-"]').forEach(d => {
+        if (d !== dropdown) {
+            d.classList.add('hidden');
+        }
+    });
+    
+    dropdown.classList.toggle('hidden');
+}
+
+function closeJobOpening(openingId, title) {
+    if (confirm(`Are you sure you want to close the job opening "${title}"?`)) {
+        fetch(`/recruitment/opening/${openingId}/close`, {
+            method: 'POST'
+        })
+        .then(response => {
+            if (response.ok) {
+                location.reload();
+            } else {
+                alert('Error closing job opening');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error closing job opening');
+        });
+    }
+}
+
+function deleteJobOpening(openingId, title) {
+    if (confirm(`Are you sure you want to delete the job opening "${title}"? This action cannot be undone.`)) {
+        fetch(`/recruitment/opening/${openingId}/delete`, {
+            method: 'POST'
+        })
+        .then(response => {
+            if (response.ok) {
+                location.reload();
+            } else {
+                alert('Error deleting job opening');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error deleting job opening');
+        });
+    }
+}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', function(event) {
+    if (!event.target.closest('[id^="dropdown-"]') && !event.target.closest('button[onclick*="toggleDropdown"]')) {
+        document.querySelectorAll('[id^="dropdown-"]').forEach(dropdown => {
+            dropdown.classList.add('hidden');
+        });
+    }
+});
+
+// Close modals when clicking outside
+window.onclick = function(event) {
+    const openingModal = document.getElementById('addOpeningModal');
+    const applicationModal = document.getElementById('addApplicationModal');
+    const viewModal = document.getElementById('viewApplicationModal');
+    const interviewModal = document.getElementById('interviewModal');
+    
+    if (event.target === openingModal) {
+        closeAddOpeningModal();
+    }
+    if (event.target === applicationModal) {
+        closeAddApplicationModal();
+    }
+    if (event.target === viewModal) {
+        closeViewModal();
+    }
+    if (event.target === interviewModal) {
+        closeInterviewModal();
+    }
+}
+</script>
+{% endblock %}

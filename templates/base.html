@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{% block title %}Modexys HR Portal{% endblock %}</title>
+    <title>{% block title %}Motion Modexys - Employee Hub{% endblock %}</title>
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -103,6 +103,56 @@
         background: rgba(0, 0, 0, 0.5);
         backdrop-filter: blur(4px);
       }
+
+      /* Mobile responsive table improvements */
+      .mobile-table-scroll {
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+      }
+
+      .mobile-table-scroll::-webkit-scrollbar {
+        height: 6px;
+      }
+
+      .mobile-table-scroll::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 3px;
+      }
+
+      .mobile-table-scroll::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 3px;
+      }
+
+      .mobile-table-scroll::-webkit-scrollbar-thumb:hover {
+        background: #a8a8a8;
+      }
+
+      /* Mobile-friendly cards */
+      .mobile-card {
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+      }
+
+      /* Mobile form improvements */
+      @media (max-width: 640px) {
+        .mobile-form-stack > * {
+          width: 100% !important;
+          margin-bottom: 0.75rem;
+        }
+        
+        .mobile-text-sm {
+          font-size: 0.875rem;
+          line-height: 1.25rem;
+        }
+        
+        .mobile-hide {
+          display: none !important;
+        }
+        
+        .mobile-show {
+          display: block !important;
+        }
+      }
     </style>
   </head>
   <body class="bg-gray-50 font-sans">
@@ -146,16 +196,16 @@
                 <div class="flex items-center">
                   <img
                     src="/static/img/logo.png"
-                    alt="Modexys Logo"
+                    alt="Motion Modexys Logo"
                     class="h-8 w-auto object-contain"
                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
                     onload="this.style.display='block'; this.nextElementSibling.style.display='none';"
                   />
-                  <!-- Fallback logo when SVG fails -->
+                  <!-- Fallback logo when image fails -->
                   <div
-                    class="hidden h-8 w-8 bg-blue-600 text-white rounded-lg items-center justify-center font-bold text-lg"
+                    class="hidden h-8 w-8 bg-gradient-to-br from-blue-600 to-purple-600 text-white rounded-lg items-center justify-center font-bold text-sm"
                   >
-                    M
+                    MM
                   </div>
                 </div>
               </div>
@@ -166,6 +216,94 @@
           {% if current_user.is_authenticated %}
           <div class="flex items-center space-x-4">
             <!-- Notifications -->
+            <div class="relative notification-dropdown">
+              <button
+                id="notification-button"
+                class="p-2 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-600 transition-colors duration-200 relative"
+                title="Notifications"
+                aria-expanded="false"
+                aria-haspopup="true"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  x="0px"
+                  y="0px"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 50 50"
+                >
+                  <path
+                    d="M 25 0 C 22.800781 0 21 1.800781 21 4 C 21 4.515625 21.101563 5.015625 21.28125 5.46875 C 15.65625 6.929688 12 11.816406 12 18 C 12 25.832031 10.078125 29.398438 8.25 31.40625 C 7.335938 32.410156 6.433594 33.019531 5.65625 33.59375 C 5.265625 33.878906 4.910156 34.164063 4.59375 34.53125 C 4.277344 34.898438 4 35.421875 4 36 C 4 37.375 4.84375 38.542969 6.03125 39.3125 C 7.21875 40.082031 8.777344 40.578125 10.65625 40.96875 C 13.09375 41.472656 16.101563 41.738281 19.40625 41.875 C 19.15625 42.539063 19 43.253906 19 44 C 19 47.300781 21.699219 50 25 50 C 28.300781 50 31 47.300781 31 44 C 31 43.25 30.847656 42.535156 30.59375 41.875 C 33.898438 41.738281 36.90625 41.472656 39.34375 40.96875 C 41.222656 40.578125 42.78125 40.082031 43.96875 39.3125 C 45.15625 38.542969 46 37.375 46 36 C 46 35.421875 45.722656 34.898438 45.40625 34.53125 C 45.089844 34.164063 44.734375 33.878906 44.34375 33.59375 C 43.566406 33.019531 42.664063 32.410156 41.75 31.40625 C 39.921875 29.398438 38 25.832031 38 18 C 38 11.820313 34.335938 6.9375 28.71875 5.46875 C 28.898438 5.015625 29 4.515625 29 4 C 29 1.800781 27.199219 0 25 0 Z M 25 2 C 26.117188 2 27 2.882813 27 4 C 27 5.117188 26.117188 6 25 6 C 23.882813 6 23 5.117188 23 4 C 23 2.882813 23.882813 2 25 2 Z M 27.34375 7.1875 C 32.675781 8.136719 36 12.257813 36 18 C 36 26.167969 38.078125 30.363281 40.25 32.75 C 41.335938 33.941406 42.433594 34.6875 43.15625 35.21875 C 43.515625 35.484375 43.785156 35.707031 43.90625 35.84375 C 44.027344 35.980469 44 35.96875 44 36 C 44 36.625 43.710938 37.082031 42.875 37.625 C 42.039063 38.167969 40.679688 38.671875 38.9375 39.03125 C 35.453125 39.753906 30.492188 40 25 40 C 19.507813 40 14.546875 39.753906 11.0625 39.03125 C 9.320313 38.671875 7.960938 38.167969 7.125 37.625 C 6.289063 37.082031 6 36.625 6 36 C 6 35.96875 5.972656 35.980469 6.09375 35.84375 C 6.214844 35.707031 6.484375 35.484375 6.84375 35.21875 C 7.566406 34.6875 8.664063 33.941406 9.75 32.75 C 11.921875 30.363281 14 26.167969 14 18 C 14 12.261719 17.328125 8.171875 22.65625 7.21875 C 23.320313 7.707031 24.121094 8 25 8 C 25.886719 8 26.679688 7.683594 27.34375 7.1875 Z M 21.5625 41.9375 C 22.683594 41.960938 23.824219 42 25 42 C 26.175781 42 27.316406 41.960938 28.4375 41.9375 C 28.792969 42.539063 29 43.25 29 44 C 29 46.222656 27.222656 48 25 48 C 22.777344 48 21 46.222656 21 44 C 21 43.242188 21.199219 42.539063 21.5625 41.9375 Z"
+                  ></path>
+                </svg>
+                <!-- Notification Badge -->
+                {% set unread_count = get_unread_notification_count_template()
+                %} {% if unread_count > 0 %}
+                <span
+                  id="notification-badge"
+                  class="notification-badge absolute -top-1 -right-1 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full min-w-[20px] h-5"
+                >
+                  {{ unread_count if unread_count <= 99 else '99+' }}
+                </span>
+                {% else %}
+                <span
+                  id="notification-badge"
+                  class="notification-badge absolute -top-1 -right-1 hidden inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full min-w-[20px] h-5"
+                >
+                  0
+                </span>
+                {% endif %}
+              </button>
+
+              <!-- Notification Dropdown -->
+              <div
+                id="notification-dropdown"
+                class="hidden absolute right-0 mt-2 w-96 bg-white rounded-lg shadow-xl border border-gray-200 py-2 z-50 max-h-96 overflow-y-auto"
+              >
+                <!-- Dropdown Header -->
+                <div
+                  class="px-4 py-3 border-b border-gray-100 flex items-center justify-between"
+                >
+                  <h3 class="text-sm font-semibold text-gray-900">
+                    Notifications
+                  </h3>
+                  <div class="flex items-center space-x-2">
+                    <button
+                      onclick="markAllNotificationsRead()"
+                      class="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                    >
+                      Mark all read
+                    </button>
+                    <a
+                      href="{{ url_for('notifications') }}"
+                      class="text-xs text-gray-500 hover:text-gray-700"
+                    >
+                      View all
+                    </a>
+                  </div>
+                </div>
+
+                <!-- Notifications List -->
+                <div
+                  id="notification-dropdown-list"
+                  class="max-h-64 overflow-y-auto"
+                >
+                  <div class="px-4 py-3 text-center text-gray-500 text-sm">
+                    Loading notifications...
+                  </div>
+                </div>
+
+                <!-- Dropdown Footer -->
+                <div class="px-4 py-2 border-t border-gray-100 text-center">
+                  <a
+                    href="{{ url_for('notifications') }}"
+                    class="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                  >
+                    View All Notifications
+                  </a>
+                </div>
+              </div>
+            </div>
 
             <!-- User Dropdown -->
             <div class="relative">
@@ -239,7 +377,7 @@
                       <div class="font-medium text-gray-900">
                         {{ current_user.name }}
                       </div>
-                      <div class="text-sm text-gray-500">
+                      <div class="text-sm text-gray-500 break-all">
                         {{ current_user.email or 'No email set' }}
                       </div>
                       <div class="text-xs text-blue-600 font-medium">
@@ -408,6 +546,54 @@
             </a>
           </li>
 
+          <li>
+            <a
+              href="{{ url_for('notifications') }}"
+              class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors relative"
+            >
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M15 17h5l-5 5v-5z"
+                ></path>
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M9 7H4l5-5v5z"
+                ></path>
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M17 14V9a5 5 0 00-10 0v5l-2 3h14l-2-3z"
+                ></path>
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M13.73 21a2 2 0 01-3.46 0"
+                ></path>
+              </svg>
+              <span>Notifications</span>
+              {% set unread_count = get_unread_notification_count_template() %}
+              {% if unread_count > 0 %}
+              <span
+                class="absolute -top-1 -right-1 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white bg-red-600 rounded-full min-w-[20px] h-5"
+              >
+                {{ unread_count if unread_count <= 99 else '99+' }}
+              </span>
+              {% endif %}
+            </a>
+          </li>
+
           {% if current_user.role in ['admin', 'hr', 'management'] %}
           <li>
             <a
@@ -520,6 +706,21 @@
             </a>
           </li>
 
+          <!-- Rewards section for all users -->
+          <li>
+            <a
+              href="{{ url_for('rewards') }}"
+              class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+            >
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                <path
+                  d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
+                />
+              </svg>
+              <span>Rewards</span>
+            </a>
+          </li>
+
           {% if current_user.role in ['admin', 'hr', 'management'] %}
           <li>
             <a
@@ -564,6 +765,31 @@
               <span>Salary Slips</span>
             </a>
           </li>
+
+          <!-- NEW: Recruitment Management -->
+          <li>
+            <a
+              href="{{ url_for('recruitment') }}"
+              class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+            >
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 012 2v6M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m0 0v12a2 2 0 01-2 2H10a2 2 0 01-2-2V6"
+                />
+              </svg>
+              <span>Applicant Tracking</span>
+            </a>
+          </li>
+
+
           {% else %}
           <li>
             <a
@@ -614,6 +840,29 @@
                 ></path>
               </svg>
               <span>User & Employee Management</span>
+            </a>
+          </li>
+
+          <!-- NEW: Audit Logs - Admin Only -->
+          <li>
+            <a
+              href="{{ url_for('audit_logs') }}"
+              class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+            >
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
+                />
+              </svg>
+              <span>Audit Logs</span>
             </a>
           </li>
           {% endif %}
@@ -799,7 +1048,245 @@
             setTimeout(() => alert.remove(), 500);
           });
         }, 8000);
+
+        // Notification dropdown functionality
+        const notificationButton = document.getElementById(
+          "notification-button"
+        );
+        const notificationDropdown = document.getElementById(
+          "notification-dropdown"
+        );
+        const notificationBadge = document.getElementById("notification-badge");
+
+        if (notificationButton && notificationDropdown) {
+          notificationButton.addEventListener("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const isHidden = notificationDropdown.classList.contains("hidden");
+
+            if (isHidden) {
+              notificationDropdown.classList.remove("hidden");
+              notificationButton.setAttribute("aria-expanded", "true");
+              loadNotifications();
+            } else {
+              notificationDropdown.classList.add("hidden");
+              notificationButton.setAttribute("aria-expanded", "false");
+            }
+          });
+
+          // Close dropdown when clicking outside
+          document.addEventListener("click", function (event) {
+            if (
+              !notificationButton.contains(event.target) &&
+              !notificationDropdown.contains(event.target)
+            ) {
+              notificationDropdown.classList.add("hidden");
+              notificationButton.setAttribute("aria-expanded", "false");
+            }
+          });
+
+          // Prevent dropdown from closing when clicking inside it
+          notificationDropdown.addEventListener("click", function (e) {
+            e.stopPropagation();
+          });
+        }
+
+        // Load notifications for dropdown
+        function loadNotifications() {
+          const listElement = document.getElementById(
+            "notification-dropdown-list"
+          );
+
+          fetch("/api/notifications?limit=5&unread_only=false")
+            .then((response) => response.json())
+            .then((data) => {
+              if (data.success && data.notifications.length > 0) {
+                listElement.innerHTML = data.notifications
+                  .map(
+                    (notification) => `
+                  <div class="px-4 py-3 hover:bg-gray-50 cursor-pointer ${
+                    !notification.is_read
+                      ? "bg-blue-50 border-l-4 border-l-blue-500"
+                      : ""
+                  }" 
+                       onclick="handleNotificationClick(${notification.id}, '${
+                      notification.action_url || "#"
+                    }')">
+                    <div class="flex items-start space-x-3">
+                      <div class="flex-shrink-0">
+                        ${
+                          notification.icon
+                            ? `<span class="text-lg">${notification.icon}</span>`
+                            : `<div class="w-6 h-6 bg-${notification.color}-100 rounded-full flex items-center justify-center">
+                             <svg class="w-3 h-3 text-${notification.color}-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5z"></path>
+                             </svg>
+                           </div>`
+                        }
+                      </div>
+                      <div class="flex-1 min-w-0">
+                        <p class="text-sm font-medium text-gray-900 truncate">
+                          ${notification.title} ${
+                      !notification.is_read
+                        ? '<span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 ml-1">New</span>'
+                        : ""
+                    }
+                        </p>
+                        <p class="text-xs text-gray-600 mt-1 line-clamp-2">${
+                          notification.message
+                        }</p>
+                        <p class="text-xs text-gray-400 mt-1">${new Date(
+                          notification.created_at
+                        ).toLocaleDateString()}</p>
+                      </div>
+                    </div>
+                  </div>
+                `
+                  )
+                  .join("");
+              } else {
+                listElement.innerHTML =
+                  '<div class="px-4 py-3 text-center text-gray-500 text-sm">No notifications</div>';
+              }
+            })
+            .catch((error) => {
+              console.error("Error loading notifications:", error);
+              listElement.innerHTML =
+                '<div class="px-4 py-3 text-center text-gray-500 text-sm">Error loading notifications</div>';
+            });
+        }
+
+        // Handle notification click
+        function handleNotificationClick(notificationId, actionUrl) {
+          // Mark as read
+          fetch(`/api/notifications/${notificationId}/read`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+          }).then(() => {
+            updateNotificationBadge();
+          });
+
+          // Navigate if there's an action URL
+          if (actionUrl && actionUrl !== "#") {
+            window.location.href = actionUrl;
+          }
+        }
+
+        // Mark all notifications as read
+        function markAllNotificationsRead() {
+          fetch("/api/notifications/mark-all-read", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+          })
+            .then((response) => response.json())
+            .then((data) => {
+              if (data.success) {
+                updateNotificationBadge();
+                loadNotifications(); // Reload the dropdown
+              }
+            })
+            .catch((error) =>
+              console.error("Error marking all as read:", error)
+            );
+        }
+
+        // Update notification badge
+        function updateNotificationBadge() {
+          fetch("/api/notifications/unread-count")
+            .then((response) => response.json())
+            .then((data) => {
+              if (data.success) {
+                const badge = document.getElementById("notification-badge");
+                if (badge) {
+                  if (data.count > 0) {
+                    badge.textContent = data.count <= 99 ? data.count : "99+";
+                    badge.classList.remove("hidden");
+                  } else {
+                    badge.classList.add("hidden");
+                  }
+                }
+              }
+            })
+            .catch((error) => console.error("Error updating badge:", error));
+        }
+
+        // Auto-refresh notification badge every 30 seconds
+        setInterval(updateNotificationBadge, 30000);
       });
+
+      // Global functions for notifications
+      window.markAllNotificationsRead = function () {
+        fetch("/api/notifications/mark-all-read", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.success) {
+              // Update badge
+              const badge = document.getElementById("notification-badge");
+              if (badge) {
+                badge.classList.add("hidden");
+              }
+              // Reload dropdown if open
+              const dropdown = document.getElementById("notification-dropdown");
+              if (dropdown && !dropdown.classList.contains("hidden")) {
+                document.querySelector(
+                  "#notification-dropdown-list"
+                ).innerHTML =
+                  '<div class="px-4 py-3 text-center text-gray-500 text-sm">Loading notifications...</div>';
+                setTimeout(() => {
+                  fetch("/api/notifications?limit=5&unread_only=false")
+                    .then((response) => response.json())
+                    .then((data) => {
+                      if (data.success) {
+                        const listElement = document.getElementById(
+                          "notification-dropdown-list"
+                        );
+                        listElement.innerHTML =
+                          data.notifications.length > 0
+                            ? data.notifications
+                                .map(
+                                  (notification) => `
+                          <div class="px-4 py-3 hover:bg-gray-50">
+                            <div class="flex items-start space-x-3">
+                              <div class="flex-shrink-0">
+                                ${
+                                  notification.icon
+                                    ? `<span class="text-lg">${notification.icon}</span>`
+                                    : `<div class="w-6 h-6 bg-gray-100 rounded-full flex items-center justify-center">
+                                     <svg class="w-3 h-3 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5z"></path>
+                                     </svg>
+                                   </div>`
+                                }
+                              </div>
+                              <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium text-gray-900 truncate">${
+                                  notification.title
+                                }</p>
+                                <p class="text-xs text-gray-600 mt-1 line-clamp-2">${
+                                  notification.message
+                                }</p>
+                                <p class="text-xs text-gray-400 mt-1">${new Date(
+                                  notification.created_at
+                                ).toLocaleDateString()}</p>
+                              </div>
+                            </div>
+                          </div>
+                        `
+                                )
+                                .join("")
+                            : '<div class="px-4 py-3 text-center text-gray-500 text-sm">No notifications</div>';
+                      }
+                    });
+                }, 500);
+              }
+            }
+          })
+          .catch((error) => console.error("Error marking all as read:", error));
+      };
     </script>
 
     {% block scripts %}{% endblock %}

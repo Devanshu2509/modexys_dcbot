@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from models.database import get_db_session, InteractionLog
 from utils.timezone import get_ist_now, convert_to_ist, format_ist_time
+from discord.ext import tasks
 
 
 logging.Formatter.converter = lambda *args: get_ist_now().timetuple()
@@ -190,6 +191,10 @@ class CustomBot(commands.Bot):
         logger.info(f'Slash commands registered: {[cmd.name for cmd in self.tree.get_commands()]}')
         logger.info('------')
         
+        # Start settings monitoring task now that bot is ready
+        if not monitor_settings_changes.is_running():
+            monitor_settings_changes.start()
+            logger.info("Settings monitoring task started")
 
         await self.change_presence(
             activity=discord.Activity(
@@ -256,11 +261,42 @@ class CustomBot(commands.Bot):
             except:
                 pass
 
+# Background task to monitor settings changes
+@tasks.loop(seconds=30)  # Check every 30 seconds
+async def monitor_settings_changes():
+    """Monitor for settings file changes and reload if needed"""
+    try:
+        import os
+        flag_file = 'settings_reload_required.flag'
+        
+        if os.path.exists(flag_file):
+            # Settings have been updated, reload them
+            logger.info("Settings change detected, reloading gamification settings...")
+            
+            # Get the gamification cog and reload its settings
+            gamification_cog = bot.get_cog('GamificationSystem')
+            if gamification_cog:
+                gamification_cog.reload_settings()
+                logger.info("Gamification settings reloaded successfully")
+            
+            # Remove the flag file
+            os.remove(flag_file)
+            logger.info("Settings reload flag file removed")
+            
+    except Exception as e:
+        logger.error(f"Error monitoring settings changes: {e}")
+
+@monitor_settings_changes.before_loop
+async def before_monitor_settings():
+    """Wait for bot to be ready before starting settings monitor"""
+    await bot.wait_until_ready()
+
 def main():
     #bot instance
+    global bot
     bot = CustomBot()
     
-    # Run the bot
+    # Run the bot (settings monitoring task will start when bot is ready)
     token = os.getenv('DISCORD_TOKEN')
     app_id = os.getenv('APPLICATION_ID')
     

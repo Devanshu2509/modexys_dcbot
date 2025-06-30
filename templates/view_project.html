@@ -61,6 +61,12 @@
                         </svg>
                         Change Status
                     </button>
+                    <button onclick="updateProjectProgress()" class="inline-flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-colors">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                        </svg>
+                        Update Progress
+                    </button>
                     {% endif %}
                     
                     <a href="{{ url_for('projects') }}" class="inline-flex items-center px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 transition-colors">
@@ -201,24 +207,43 @@
         <div>
             <div class="bg-white rounded-lg shadow-sm border border-gray-200">
                 <div class="px-6 py-4 border-b border-gray-200">
-                    <h2 class="text-lg font-semibold text-gray-900">Project Members</h2>
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-semibold text-gray-900">Project Members</h2>
+                        {% if current_user.role in ['admin', 'management'] %}
+                        <button onclick="openAddMemberModal()" class="inline-flex items-center px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors text-sm">
+                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                            </svg>
+                            Add Member
+                        </button>
+                        {% endif %}
+                    </div>
                 </div>
                 <div class="px-6 py-4">
                     {% if members %}
                     <div class="space-y-3">
                         {% for member in members %}
-                        <div class="flex items-center space-x-3">
-                            <div class="flex-shrink-0">
-                                <div class="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center">
-                                    <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-                                    </svg>
+                        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div class="flex items-center space-x-3">
+                                <div class="flex-shrink-0">
+                                    <div class="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center">
+                                        <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="flex-1">
+                                    <p class="text-sm font-medium text-gray-900">{{ member.user_name or member.user_id }}</p>
+                                    <p class="text-xs text-gray-500">{{ member.role.title() }}</p>
                                 </div>
                             </div>
-                            <div class="flex-1">
-                                <p class="text-sm font-medium text-gray-900">{{ member.user_name or member.user_id }}</p>
-                                <p class="text-xs text-gray-500">{{ member.role.title() }}</p>
-                            </div>
+                            {% if current_user.role in ['admin', 'management'] and member.role != 'manager' %}
+                            <button onclick="removeMember({{ member.id }})" class="text-red-600 hover:text-red-800 text-sm">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                </svg>
+                            </button>
+                            {% endif %}
                         </div>
                         {% endfor %}
                     </div>
@@ -376,6 +401,68 @@
     </div>
 </div>
 
+<!-- Progress Update Modal -->
+<div id="progressModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-50">
+    <div class="flex items-center justify-center min-h-screen p-4">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h3 class="text-lg font-medium text-gray-900">Update Project Progress</h3>
+            </div>
+            <div class="px-6 py-4">
+                <p class="text-sm text-gray-600 mb-4">Set the project completion percentage:</p>
+                <div class="mb-4">
+                    <label for="progressRange" class="block text-sm font-medium text-gray-700 mb-2">Progress: <span id="progressValue">{{ project.progress or 0 }}</span>%</label>
+                    <input type="range" id="progressRange" min="0" max="100" value="{{ project.progress or 0 }}" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider">
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-gray-200 flex justify-end space-x-3">
+                <button type="button" onclick="closeProgressModal()" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50">
+                    Cancel
+                </button>
+                <button type="button" onclick="saveProjectProgress()" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">
+                    Update Progress
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Member Modal -->
+<div id="addMemberModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-50">
+    <div class="flex items-center justify-center min-h-screen p-4">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h3 class="text-lg font-medium text-gray-900">Add Project Member</h3>
+            </div>
+            <div class="px-6 py-4 space-y-4">
+                <div>
+                    <label for="memberUserSelect" class="block text-sm font-medium text-gray-700 mb-2">Select User</label>
+                    <select id="memberUserSelect" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">Choose a user...</option>
+                    </select>
+                    <p class="text-xs text-gray-500 mt-1">Only users who are not already project members are shown</p>
+                </div>
+                <div>
+                    <label for="memberRole" class="block text-sm font-medium text-gray-700 mb-2">Role</label>
+                    <select id="memberRole" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="member">Member</option>
+                        <option value="lead">Lead</option>
+                        <option value="manager">Manager</option>
+                    </select>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-gray-200 flex justify-end space-x-3">
+                <button type="button" onclick="closeAddMemberModal()" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50">
+                    Cancel
+                </button>
+                <button type="button" onclick="addProjectMember()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                    Add Member
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 {% endblock %}
 
 {% block scripts %}
@@ -404,7 +491,7 @@ function updateProjectStatus() {
         if (data.success) {
             location.reload(); // Refresh to show updated status
         } else {
-            alert('Error updating project status: ' + data.error);
+            alert('Error updating project status: ' + (data.error || 'Unknown error'));
         }
     })
     .catch(error => {
@@ -413,6 +500,141 @@ function updateProjectStatus() {
     });
     
     closeStatusModal();
+}
+
+// Progress management
+function updateProjectProgress() {
+    document.getElementById('progressModal').classList.remove('hidden');
+}
+
+function closeProgressModal() {
+    document.getElementById('progressModal').classList.add('hidden');
+}
+
+function saveProjectProgress() {
+    const progress = document.getElementById('progressRange').value;
+    
+    fetch(`/api/projects/{{ project.id }}/progress`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ progress: parseInt(progress) })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload(); // Refresh to show updated progress
+        } else {
+            alert('Error updating project progress: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error updating project progress');
+    });
+    
+    closeProgressModal();
+}
+
+// Progress slider
+document.getElementById('progressRange').addEventListener('input', function() {
+    document.getElementById('progressValue').textContent = this.value;
+});
+
+// Member management
+function openAddMemberModal() {
+    document.getElementById('addMemberModal').classList.remove('hidden');
+    loadAvailableUsers(); // Load users when modal opens
+}
+
+function closeAddMemberModal() {
+    document.getElementById('addMemberModal').classList.add('hidden');
+    const userSelect = document.getElementById('memberUserSelect');
+    userSelect.innerHTML = '<option value="">Choose a user...</option>';
+    document.getElementById('memberRole').value = 'member';
+}
+
+function loadAvailableUsers() {
+    fetch(`/api/projects/{{ project.id }}/available-users`)
+    .then(response => response.json())
+    .then(data => {
+        const userSelect = document.getElementById('memberUserSelect');
+        userSelect.innerHTML = '<option value="">Choose a user...</option>';
+        
+        if (data.success && data.users) {
+            data.users.forEach(user => {
+                const option = document.createElement('option');
+                option.value = user.discord_id;
+                option.textContent = `${user.display_name} (${user.role})`;
+                if (user.department) {
+                    option.textContent += ` - ${user.department}`;
+                }
+                userSelect.appendChild(option);
+            });
+        }
+    })
+    .catch(error => {
+        console.error('Error loading users:', error);
+        alert('Error loading available users');
+    });
+}
+
+function addProjectMember() {
+    const userId = document.getElementById('memberUserSelect').value;
+    const role = document.getElementById('memberRole').value;
+    
+    if (!userId) {
+        alert('Please select a user');
+        return;
+    }
+    
+    fetch(`/api/projects/{{ project.id }}/members`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ user_id: userId, role: role })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload(); // Refresh to show new member
+        } else {
+            alert('Error adding member: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error adding member');
+    });
+    
+    closeAddMemberModal();
+}
+
+function removeMember(memberId) {
+    if (!confirm('Are you sure you want to remove this member from the project?')) {
+        return;
+    }
+    
+    fetch(`/api/projects/{{ project.id }}/members/${memberId}`, {
+        method: 'DELETE',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload(); // Refresh to remove member from list
+        } else {
+            alert('Error removing member: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error removing member');
+    });
 }
 
 // Flash message system

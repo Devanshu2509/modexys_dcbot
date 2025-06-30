@@ -3,13 +3,25 @@ from discord import app_commands
 from discord.ext import commands
 import random
 import logging
+import aiohttp
+import asyncio
 from datetime import datetime
+from models.database import get_db_session, send_social_activity, get_user_social_stats, initialize_default_social_activities, SocialActivity, UserPoints
 
 logger = logging.getLogger(__name__)
 
 class Treats(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        
+        # Initialize default social activities on startup
+        try:
+            session = get_db_session()
+            initialize_default_social_activities(session)
+            session.close()
+            logger.info("Social activities initialized successfully")
+        except Exception as e:
+            logger.error(f"Failed to initialize social activities: {e}")
         
         self.chocolate_responses = [
             "🍫 Here's some delicious chocolate for you! Enjoy this sweet treat!",
@@ -46,7 +58,8 @@ class Treats(commands.Cog):
             "Your attention to detail and quality work is inspiring! 👏"
         ]
         
-        self.jokes = [
+        # Fallback jokes in case API fails
+        self.fallback_jokes = [
             "Why don't programmers like nature? It has too many bugs! 🐛",
             "How do you comfort a JavaScript bug? You console it! 🖥️",
             "Why did the developer go broke? Because he used up all his cache! 💰",
@@ -55,17 +68,6 @@ class Treats(commands.Cog):
             "How many programmers does it take to change a light bulb? None, that's a hardware problem! 💡",
             "Why do Python programmers prefer dark mode? Because light attracts bugs! 🐍",
             "What do you call a programmer from Finland? Nerdic! 🇫🇮"
-        ]
-        
-        self.fortunes = [
-            "🔮 Great success awaits you in your next project!",
-            "🔮 A breakthrough idea will come to you soon!",
-            "🔮 Your hard work will be recognized and rewarded!",
-            "🔮 A new opportunity will present itself this week!",
-            "🔮 You will solve a challenging problem with ease!",
-            "🔮 Collaboration will bring unexpected benefits!",
-            "🔮 Your creativity will shine in upcoming tasks!",
-            "🔮 A moment of clarity will guide your decisions!"
         ]
 
         # Better, more relevant GIF URLs
@@ -132,14 +134,6 @@ class Treats(commands.Cog):
             "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif",  # Joy
             "https://media.giphy.com/media/3oz8xBwn8AU6Bp1hKM/giphy.gif"  # Happiness
         ]
-        
-        self.fortune_gifs = [
-            "https://media.giphy.com/media/l0MYP6WAFfaR7Q1jO/giphy.gif",  # Crystal ball
-            "https://media.giphy.com/media/3o7TKMeCOV3oXSb5bq/giphy.gif", # Fortune teller
-            "https://media.giphy.com/media/l0HlHFRbmaZtBRhXG/giphy.gif",  # Magic
-            "https://media.giphy.com/media/3oEjHKvjqt5pssL99C/giphy.gif", # Mystical
-            "https://media.giphy.com/media/26gscqh2LdfcUCgdW/giphy.gif"   # Future
-        ]
 
         self.compliment_gifs = [
             "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif", # You're awesome
@@ -149,37 +143,203 @@ class Treats(commands.Cog):
             "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif"   # Fantastic
         ]
 
-    async def send_dm_notification(self, user, sender, treat_type, message, gif_url):
-       
+        # Track users' joke history to avoid repetition
+        self.user_joke_history = {}
+
+    async def get_fresh_joke(self, user_id: str):
+        """Get a fresh joke from APIs, avoiding recently shown jokes"""
         try:
-           
+            # Try multiple joke APIs for variety
+            apis = [
+                'https://official-joke-api.appspot.com/jokes/programming/random',
+                'https://official-joke-api.appspot.com/jokes/general/random', 
+                'https://official-joke-api.appspot.com/random_joke',
+                'https://v2.jokeapi.dev/joke/Programming?blacklistFlags=nsfw,religious,political,racist,sexist,explicit&type=twopart',
+                'https://v2.jokeapi.dev/joke/Miscellaneous?blacklistFlags=nsfw,religious,political,racist,sexist,explicit&type=twopart'
+            ]
+            
+            # Try each API until we get a fresh joke
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
+                for api_url in apis:
+                    try:
+                        async with session.get(api_url) as response:
+                            if response.status == 200:
+                                data = await response.json()
+                                joke_text = None
+                                
+                                # Handle different API response formats
+                                if 'setup' in data and 'punchline' in data:
+                                    # Official Joke API format
+                                    joke_text = f"**{data['setup']}**\n\n{data['punchline']}"
+                                elif 'setup' in data and 'delivery' in data:
+                                    # JokeAPI format
+                                    joke_text = f"**{data['setup']}**\n\n{data['delivery']}"
+                                elif isinstance(data, list) and len(data) > 0:
+                                    # Array response - take first joke
+                                    joke = data[0]
+                                    if 'setup' in joke and 'punchline' in joke:
+                                        joke_text = f"**{joke['setup']}**\n\n{joke['punchline']}"
+                                elif 'joke' in data:
+                                    # Single line joke
+                                    joke_text = data['joke']
+                                
+                                if joke_text:
+                                    # Initialize user history if needed
+                                    if user_id not in self.user_joke_history:
+                                        self.user_joke_history[user_id] = []
+                                    
+                                    # Check if user has seen this joke recently (only check last 10)
+                                    recent_jokes = self.user_joke_history[user_id][-10:] if len(self.user_joke_history[user_id]) > 10 else self.user_joke_history[user_id]
+                                    
+                                    if joke_text not in recent_jokes:
+                                        # Add to history and limit to last 15 jokes
+                                        self.user_joke_history[user_id].append(joke_text)
+                                        if len(self.user_joke_history[user_id]) > 15:
+                                            self.user_joke_history[user_id].pop(0)
+                                        
+                                        logger.info(f"✅ Fresh joke fetched from API: {api_url}")
+                                        return joke_text
+                                    else:
+                                        logger.debug(f"Joke already seen recently, trying next API...")
+                                        continue
+                    except asyncio.TimeoutError:
+                        logger.warning(f"Timeout fetching joke from {api_url}")
+                        continue
+                    except Exception as api_error:
+                        logger.warning(f"Error fetching joke from {api_url}: {api_error}")
+                        continue
+                        
+        except Exception as e:
+            logger.warning(f"Failed to fetch joke from any API: {e}")
+        
+        # Fallback to local jokes if all APIs fail
+        logger.info("🔄 Using fallback jokes - APIs unavailable")
+        
+        # Initialize user history if needed
+        if user_id not in self.user_joke_history:
+            self.user_joke_history[user_id] = []
+        
+        # Get jokes not recently seen
+        recent_jokes = self.user_joke_history[user_id][-5:] if len(self.user_joke_history[user_id]) > 5 else self.user_joke_history[user_id]
+        available_jokes = [joke for joke in self.fallback_jokes if joke not in recent_jokes]
+        
+        if not available_jokes:
+            # Reset history if all jokes have been seen recently
+            logger.info("♻️ Resetting joke history - all jokes seen recently")
+            self.user_joke_history[user_id] = []
+            available_jokes = self.fallback_jokes
+        
+        selected_joke = random.choice(available_jokes)
+        self.user_joke_history[user_id].append(selected_joke)
+        if len(self.user_joke_history[user_id]) > 10:
+            self.user_joke_history[user_id].pop(0)
+        
+        return selected_joke
+
+    async def send_social_activity_with_points(self, interaction, recipient, activity_name, custom_responses, gifs):
+        """Helper method to send social activity with points deduction"""
+        session = get_db_session()
+        try:
+            sender_id = str(interaction.user.id)
+            recipient_id = str(recipient.id)
+            
+            # Check if trying to send to self
+            if sender_id == recipient_id:
+                await interaction.response.send_message(
+                    "❌ You can't send activities to yourself! Find someone else to share the joy with! 😊",
+                    ephemeral=True
+                )
+                return
+            
+            # Send the social activity (this handles points deduction and logging)
+            success, message, activity_log = send_social_activity(
+                session, activity_name, sender_id, recipient_id
+            )
+            
+            if not success:
+                await interaction.response.send_message(f"❌ {message}", ephemeral=True)
+                return
+            
+            # Get activity details for display
+            activity = session.query(SocialActivity).filter_by(name=activity_name).first()
+            
+            # Get sender's remaining points
+            sender_points = session.query(UserPoints).filter_by(user_id=sender_id).first()
+            remaining_points = sender_points.points if sender_points else 0
+            
+            # Select random response and GIF
+            response_message = random.choice(custom_responses)
+            gif_url = random.choice(gifs)
+            
+            # Create embed for channel
+            embed = discord.Embed(
+                title=f"{activity.emoji} {activity.display_name} Sent!",
+                description=f"**{interaction.user.display_name}** sent {activity.display_name.lower()} to **{recipient.display_name}**!",
+                color=discord.Color.green()
+            )
+            
+            embed.add_field(
+                name="💌 Message:",
+                value=response_message,
+                inline=False
+            )
+            
+            embed.add_field(
+                name="💰 Points Used:",
+                value=f"{activity.points_cost} points",
+                inline=True
+            )
+            
+            embed.add_field(
+                name="💳 Remaining Points:",
+                value=f"{remaining_points} points",
+                inline=True
+            )
+            
+            embed.set_image(url=gif_url)
+            embed.set_footer(text=f"Spread the joy! • {activity.description}")
+            
+            await interaction.response.send_message(embed=embed)
+            
+            # Send DM to recipient
+            await self.send_dm_notification(
+                recipient, interaction.user, activity.display_name, 
+                response_message, gif_url, activity.emoji, activity.points_cost
+            )
+            
+        except Exception as e:
+            logger.error(f"Error in send_social_activity_with_points: {e}")
+            await interaction.response.send_message(
+                "❌ An error occurred while sending the activity. Please try again!",
+                ephemeral=True
+            )
+        finally:
+            session.close()
+
+    async def send_dm_notification(self, user, sender, treat_type, message, gif_url, emoji="🎁", points_cost=0):
+        try:
             colors = {
                 "Chocolate": discord.Color.from_rgb(139, 69, 19),
+                "Sweet Chocolate": discord.Color.from_rgb(139, 69, 19),
                 "Ice Cream": discord.Color.from_rgb(255, 182, 193),
                 "Coffee": discord.Color.from_rgb(101, 67, 33),
+                "Fresh Coffee": discord.Color.from_rgb(101, 67, 33),
                 "Hug": discord.Color.blue(),
+                "Warm Hug": discord.Color.blue(),
                 "High Five": discord.Color.green(),
                 "Compliment": discord.Color.gold(),
                 "Motivation": discord.Color.orange(),
-                "Cheer Up Message": discord.Color.yellow()
+                "Cheer Up Message": discord.Color.yellow(),
+                "Beautiful Flower": discord.Color.from_rgb(255, 192, 203),
+                "Delicious Cake": discord.Color.from_rgb(255, 218, 185),
+                "Gold Star": discord.Color.gold(),
+                "Pizza Slice": discord.Color.from_rgb(255, 165, 0)
             }
 
-            emojis = {
-                "Chocolate": "🍫",
-                "Ice Cream": "🍦",
-                "Coffee": "☕",
-                "Hug": "🤗",
-                "High Five": "🙌",
-                "Compliment": "💝",
-                "Motivation": "💪",
-                "Cheer Up Message": "🌟"
-            }
-            
-            treat_emoji = emojis.get(treat_type, "🎁")
             treat_color = colors.get(treat_type, discord.Color.green())
             
             dm_embed = discord.Embed(
-                title=f"{treat_emoji} Someone Sent You a {treat_type}!",
+                title=f"{emoji} Someone Sent You a {treat_type}!",
                 description=f"**{sender.display_name}** thought of you and sent you {treat_type.lower()}!",
                 color=treat_color
             )
@@ -198,139 +358,155 @@ class Treats(commands.Cog):
                 inline=True
             )
             
+            if points_cost > 0:
             dm_embed.add_field(
-                name="🕒 When:",
-                value=f"<t:{int(datetime.now().timestamp())}:R>",
+                    name="💰 Points Spent:",
+                    value=f"{points_cost} points",
                 inline=True
             )
             
-            dm_embed.set_footer(
-                text="Someone was thinking of you! 💝 • Sent via Modexys Bot",
-                icon_url=sender.display_avatar.url
+            dm_embed.add_field(
+                name="💝 Spread the Love:",
+                value="Use `/give_*` commands to send treats to others!",
+                inline=False
             )
+            
+            dm_embed.set_footer(text="HR Portal • Social Activities")
             
             await user.send(embed=dm_embed)
             
         except discord.Forbidden:
-            logger.info(f"Could not send DM to {user.display_name} - DMs disabled")
+            logger.warning(f"Could not send DM to {user.display_name} - DMs may be disabled")
         except Exception as e:
-            logger.error(f"Error sending DM to {user.display_name}: {e}")
+            logger.error(f"Error sending DM notification: {e}")
 
-    @app_commands.command(name="give_chocolate", description="Give someone a virtual chocolate treat!")
+    @app_commands.command(name="give_chocolate", description="Give someone a virtual chocolate treat! (Costs 3 points)")
     @app_commands.describe(user="The person you want to give chocolate to")
     async def give_chocolate(self, interaction: discord.Interaction, user: discord.Member):
-        try:
-            response_msg = random.choice(self.chocolate_responses)
-            gif_url = random.choice(self.chocolate_gifs)
-            
-            if user.id == interaction.user.id:
-                embed = discord.Embed(
-                    title="🍫 Self-Care Chocolate!",
-                    description=f"You gave yourself some chocolate! Self-love is important too! 💝",
-                    color=discord.Color.from_rgb(139, 69, 19)
-                )
-            else:
-                embed = discord.Embed(
-                    title="🍫 Chocolate Sent Successfully!",
-                    description=f"You sent **{user.display_name}** some delicious chocolate! 🍫\n\nThey'll receive a private message with your sweet surprise!",
-                    color=discord.Color.from_rgb(139, 69, 19)
-                )
-                await self.send_dm_notification(user, interaction.user, "Chocolate", response_msg, gif_url)
-            
-            embed.set_image(url=gif_url)
-            embed.set_footer(text="Spreading sweetness, one chocolate at a time! 🍫")
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-            
-        except Exception as e:
-            logger.error(f"Error in give_chocolate command: {e}")
-            await interaction.response.send_message("❌ Failed to deliver chocolate. Try again!", ephemeral=True)
+        await self.send_social_activity_with_points(
+            interaction, user, "chocolate", 
+            self.chocolate_responses, self.chocolate_gifs
+        )
 
-    @app_commands.command(name="give_icecream", description="Give someone a virtual ice cream treat!")
-    @app_commands.describe(user="The person you want to give ice cream to")
-    async def give_icecream(self, interaction: discord.Interaction, user: discord.Member):
-        try:
-            response_msg = random.choice(self.icecream_responses)
-            gif_url = random.choice(self.icecream_gifs)
-            
-            if user.id == interaction.user.id:
-                embed = discord.Embed(
-                    title="🍦 Solo Ice Cream Party!",
-                    description=f"You treated yourself to ice cream! You deserve it! 🎉",
-                    color=discord.Color.from_rgb(255, 182, 193)
-                )
-            else:
-                embed = discord.Embed(
-                    title="🍦 Ice Cream Sent Successfully!",
-                    description=f"You sent **{user.display_name}** some cool ice cream! 🍨\n\nThey'll receive a private message with your sweet surprise!",
-                    color=discord.Color.from_rgb(255, 182, 193)
-                )
-                await self.send_dm_notification(user, interaction.user, "Ice Cream", response_msg, gif_url)
-            
-            embed.set_image(url=gif_url)
-            embed.set_footer(text="Cooling down the workplace, one scoop at a time! 🍨")
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-            
-        except Exception as e:
-            logger.error(f"Error in give_icecream command: {e}")
-            await interaction.response.send_message("❌ Failed to deliver ice cream. Try again!", ephemeral=True)
-
-    @app_commands.command(name="give_coffee", description="Give someone a virtual coffee boost!")
+    @app_commands.command(name="give_coffee", description="Give someone a virtual coffee boost! (Costs 2 points)")
     @app_commands.describe(user="The person you want to give coffee to")
     async def give_coffee(self, interaction: discord.Interaction, user: discord.Member):
-        try:
-            response_msg = random.choice(self.coffee_responses)
-            gif_url = random.choice(self.coffee_gifs)
-            
-            if user.id == interaction.user.id:
-                embed = discord.Embed(
-                    title="☕ Self-Service Coffee!",
-                    description=f"You made yourself a perfect cup of coffee! Time to caffeinate! ⚡",
-                    color=discord.Color.from_rgb(101, 67, 33)
-                )
-            else:
-                embed = discord.Embed(
-                    title="☕ Coffee Sent Successfully!",
-                    description=f"You sent **{user.display_name}** some energizing coffee! ☕\n\nThey'll receive a private message with your caffeinated surprise!",
-                    color=discord.Color.from_rgb(101, 67, 33)
-                )
-                await self.send_dm_notification(user, interaction.user, "Coffee", response_msg, gif_url)
-            
-            embed.set_image(url=gif_url)
-            embed.set_footer(text="Fueling productivity, one cup at a time! ☕")
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-            
-        except Exception as e:
-            logger.error(f"Error in give_coffee command: {e}")
-            await interaction.response.send_message("❌ Failed to deliver coffee. Try again!", ephemeral=True)
+        await self.send_social_activity_with_points(
+            interaction, user, "coffee", 
+            self.coffee_responses, self.coffee_gifs
+        )
 
-    @app_commands.command(name="give_hug", description="Give someone a virtual hug!")
+    @app_commands.command(name="give_hug", description="Give someone a virtual hug! (Costs 2 points)")
     @app_commands.describe(user="The person you want to hug")
     async def give_hug(self, interaction: discord.Interaction, user: discord.Member):
-        try:
-            hug_msg = "*Sending virtual comfort and support your way!* 💙"
-            gif_url = random.choice(self.hug_gifs)
-            
-            if user.id == interaction.user.id:
-                embed = discord.Embed(
-                    title="🤗 Self-Hug!",
-                    description=f"You gave yourself a warm hug! Sometimes we all need some self-comfort! 💙",
-                    color=discord.Color.blue()
-                )
-            else:
-                embed = discord.Embed(
-                    title="🤗 Hug Sent Successfully!",
-                    description=f"You sent **{user.display_name}** a warm virtual hug! 🤗\n\nThey'll receive a private message with your comforting surprise!",
-                    color=discord.Color.blue()
-                )
-                await self.send_dm_notification(user, interaction.user, "Hug", hug_msg, gif_url)
-            
-            embed.set_image(url=gif_url)
-            embed.set_footer(text="Spreading comfort and warmth! 🤗")
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-            
-        except Exception as e:
-            logger.error(f"Error in give_hug command: {e}")
-            await interaction.response.send_message("❌ Failed to deliver hug. Try again!", ephemeral=True)
+        hug_responses = [
+            "🤗 Sending you the warmest, coziest hug! You're amazing!",
+            "🤗 A big virtual hug coming your way! Hope it brightens your day!",
+            "🤗 *Hugs* You deserve all the love and support in the world!",
+            "🤗 Here's a comforting hug to remind you that you're valued!",
+            "🤗 Virtual hug delivered with extra warmth and care!"
+        ]
+        await self.send_social_activity_with_points(
+            interaction, user, "hug", 
+            hug_responses, self.hug_gifs
+        )
+
+    @app_commands.command(name="give_flower", description="Give someone a beautiful flower! (Costs 3 points)")
+    @app_commands.describe(user="The person you want to give a flower to")
+    async def give_flower(self, interaction: discord.Interaction, user: discord.Member):
+        flower_responses = [
+            "🌸 Here's a beautiful flower to brighten your day!",
+            "🌸 A lovely flower with appreciation and gratitude!",
+            "🌸 This flower represents how much you're valued!",
+            "🌸 Sending you nature's beauty - you deserve it!",
+            "🌸 A delicate flower for someone truly special!"
+        ]
+        flower_gifs = [
+            "https://media.giphy.com/media/l0MYGb61gXzKAiQU0/giphy.gif",
+            "https://media.giphy.com/media/3oz8xBwn8AU6Bp1hKM/giphy.gif",
+            "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif",
+            "https://media.giphy.com/media/l0HlHFRbmaZtBRhXG/giphy.gif",
+            "https://media.giphy.com/media/3oEjI5VtIhHvK37WYo/giphy.gif"
+        ]
+        await self.send_social_activity_with_points(
+            interaction, user, "flower", 
+            flower_responses, flower_gifs
+        )
+
+    @app_commands.command(name="give_cake", description="Give someone a delicious cake! (Costs 5 points)")
+    @app_commands.describe(user="The person you want to give cake to")
+    async def give_cake(self, interaction: discord.Interaction, user: discord.Member):
+        cake_responses = [
+            "🍰 Here's a slice of celebration cake just for you!",
+            "🍰 Sweet cake to celebrate how awesome you are!",
+            "🍰 A delicious treat because you deserve the best!",
+            "🍰 Cake time! Let's celebrate your amazing work!",
+            "🍰 The sweetest cake for the sweetest person!"
+        ]
+        cake_gifs = [
+            "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif",
+            "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif",
+            "https://media.giphy.com/media/l0HlHFRbmaZtBRhXG/giphy.gif",
+            "https://media.giphy.com/media/3oEjI5VtIhHvK37WYo/giphy.gif",
+            "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif"
+        ]
+        await self.send_social_activity_with_points(
+            interaction, user, "cake", 
+            cake_responses, cake_gifs
+        )
+
+    @app_commands.command(name="high_five", description="Give someone a virtual high five! (Costs 1 point)")
+    @app_commands.describe(user="The person you want to high five")
+    async def high_five(self, interaction: discord.Interaction, user: discord.Member):
+        await self.send_social_activity_with_points(
+            interaction, user, "highfive", 
+            ["🙏 High five! You're doing great!", "🙏 *High five* Keep up the excellent work!", "🙏 Virtual high five for being awesome!"], 
+            self.highfive_gifs
+        )
+
+    @app_commands.command(name="give_star", description="Award someone a gold star! (Costs 4 points)")
+    @app_commands.describe(user="The person you want to give a star to")
+    async def give_star(self, interaction: discord.Interaction, user: discord.Member):
+        star_responses = [
+            "⭐ You've earned a shining gold star for excellence!",
+            "⭐ A well-deserved star for your outstanding work!",
+            "⭐ This star represents your amazing contributions!",
+            "⭐ Gold star awarded for being absolutely fantastic!",
+            "⭐ You're a star - here's proof!"
+        ]
+        star_gifs = [
+            "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif",
+            "https://media.giphy.com/media/l0MYzLLxlJDfYtzy0/giphy.gif",
+            "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif",
+            "https://media.giphy.com/media/3oz8xBwn8AU6Bp1hKM/giphy.gif",
+            "https://media.giphy.com/media/VhWVAa7rUtT3CbNg5E/giphy.gif"
+        ]
+        await self.send_social_activity_with_points(
+            interaction, user, "star", 
+            star_responses, star_gifs
+        )
+
+    @app_commands.command(name="give_pizza", description="Share a pizza slice! (Costs 4 points)")
+    @app_commands.describe(user="The person you want to share pizza with")
+    async def give_pizza(self, interaction: discord.Interaction, user: discord.Member):
+        pizza_responses = [
+            "🍕 Here's a delicious pizza slice just for you!",
+            "🍕 Pizza time! The best kind of sharing!",
+            "🍕 A tasty slice because you're awesome!",
+            "🍕 Nothing says friendship like sharing pizza!",
+            "🍕 Hot, cheesy, and made with appreciation!"
+        ]
+        pizza_gifs = [
+            "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif",
+            "https://media.giphy.com/media/l0HlHFRbmaZtBRhXG/giphy.gif",
+            "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif",
+            "https://media.giphy.com/media/3oEjI5VtIhHvK37WYo/giphy.gif",
+            "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif"
+        ]
+        await self.send_social_activity_with_points(
+            interaction, user, "pizza", 
+            pizza_responses, pizza_gifs
+        )
 
     @app_commands.command(name="compliment", description="Give someone a genuine compliment!")
     @app_commands.describe(user="The person you want to compliment")
@@ -351,7 +527,19 @@ class Treats(commands.Cog):
                     description=f"You sent **{user.display_name}** a heartfelt compliment! 💝\n\nThey'll receive a private message with your uplifting words!",
                     color=discord.Color.gold()
                 )
-                await self.send_dm_notification(user, interaction.user, "Compliment", compliment_text, gif_url)
+                
+                # Send DM to recipient
+                try:
+                    dm_embed = discord.Embed(
+                        title="💝 You Received a Compliment!",
+                        description=f"**{interaction.user.display_name}** sent you a heartfelt compliment:\n\n*{compliment_text}*",
+                        color=discord.Color.gold()
+                    )
+                    dm_embed.set_image(url=gif_url)
+                    dm_embed.set_footer(text="You're amazing! ✨")
+                    await user.send(embed=dm_embed)
+                except:
+                    pass  # User has DMs disabled
             
             embed.set_image(url=gif_url)
             embed.set_footer(text="Building each other up, one compliment at a time! ✨")
@@ -360,35 +548,6 @@ class Treats(commands.Cog):
         except Exception as e:
             logger.error(f"Error in compliment command: {e}")
             await interaction.response.send_message("❌ Failed to deliver compliment. Try again!", ephemeral=True)
-
-    @app_commands.command(name="high_five", description="Give someone a virtual high five!")
-    @app_commands.describe(user="The person you want to high five")
-    async def high_five(self, interaction: discord.Interaction, user: discord.Member):
-        try:
-            high_five_msg = "*SLAP!* 👋 Great teamwork, you two!"
-            gif_url = random.choice(self.highfive_gifs)
-            
-            if user.id == interaction.user.id:
-                embed = discord.Embed(
-                    title="🙌 Solo High Five!",
-                    description=f"You gave yourself a high five! Celebrating your own achievements! 🎉",
-                    color=discord.Color.green()
-                )
-            else:
-                embed = discord.Embed(
-                    title="🙌 High Five Sent Successfully!",
-                    description=f"You high-fived **{user.display_name}**! 🙌\n\nThey'll receive a private message with your celebratory gesture!",
-                    color=discord.Color.green()
-                )
-                await self.send_dm_notification(user, interaction.user, "High Five", high_five_msg, gif_url)
-            
-            embed.set_image(url=gif_url)
-            embed.set_footer(text="Celebrating wins together! 🙌")
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-            
-        except Exception as e:
-            logger.error(f"Error in high_five command: {e}")
-            await interaction.response.send_message("❌ Failed to deliver high five. Try again!", ephemeral=True)
 
     @app_commands.command(name="motivate", description="Get or give some motivation!")
     @app_commands.describe(user="The person you want to motivate (optional)")
@@ -427,7 +586,19 @@ class Treats(commands.Cog):
                         description=f"You sent **{user.display_name}** some motivation! 💪\n\nThey'll receive a private message with your inspiring words!",
                         color=discord.Color.orange()
                     )
-                    await self.send_dm_notification(user, interaction.user, "Motivation", quote, gif_url)
+                    
+                    # Send DM to recipient
+                    try:
+                        dm_embed = discord.Embed(
+                            title="💪 You Received Motivation!",
+                            description=f"**{interaction.user.display_name}** sent you some motivation:\n\n*{quote}*",
+                            color=discord.Color.orange()
+                        )
+                        dm_embed.set_image(url=gif_url)
+                        dm_embed.set_footer(text="You're unstoppable! 🚀")
+                        await user.send(embed=dm_embed)
+                    except:
+                        pass  # User has DMs disabled
             
             embed.set_image(url=gif_url)
             embed.set_footer(text="You're unstoppable! 🚀")
@@ -440,40 +611,33 @@ class Treats(commands.Cog):
     @app_commands.command(name="random_joke", description="Get a random programming joke!")
     async def random_joke(self, interaction: discord.Interaction):
         try:
-            joke = random.choice(self.jokes)
+            # Defer the response since API calls might take time
+            await interaction.response.defer(ephemeral=True)
+            
+            joke = await self.get_fresh_joke(str(interaction.user.id))
             gif_url = random.choice(self.joke_gifs)
             
             embed = discord.Embed(
-                title="😄 Random Joke Time!",
+                title="😄 Fresh Joke Delivered!",
                 description=joke,
                 color=discord.Color.purple()
             )
             embed.set_image(url=gif_url)
-            embed.set_footer(text="Laughter is the best debugging tool! 😂")
-            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+            # Add a fun footer indicating if it's from API or fallback
+            if joke.startswith("**"):
+                embed.set_footer(text="🌐 Fresh from the internet! • Laughter is the best debugging tool! 😂")
+            else:
+                embed.set_footer(text="📚 From our curated collection! • Laughter is the best debugging tool! 😂")
+            
+            await interaction.followup.send(embed=embed)
             
         except Exception as e:
             logger.error(f"Error in random_joke command: {e}")
+            try:
+                await interaction.followup.send("❌ Failed to deliver joke. Try again!")
+            except:
             await interaction.response.send_message("❌ Failed to deliver joke. Try again!", ephemeral=True)
-
-    @app_commands.command(name="fortune", description="Get your daily fortune!")
-    async def fortune(self, interaction: discord.Interaction):
-        try:
-            fortune = random.choice(self.fortunes)
-            gif_url = random.choice(self.fortune_gifs)
-            
-            embed = discord.Embed(
-                title="🔮 Your Fortune",
-                description=f"**{interaction.user.display_name}**, {fortune}",
-                color=discord.Color.purple()
-            )
-            embed.set_image(url=gif_url)
-            embed.set_footer(text="May fortune smile upon you! ✨")
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-            
-        except Exception as e:
-            logger.error(f"Error in fortune command: {e}")
-            await interaction.response.send_message("❌ Failed to deliver fortune. Try again!", ephemeral=True)
 
     @app_commands.command(name="cheer_up", description="Send some cheer to brighten someone's day!")
     @app_commands.describe(user="The person you want to cheer up")
@@ -505,7 +669,19 @@ class Treats(commands.Cog):
                     description=f"You sent **{user.display_name}** some uplifting cheer! 🌟\n\nThey'll receive a private message with your encouraging words!",
                     color=discord.Color.yellow()
                 )
-                await self.send_dm_notification(user, interaction.user, "Cheer Up Message", cheer_msg, gif_url)
+                
+                # Send DM to recipient
+                try:
+                    dm_embed = discord.Embed(
+                        title="🌟 Someone Wants to Cheer You Up!",
+                        description=f"**{interaction.user.display_name}** sent you some cheer:\n\n*{cheer_msg}*",
+                        color=discord.Color.yellow()
+                    )
+                    dm_embed.set_image(url=gif_url)
+                    dm_embed.set_footer(text="Spreading sunshine and smiles! ☀️")
+                    await user.send(embed=dm_embed)
+                except:
+                    pass  # User has DMs disabled
             
             embed.set_image(url=gif_url)
             embed.set_footer(text="Spreading sunshine and smiles! ☀️")
@@ -514,6 +690,95 @@ class Treats(commands.Cog):
         except Exception as e:
             logger.error(f"Error in cheer_up command: {e}")
             await interaction.response.send_message("❌ Failed to deliver cheer. Try again!", ephemeral=True)
+
+    @app_commands.command(name="social_stats", description="Check your social activity statistics!")
+    async def social_stats(self, interaction: discord.Interaction):
+        """Show user's social activity statistics"""
+        session = get_db_session()
+        try:
+            user_id = str(interaction.user.id)
+            
+            # Get user's current points
+            user_points = session.query(UserPoints).filter_by(user_id=user_id).first()
+            current_points = user_points.points if user_points else 0
+            
+            # Get social activity stats
+            stats = get_user_social_stats(session, user_id)
+            
+            # Get all available activities with their costs
+            activities = session.query(SocialActivity).filter_by(is_active=True).order_by(SocialActivity.points_cost).all()
+            
+            embed = discord.Embed(
+                title="📊 Your Social Activity Stats",
+                description=f"Here's a summary of your social interactions!",
+                color=discord.Color.blue()
+            )
+            
+            # Current points
+            embed.add_field(
+                name="💰 Current Points",
+                value=f"**{current_points}** points",
+                inline=True
+            )
+            
+            # Activities sent and received
+            embed.add_field(
+                name="📤 Activities Sent",
+                value=f"**{stats['sent_count']}** activities",
+                inline=True
+            )
+            
+            embed.add_field(
+                name="📥 Activities Received",
+                value=f"**{stats['received_count']}** activities",
+                inline=True
+            )
+            
+            # Points spent on social activities
+            embed.add_field(
+                name="💸 Points Spent on Social Activities",
+                value=f"**{stats['total_points_spent']}** points",
+                inline=True
+            )
+            
+            # Most popular activity
+            if stats['most_popular_activity']:
+                embed.add_field(
+                    name="⭐ Your Favorite Activity",
+                    value=f"**{stats['most_popular_activity']}** ({stats['popularity_count']} times)",
+                    inline=True
+                )
+            else:
+                embed.add_field(
+                    name="⭐ Your Favorite Activity",
+                    value="None yet - start spreading joy!",
+                    inline=True
+                )
+            
+            # Available activities list
+            if activities:
+                activity_list = []
+                for activity in activities:
+                    activity_list.append(f"{activity.emoji} **{activity.display_name}** - {activity.points_cost} points")
+                
+                embed.add_field(
+                    name="🎁 Available Activities",
+                    value="\n".join(activity_list[:8]) + ("\n*...and more!*" if len(activity_list) > 8 else ""),
+                    inline=False
+                )
+            
+            embed.set_footer(text="Use /give_* commands to send activities to others!")
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+        except Exception as e:
+            logger.error(f"Error in social_stats command: {e}")
+            await interaction.response.send_message(
+                "❌ An error occurred while fetching your stats. Please try again!",
+                ephemeral=True
+            )
+        finally:
+            session.close()
 
 async def setup(bot):
     await bot.add_cog(Treats(bot)) 

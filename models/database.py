@@ -1,8 +1,9 @@
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, Boolean, ForeignKey, Float, Text, Date
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, Boolean, ForeignKey, Float, Text, Date, Index, func, or_, and_
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship, sessionmaker
-from datetime import datetime
+from datetime import datetime, timedelta, date
 import os
+import logging
 from dotenv import load_dotenv
 from utils.timezone import get_ist_now, convert_to_ist
 import pytz
@@ -10,6 +11,7 @@ import pytz
 load_dotenv()
 
 Base = declarative_base()
+logger = logging.getLogger(__name__)
 
 # Database connection
 def get_db_session():
@@ -26,13 +28,21 @@ def get_db_session():
             database_url = database_url.replace('postgres://', 'postgresql://', 1)
     
    
+    # Optimized database connection pool configuration
     engine = create_engine(
         database_url,
-        pool_size=5,  # Maximum number of connections in the pool
-        max_overflow=10,  # Maximum number of connections that can be created beyond pool_size
-        pool_timeout=30,  # Timeout for getting a connection from the pool
-        pool_recycle=1800,  # Recycle connections after 30 minutes
-        echo=False  # Set to True to see SQL queries in logs
+        pool_size=10,          # Increased from 5
+        max_overflow=20,       # Increased from 10
+        pool_timeout=30,       # Timeout for getting a connection from the pool
+        pool_recycle=3600,     # Increased from 1800 (1 hour)
+        pool_pre_ping=True,    # Verify connections before use
+        echo=False,            # Set to True to see SQL queries in logs
+        # SQLite specific optimizations
+        connect_args={
+            "check_same_thread": False,
+            "timeout": 20,
+            "isolation_level": None,  # Autocommit mode
+        } if 'sqlite' in database_url else {}
     )
     
    
@@ -62,6 +72,16 @@ class Task(Base):
     
     # Relationships
     project = relationship("Project", back_populates="tasks")
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_task_assigned_to', 'assigned_to'),
+        Index('idx_task_status', 'status'),
+        Index('idx_task_project_id', 'project_id'),
+        Index('idx_task_created_at', 'created_at'),
+        Index('idx_task_deadline', 'deadline'),
+        Index('idx_task_status_assigned', 'status', 'assigned_to'),  # Composite index
+    )
 
     def get_assigned_to_name(self, session):
         """Get display name for assigned user"""
@@ -121,6 +141,16 @@ class Project(Base):
         session.commit()
         
         return progress
+    
+    @property
+    def progress(self):
+        """Get current progress percentage"""
+        return self.progress_percentage or 0
+    
+    @progress.setter
+    def progress(self, value):
+        """Set progress percentage"""
+        self.progress_percentage = value
     
     def get_task_statistics(self):
         """Get task statistics for this project"""
@@ -197,6 +227,85 @@ class LeaveRequest(Base):
     def get_approved_by_name(self, session):
         """Get display name for approver"""
         return get_user_display_name(session, self.approved_by)
+    
+    def get_duration_days(self):
+        """Calculate duration in days"""
+        return (self.end_date - self.start_date).days + 1
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_leave_user_id', 'user_id'),
+        Index('idx_leave_status', 'status'),
+        Index('idx_leave_created_at', 'created_at'),
+        Index('idx_leave_start_date', 'start_date'),
+    )
+
+class UserLeaveBalance(Base):
+    """Model to track user leave balances consistently"""
+    __tablename__ = 'user_leave_balances'
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String(100), nullable=False)  # Discord User ID
+    year = Column(Integer, nullable=False)  # Leave year (e.g., 2024)
+    
+    # Leave allocations and usage
+    total_leaves_allocated = Column(Integer, default=21)  # Standard 21 leaves per year
+    leaves_used = Column(Integer, default=0)  # Approved leaves taken
+    leaves_pending = Column(Integer, default=0)  # Pending approval leaves
+    
+    # Additional leave types (for future expansion)
+    sick_leaves_used = Column(Integer, default=0)
+    casual_leaves_used = Column(Integer, default=0)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    # Unique constraint to ensure one record per user per year
+    __table_args__ = (
+        Index('idx_user_year', 'user_id', 'year', unique=True),
+    )
+    
+    @property
+    def leaves_remaining(self):
+        """Calculate remaining leaves (total - used - pending)"""
+        return self.total_leaves_allocated - self.leaves_used - self.leaves_pending
+    
+    @property
+    def leaves_available(self):
+        """Calculate available leaves (total - used)"""
+        return self.total_leaves_allocated - self.leaves_used
+    
+    def can_apply_leave(self, days_requested):
+        """Check if user can apply for requested days"""
+        return self.leaves_remaining >= days_requested
+    
+    def add_pending_leave(self, days):
+        """Add pending leave days"""
+        self.leaves_pending += days
+    
+    def remove_pending_leave(self, days):
+        """Remove pending leave days"""
+        self.leaves_pending = max(0, self.leaves_pending - days)
+    
+    def approve_leave(self, days):
+        """Move pending leave to used leave"""
+        self.leaves_pending = max(0, self.leaves_pending - days)
+        self.leaves_used += days
+    
+    def reject_leave(self, days):
+        """Remove pending leave days when rejected"""
+        self.leaves_pending = max(0, self.leaves_pending - days)
+    
+    def get_leave_summary(self):
+        """Get a summary of leave status"""
+        return {
+            'total_allocated': self.total_leaves_allocated,
+            'used': self.leaves_used,
+            'pending': self.leaves_pending,
+            'remaining': self.leaves_remaining,
+            'available': self.leaves_available
+        }
 
 # Attendance Models
 class Attendance(Base):
@@ -238,6 +347,58 @@ class Reward(Base):
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=get_ist_now)
     updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+
+    def __repr__(self):
+        return f"<Reward(id={self.id}, name='{self.name}', points={self.points_required})>"
+
+# Social Activity Models for Fun Interactions
+class SocialActivity(Base):
+    """Model to define social activities and their point costs"""
+    __tablename__ = 'social_activities'
+    
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False, unique=True)  # e.g., 'hug', 'chocolate', 'coffee'
+    display_name = Column(String(100), nullable=False)  # e.g., 'Warm Hug', 'Sweet Chocolate'
+    description = Column(Text, nullable=True)  # Description of the activity
+    emoji = Column(String(20), nullable=False)  # Emoji for the activity
+    points_cost = Column(Integer, default=2)  # Points required to send
+    is_active = Column(Boolean, default=True)  # Can be enabled/disabled
+    category = Column(String(50), default='general')  # Category: general, food, emotion, etc.
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    def __repr__(self):
+        return f"<SocialActivity(name='{self.name}', cost={self.points_cost})>"
+
+class SocialActivityLog(Base):
+    """Model to log social activity transactions between users"""
+    __tablename__ = 'social_activity_logs'
+    
+    id = Column(Integer, primary_key=True)
+    activity_id = Column(Integer, ForeignKey('social_activities.id'), nullable=False)
+    sender_id = Column(String(100), nullable=False)  # Discord User ID of sender
+    recipient_id = Column(String(100), nullable=False)  # Discord User ID of recipient
+    points_spent = Column(Integer, nullable=False)  # Points deducted from sender
+    message = Column(Text, nullable=True)  # Optional custom message
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    
+    # Relationships
+    activity = relationship("SocialActivity", foreign_keys=[activity_id])
+    
+    def get_sender_name(self, session):
+        """Get display name for sender"""
+        return get_user_display_name(session, self.sender_id)
+    
+    def get_recipient_name(self, session):
+        """Get display name for recipient"""
+        return get_user_display_name(session, self.recipient_id)
+    
+    def __repr__(self):
+        return f"<SocialActivityLog(activity={self.activity_id}, sender={self.sender_id}, recipient={self.recipient_id})>"
 
 # Interaction Logging Model
 class InteractionLog(Base):
@@ -288,6 +449,73 @@ class User(Base):
     # Discord profile information
     avatar_url = Column(String(500), nullable=True)  # Discord avatar URL
     
+    # ENHANCED: Essential Employee Information Fields
+    # Personal Details
+    employee_id = Column(String(50), nullable=True, unique=True)  # Company employee ID
+    gender = Column(String(20), nullable=True)  # Gender
+    marital_status = Column(String(20), nullable=True)  # Single, Married, etc.
+    nationality = Column(String(100), nullable=True)  # Nationality
+    phone_number = Column(String(20), nullable=True)  # Primary phone number
+    emergency_contact_name = Column(String(200), nullable=True)  # Emergency contact name
+    emergency_contact_phone = Column(String(20), nullable=True)  # Emergency contact phone
+    emergency_contact_relation = Column(String(100), nullable=True)  # Relationship to emergency contact
+    
+    # Address Information
+    current_address_line1 = Column(String(200), nullable=True)  # Current address line 1
+    current_address_line2 = Column(String(200), nullable=True)  # Current address line 2
+    current_city = Column(String(100), nullable=True)  # Current city
+    current_state = Column(String(100), nullable=True)  # Current state
+    current_country = Column(String(100), nullable=True)  # Current country
+    current_postal_code = Column(String(20), nullable=True)  # Current postal code
+    
+    permanent_address_line1 = Column(String(200), nullable=True)  # Permanent address line 1
+    permanent_address_line2 = Column(String(200), nullable=True)  # Permanent address line 2
+    permanent_city = Column(String(100), nullable=True)  # Permanent city
+    permanent_state = Column(String(100), nullable=True)  # Permanent state
+    permanent_country = Column(String(100), nullable=True)  # Permanent country
+    permanent_postal_code = Column(String(20), nullable=True)  # Permanent postal code
+    same_as_current_address = Column(Boolean, default=False)  # If permanent same as current
+    
+    # Banking Information
+    bank_name = Column(String(100), nullable=True)  # Bank name
+    bank_account_number = Column(String(50), nullable=True)  # Bank account number
+    bank_account_holder_name = Column(String(200), nullable=True)  # Account holder name
+    ifsc_code = Column(String(20), nullable=True)  # IFSC code
+    branch_name = Column(String(200), nullable=True)  # Bank branch name
+    
+    # Government ID Information
+    aadhar_number = Column(String(20), nullable=True)  # Aadhar card number
+    pan_number = Column(String(20), nullable=True)  # PAN card number
+    passport_number = Column(String(20), nullable=True)  # Passport number
+    driving_license_number = Column(String(50), nullable=True)  # Driving license number
+    voter_id_number = Column(String(50), nullable=True)  # Voter ID number
+    
+    # Professional Information
+    designation = Column(String(100), nullable=True)  # Job designation/title
+    employee_type = Column(String(50), default='full_time')  # full_time, part_time, contract, intern
+    reporting_manager_id = Column(String(100), nullable=True)  # Discord ID of reporting manager
+    work_location = Column(String(200), nullable=True)  # Work location/office
+    probation_period_months = Column(Integer, nullable=True)  # Probation period in months
+    confirmation_date = Column(Date, nullable=True)  # Date of confirmation after probation
+    
+    # Educational Information
+    highest_qualification = Column(String(100), nullable=True)  # Highest education qualification
+    university_college = Column(String(200), nullable=True)  # University/College name
+    graduation_year = Column(Integer, nullable=True)  # Year of graduation
+    specialization = Column(String(200), nullable=True)  # Field of study/specialization
+    
+    # Additional Information
+    blood_group = Column(String(10), nullable=True)  # Blood group
+    medical_conditions = Column(Text, nullable=True)  # Any medical conditions (optional)
+    skills = Column(Text, nullable=True)  # JSON array of skills
+    certifications = Column(Text, nullable=True)  # JSON array of certifications
+    previous_experience_years = Column(Float, nullable=True)  # Previous work experience in years
+    
+    # Document Status (for tracking document submission)
+    documents_submitted = Column(Text, nullable=True)  # JSON array of submitted documents
+    documents_verified = Column(Text, nullable=True)  # JSON array of verified documents
+    profile_completion_percentage = Column(Integer, default=0)  # Profile completion percentage
+    
     # System fields
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=get_ist_now)
@@ -320,6 +548,193 @@ class User(Base):
     def bot_display_name(self):
         """Return name for bot display"""
         return self.real_name or self.name or self.discord_username
+    
+    # NEW: Helper methods for enhanced employee data
+    def get_current_address(self):
+        """Get formatted current address"""
+        address_parts = []
+        if self.current_address_line1:
+            address_parts.append(self.current_address_line1)
+        if self.current_address_line2:
+            address_parts.append(self.current_address_line2)
+        if self.current_city:
+            address_parts.append(self.current_city)
+        if self.current_state:
+            address_parts.append(self.current_state)
+        if self.current_country:
+            address_parts.append(self.current_country)
+        if self.current_postal_code:
+            address_parts.append(self.current_postal_code)
+        return ', '.join(address_parts) if address_parts else None
+    
+    def get_permanent_address(self):
+        """Get formatted permanent address"""
+        if self.same_as_current_address:
+            return self.get_current_address()
+        
+        address_parts = []
+        if self.permanent_address_line1:
+            address_parts.append(self.permanent_address_line1)
+        if self.permanent_address_line2:
+            address_parts.append(self.permanent_address_line2)
+        if self.permanent_city:
+            address_parts.append(self.permanent_city)
+        if self.permanent_state:
+            address_parts.append(self.permanent_state)
+        if self.permanent_country:
+            address_parts.append(self.permanent_country)
+        if self.permanent_postal_code:
+            address_parts.append(self.permanent_postal_code)
+        return ', '.join(address_parts) if address_parts else None
+    
+    def get_skills_list(self):
+        """Get skills as a list"""
+        import json
+        if self.skills:
+            try:
+                return json.loads(self.skills)
+            except:
+                pass
+        return []
+    
+    def set_skills_list(self, skills_list):
+        """Set skills from a list"""
+        import json
+        self.skills = json.dumps(skills_list) if skills_list else None
+    
+    def get_certifications_list(self):
+        """Get certifications as a list"""
+        import json
+        if self.certifications:
+            try:
+                return json.loads(self.certifications)
+            except:
+                pass
+        return []
+    
+    def set_certifications_list(self, cert_list):
+        """Set certifications from a list"""
+        import json
+        self.certifications = json.dumps(cert_list) if cert_list else None
+    
+    def get_documents_submitted_list(self):
+        """Get submitted documents as a list"""
+        import json
+        if self.documents_submitted:
+            try:
+                return json.loads(self.documents_submitted)
+            except:
+                pass
+        return []
+    
+    def get_documents_verified_list(self):
+        """Get verified documents as a list"""
+        import json
+        if self.documents_verified:
+            try:
+                return json.loads(self.documents_verified)
+            except:
+                pass
+        return []
+    
+    def calculate_profile_completion(self):
+        """Calculate profile completion percentage"""
+        total_fields = 0
+        completed_fields = 0
+        
+        # Core required fields
+        required_fields = [
+            'name', 'email', 'phone_number', 'department', 'designation',
+            'current_address_line1', 'current_city', 'current_state', 'current_country',
+            'bank_name', 'bank_account_number', 'ifsc_code', 'aadhar_number', 'pan_number'
+        ]
+        
+        for field in required_fields:
+            total_fields += 1
+            if getattr(self, field):
+                completed_fields += 1
+        
+        # Optional but important fields (weighted less)
+        optional_fields = [
+            'birth_date', 'join_date', 'emergency_contact_name', 'emergency_contact_phone',
+            'highest_qualification', 'blood_group', 'employee_id'
+        ]
+        
+        for field in optional_fields:
+            total_fields += 0.5  # Weight optional fields as 0.5
+            if getattr(self, field):
+                completed_fields += 0.5
+        
+        percentage = int((completed_fields / total_fields) * 100) if total_fields > 0 else 0
+        self.profile_completion_percentage = percentage
+        return percentage
+    
+    def get_reporting_manager_name(self, session):
+        """Get reporting manager's name"""
+        if self.reporting_manager_id:
+            return get_user_display_name(session, self.reporting_manager_id)
+        return None
+    
+    def to_csv_dict(self):
+        """Convert user data to CSV-friendly dictionary"""
+        return {
+            'Employee ID': self.employee_id or '',
+            'Full Name': self.real_name or self.name or '',
+            'Display Name': self.name or '',
+            'Email': self.email or '',
+            'Phone Number': self.phone_number or '',
+            'Department': self.department or '',
+            'Designation': self.designation or '',
+            'Employee Type': self.employee_type or '',
+            'Join Date': self.join_date.strftime('%Y-%m-%d') if self.join_date else '',
+            'Birth Date': self.birth_date.strftime('%Y-%m-%d') if self.birth_date else '',
+            'Gender': self.gender or '',
+            'Marital Status': self.marital_status or '',
+            'Nationality': self.nationality or '',
+            'Blood Group': self.blood_group or '',
+            'Current Address': self.get_current_address() or '',
+            'Permanent Address': self.get_permanent_address() or '',
+            'Bank Name': self.bank_name or '',
+            'Bank Account Number': self.bank_account_number or '',
+            'Account Holder Name': self.bank_account_holder_name or '',
+            'IFSC Code': self.ifsc_code or '',
+            'Branch Name': self.branch_name or '',
+            'Aadhar Number': self.aadhar_number or '',
+            'PAN Number': self.pan_number or '',
+            'Passport Number': self.passport_number or '',
+            'Driving License': self.driving_license_number or '',
+            'Voter ID': self.voter_id_number or '',
+            'Emergency Contact Name': self.emergency_contact_name or '',
+            'Emergency Contact Phone': self.emergency_contact_phone or '',
+            'Emergency Contact Relation': self.emergency_contact_relation or '',
+            'Highest Qualification': self.highest_qualification or '',
+            'University/College': self.university_college or '',
+            'Graduation Year': str(self.graduation_year) if self.graduation_year else '',
+            'Specialization': self.specialization or '',
+            'Previous Experience (Years)': str(self.previous_experience_years) if self.previous_experience_years else '',
+            'Skills': ', '.join(self.get_skills_list()),
+            'Certifications': ', '.join(self.get_certifications_list()),
+            'Work Location': self.work_location or '',
+            'Probation Period (Months)': str(self.probation_period_months) if self.probation_period_months else '',
+            'Confirmation Date': self.confirmation_date.strftime('%Y-%m-%d') if self.confirmation_date else '',
+            'Salary': str(self.salary) if self.salary else '',
+            'Status': 'Active' if self.is_active else 'Inactive',
+            'Profile Completion': f"{self.profile_completion_percentage}%",
+            'Created Date': self.created_at.strftime('%Y-%m-%d') if self.created_at else '',
+            'Last Updated': self.updated_at.strftime('%Y-%m-%d') if self.updated_at else ''
+        }
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_user_discord_id', 'discord_id'),
+        Index('idx_user_email', 'email'),
+        Index('idx_user_role', 'role'),
+        Index('idx_user_active', 'is_active'),
+        Index('idx_user_role_active', 'role', 'is_active'),  # Composite index
+        Index('idx_user_employee_id', 'employee_id'),
+        Index('idx_user_department', 'department'),
+        Index('idx_user_reporting_manager', 'reporting_manager_id'),
+    )
 
 # Payroll Models
 class Payroll(Base):
@@ -451,7 +866,7 @@ class EmployeeSalaryDetails(Base):
     
     # Work Details
     designation = Column(String(100), nullable=True)
-    department = Column(String(100), nullable=True)
+    # department removed - use user.department instead to avoid redundancy
     
     # JSON Storage for Salary Components - More flexible for future additions
     earnings_data = Column(Text, nullable=True)  # JSON string for all earnings
@@ -529,32 +944,62 @@ class EmployeeSalaryDetails(Base):
         self.net_salary = self.gross_earnings - self.total_deductions
         
     def get_earnings_breakdown(self):
-        """Get earnings breakdown as a dictionary with formatted names"""
+        """Get earnings breakdown as a dictionary with formatted names for ALL fields"""
         earnings = self.get_earnings_data()
-        return {
-            'Basic Salary': earnings.get('basic_salary', 0.0),
-            'House Rent Allowance': earnings.get('house_rent_allowance', 0.0),
-            'Conveyance Allowance': earnings.get('conveyance_allowance', 0.0),
-            'Medical Allowance': earnings.get('medical_allowance', 0.0),
-            'Special Allowance': earnings.get('special_allowance', 0.0),
-            'Other Allowances': earnings.get('other_allowances', 0.0),
-            'Bonus': earnings.get('bonus', 0.0),
-            'Arrear': earnings.get('arrear', 0.0),
-            'Incentive': earnings.get('incentive', 0.0)
+        
+        # Field name mapping for known fields
+        field_mapping = {
+            'basic_salary': 'Basic Salary',
+            'house_rent_allowance': 'House Rent Allowance',
+            'conveyance_allowance': 'Conveyance Allowance',
+            'medical_allowance': 'Medical Allowance',
+            'special_allowance': 'Special Allowance',
+            'other_allowances': 'Other Allowances',
+            'bonus': 'Bonus',
+            'arrear': 'Arrear',
+            'incentive': 'Incentive'
         }
+        
+        breakdown = {}
+        for field_name, value in earnings.items():
+            # Use mapped name if available, otherwise format the field name
+            if field_name in field_mapping:
+                display_name = field_mapping[field_name]
+            else:
+                # Format custom field names: convert underscores to spaces and title case
+                display_name = field_name.replace('_', ' ').title()
+            
+            breakdown[display_name] = value
+        
+        return breakdown
     
     def get_deductions_breakdown(self):
-        """Get deductions breakdown as a dictionary with formatted names"""
+        """Get deductions breakdown as a dictionary with formatted names for ALL fields"""
         deductions = self.get_deductions_data()
-        return {
-            'Provident Fund': deductions.get('provident_fund', 0.0),
-            'ESI': deductions.get('esi', 0.0),
-            'Income Tax': deductions.get('income_tax', 0.0),
-            'TDS': deductions.get('tds', 0.0),
-            'Professional Tax': deductions.get('professional_tax', 0.0),
-            'Loan Deduction': deductions.get('loan_deduction', 0.0),
-            'Other Deductions': deductions.get('other_deductions', 0.0)
+        
+        # Field name mapping for known fields
+        field_mapping = {
+            'provident_fund': 'Provident Fund',
+            'esi': 'ESI',
+            'income_tax': 'Income Tax',
+            'tds': 'TDS',
+            'professional_tax': 'Professional Tax',
+            'loan_deduction': 'Loan Deduction',
+            'other_deductions': 'Other Deductions'
         }
+        
+        breakdown = {}
+        for field_name, value in deductions.items():
+            # Use mapped name if available, otherwise format the field name
+            if field_name in field_mapping:
+                display_name = field_mapping[field_name]
+            else:
+                # Format custom field names: convert underscores to spaces and title case
+                display_name = field_name.replace('_', ' ').title()
+            
+            breakdown[display_name] = value
+        
+        return breakdown
 
 class SalarySlip(Base):
     __tablename__ = 'salary_slips'
@@ -619,32 +1064,275 @@ class SalarySlip(Base):
             return {}
     
     def get_earnings_breakdown(self):
-        """Get earnings breakdown with formatted names from JSON data"""
+        """Get earnings breakdown with formatted names from JSON data for earnings fields only"""
         earnings = self.get_earnings_data()
-        return {
-            'Basic Salary': earnings.get('basic_salary', 0.0),
-            'House Rent Allowance': earnings.get('house_rent_allowance', 0.0),
-            'Conveyance Allowance': earnings.get('conveyance_allowance', 0.0),
-            'Medical Allowance': earnings.get('medical_allowance', 0.0),
-            'Special Allowance': earnings.get('special_allowance', 0.0),
-            'Other Allowances': earnings.get('other_allowances', 0.0),
-            'Bonus': earnings.get('bonus', 0.0),
-            'Arrear': earnings.get('arrear', 0.0),
-            'Incentive': earnings.get('incentive', 0.0)
+        
+        # Field name mapping for known earnings fields ONLY
+        field_mapping = {
+            'basic_salary': 'Basic Salary',
+            'house_rent_allowance': 'House Rent Allowance',
+            'conveyance_allowance': 'Conveyance Allowance',
+            'medical_allowance': 'Medical Allowance',
+            'special_allowance': 'Special Allowance',
+            'other_allowances': 'Other Allowances',
+            'bonus': 'Bonus',
+            'arrear': 'Arrear',
+            'incentive': 'Incentive',
+            'overtime_allowance': 'Overtime Allowance',
+            'performance_bonus': 'Performance Bonus',
+            'travel_allowance': 'Travel Allowance',
+            'meal_allowance': 'Meal Allowance'
         }
+        
+        # Fields to exclude (metadata and non-earnings fields)
+        excluded_fields = {
+            'last_updated_by', 'last_updated_at', 'processed_by', 'processed_date', 
+            'payment_date', 'paid_by', 'created_at', 'updated_at', 'status',
+            'id', 'user_id', 'generated_by', 'employee_salary_details_id',
+            'pay_period_month', 'pay_period_year', 'paid_days', 'lop_days',
+            'gross_earnings', 'total_deductions', 'net_salary'
+        }
+        
+        breakdown = {}
+        for field_name, value in earnings.items():
+            # Skip excluded fields and any field that looks like metadata
+            if (field_name.lower() in excluded_fields or 
+                field_name.startswith('_') or 
+                field_name.endswith('_at') or 
+                field_name.endswith('_by') or
+                field_name.endswith('_date') or
+                not isinstance(value, (int, float))):
+                continue
+            
+            # Skip zero/empty values only if they're null, but show actual 0.0 values if entered
+            if value is None or value == '':
+                continue
+                
+            # Use mapped name if available, otherwise format the field name
+            if field_name in field_mapping:
+                display_name = field_mapping[field_name]
+            else:
+                # Format custom field names: convert underscores to spaces and title case
+                display_name = field_name.replace('_', ' ').title()
+            
+            breakdown[display_name] = value
+        
+        return breakdown
     
     def get_deductions_breakdown(self):
-        """Get deductions breakdown with formatted names from JSON data"""
+        """Get deductions breakdown with formatted names from JSON data for deductions fields only"""
         deductions = self.get_deductions_data()
-        return {
-            'Provident Fund': deductions.get('provident_fund', 0.0),
-            'ESI': deductions.get('esi', 0.0),
-            'Income Tax': deductions.get('income_tax', 0.0),
-            'TDS': deductions.get('tds', 0.0),
-            'Professional Tax': deductions.get('professional_tax', 0.0),
-            'Loan Deduction': deductions.get('loan_deduction', 0.0),
-            'Other Deductions': deductions.get('other_deductions', 0.0)
+        
+        # Field name mapping for known deductions fields ONLY
+        field_mapping = {
+            'provident_fund': 'Provident Fund',
+            'esi': 'ESI',
+            'income_tax': 'Income Tax',
+            'tds': 'TDS',
+            'professional_tax': 'Professional Tax',
+            'loan_deduction': 'Loan Deduction',
+            'other_deductions': 'Other Deductions',
+            'advance_deduction': 'Advance Deduction',
+            'insurance_deduction': 'Insurance Deduction',
+            'late_deduction': 'Late Coming Deduction'
         }
+        
+        # Fields to exclude (metadata and non-deductions fields)
+        excluded_fields = {
+            'last_updated_by', 'last_updated_at', 'processed_by', 'processed_date', 
+            'payment_date', 'paid_by', 'created_at', 'updated_at', 'status',
+            'id', 'user_id', 'generated_by', 'employee_salary_details_id',
+            'pay_period_month', 'pay_period_year', 'paid_days', 'lop_days',
+            'gross_earnings', 'total_deductions', 'net_salary'
+        }
+        
+        breakdown = {}
+        for field_name, value in deductions.items():
+            # Skip excluded fields and any field that looks like metadata
+            if (field_name.lower() in excluded_fields or 
+                field_name.startswith('_') or 
+                field_name.endswith('_at') or 
+                field_name.endswith('_by') or
+                field_name.endswith('_date') or
+                not isinstance(value, (int, float))):
+                continue
+            
+            # Skip zero/empty values only if they're null, but show actual 0.0 values if entered
+            if value is None or value == '':
+                continue
+                
+            # Use mapped name if available, otherwise format the field name
+            if field_name in field_mapping:
+                display_name = field_mapping[field_name]
+            else:
+                # Format custom field names: convert underscores to spaces and title case
+                display_name = field_name.replace('_', ' ').title()
+            
+            breakdown[display_name] = value
+        
+        return breakdown
+
+# Discord Message Queue Model
+class DiscordMessage(Base):
+    __tablename__ = 'discord_messages'
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String(100), nullable=False)  # Discord User ID
+    message_type = Column(String(100), nullable=False)  # Type of message (task_assigned, leave_status, etc.)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    embed_data = Column(Text, nullable=True)  # JSON string for Discord embed data
+    priority = Column(String(20), default='normal')  # normal, high, urgent
+    
+    # Status tracking
+    sent = Column(Boolean, default=False)
+    retry_count = Column(Integer, default=0)
+    max_retries = Column(Integer, default=3)
+    error_message = Column(Text, nullable=True)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    sent_at = Column(DateTime, nullable=True)
+    
+    def __repr__(self):
+        return f"<DiscordMessage(id={self.id}, user_id={self.user_id}, type={self.message_type}, sent={self.sent})>"
+
+# Web App Notifications System
+class WebNotification(Base):
+    """Model for web app notifications shown to users in the interface"""
+    __tablename__ = 'web_notifications'
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String(100), nullable=False)  # Discord User ID
+    title = Column(String(200), nullable=False)
+    message = Column(Text, nullable=False)
+    notification_type = Column(String(100), nullable=False)  # task, leave, reward, system, social, etc.
+    priority = Column(String(20), default='normal')  # low, normal, high, urgent
+    
+    # Visual properties
+    icon = Column(String(50), nullable=True)  # Icon name or emoji
+    color = Column(String(20), default='blue')  # blue, green, red, yellow, purple, etc.
+    
+    # Action properties
+    action_url = Column(String(500), nullable=True)  # URL to navigate when clicked
+    action_text = Column(String(100), nullable=True)  # Text for action button
+    
+    # Status tracking
+    is_read = Column(Boolean, default=False)
+    is_dismissed = Column(Boolean, default=False)
+    expires_at = Column(DateTime, nullable=True)  # Auto-expire notifications
+    
+    # Metadata
+    source = Column(String(100), default='system')  # system, discord, user, etc.
+    related_id = Column(String(100), nullable=True)  # ID of related object (task_id, leave_id, etc.)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    read_at = Column(DateTime, nullable=True)
+    dismissed_at = Column(DateTime, nullable=True)
+
+    def __repr__(self):
+        return f'<WebNotification {self.id}: {self.title} to {self.user_id}>'
+    
+    def mark_as_read(self):
+        """Mark notification as read"""
+        if not self.is_read:
+            self.is_read = True
+            self.read_at = get_ist_now()
+    
+    def dismiss(self):
+        """Dismiss notification"""
+        if not self.is_dismissed:
+            self.is_dismissed = True
+            self.dismissed_at = get_ist_now()
+    
+    def is_expired(self):
+        """Check if notification has expired"""
+        if self.expires_at:
+            return get_ist_now() > self.expires_at
+        return False
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_notification_user_id', 'user_id'),
+        Index('idx_notification_is_read', 'is_read'),
+        Index('idx_notification_created_at', 'created_at'),
+        Index('idx_notification_user_unread', 'user_id', 'is_read'),  # Composite
+        Index('idx_notification_expires_at', 'expires_at'),
+    )
+
+class NotificationPreference(Base):
+    """Model for user notification preferences"""
+    __tablename__ = 'notification_preferences'
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String(100), nullable=False, unique=True)  # Discord User ID
+    
+    # Web notification preferences
+    web_enabled = Column(Boolean, default=True)
+    web_tasks = Column(Boolean, default=True)
+    web_leaves = Column(Boolean, default=True)
+    web_rewards = Column(Boolean, default=True)
+    web_social = Column(Boolean, default=True)
+    web_system = Column(Boolean, default=True)
+    
+    # Discord notification preferences
+    discord_enabled = Column(Boolean, default=True)
+    discord_tasks = Column(Boolean, default=True)
+    discord_leaves = Column(Boolean, default=True)
+    discord_rewards = Column(Boolean, default=True)
+    discord_social = Column(Boolean, default=True)
+    discord_system = Column(Boolean, default=False)
+    
+    # Email notification preferences (for future)
+    email_enabled = Column(Boolean, default=False)
+    email_tasks = Column(Boolean, default=False)
+    email_leaves = Column(Boolean, default=True)
+    email_rewards = Column(Boolean, default=False)
+    email_social = Column(Boolean, default=False)
+    email_system = Column(Boolean, default=True)
+    
+    # Notification timing
+    quiet_hours_enabled = Column(Boolean, default=False)
+    quiet_hours_start = Column(String(5), default='22:00')  # 24-hour format
+    quiet_hours_end = Column(String(5), default='08:00')
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+
+    def __repr__(self):
+        return f'<NotificationPreference for user {self.user_id}>'
+    
+    def should_send_web_notification(self, notification_type):
+        """Check if web notification should be sent for this type"""
+        if not self.web_enabled:
+            return False
+        
+        type_mapping = {
+            'task': self.web_tasks,
+            'leave': self.web_leaves,
+            'reward': self.web_rewards,
+            'social': self.web_social,
+            'system': self.web_system
+        }
+        
+        return type_mapping.get(notification_type, True)
+    
+    def should_send_discord_notification(self, notification_type):
+        """Check if Discord notification should be sent for this type"""
+        if not self.discord_enabled:
+            return False
+        
+        type_mapping = {
+            'task': self.discord_tasks,
+            'leave': self.discord_leaves,
+            'reward': self.discord_rewards,
+            'social': self.discord_social,
+            'system': self.discord_system
+        }
+        
+        return type_mapping.get(notification_type, True)
 
 # Helper functions for salary slip management
 def get_or_create_employee_salary_details(session, user_id):
@@ -713,4 +1401,1512 @@ def get_user_display_name(session, discord_id):
 
 def get_user_by_discord_id(session, discord_id):
     """Get user by Discord ID"""
-    return session.query(User).filter_by(discord_id=str(discord_id)).first() 
+    if not discord_id:
+        return None
+    return session.query(User).filter_by(discord_id=str(discord_id)).first()
+
+def get_or_create_user_leave_balance(session, user_id, year=None):
+    """Get or create user leave balance for a specific year"""
+    if year is None:
+        from datetime import datetime
+        year = datetime.now().year
+    
+    # Try to find existing balance
+    balance = session.query(UserLeaveBalance).filter_by(
+        user_id=str(user_id), 
+        year=year
+    ).first()
+    
+    if not balance:
+        # Create new balance record
+        balance = UserLeaveBalance(
+            user_id=str(user_id),
+            year=year,
+            total_leaves_allocated=21,  # Standard allocation
+            leaves_used=0,
+            leaves_pending=0
+        )
+        session.add(balance)
+        session.flush()  # Flush to get the ID without committing
+    
+    return balance
+
+def update_leave_balance_on_request(session, user_id, days, year=None):
+    """Update leave balance when a leave request is submitted"""
+    balance = get_or_create_user_leave_balance(session, user_id, year)
+    balance.add_pending_leave(days)
+    balance.updated_at = get_ist_now()
+    return balance
+
+def update_leave_balance_on_approval(session, user_id, days, year=None):
+    """Update leave balance when a leave request is approved"""
+    balance = get_or_create_user_leave_balance(session, user_id, year)
+    balance.approve_leave(days)
+    balance.updated_at = get_ist_now()
+    return balance
+
+def update_leave_balance_on_rejection(session, user_id, days, year=None):
+    """Update leave balance when a leave request is rejected"""
+    balance = get_or_create_user_leave_balance(session, user_id, year)
+    balance.reject_leave(days)
+    balance.updated_at = get_ist_now()
+    return balance
+
+def migrate_existing_leave_data(session):
+    """
+    Migration function to populate UserLeaveBalance from existing LeaveRequest data
+    This should be run once to migrate existing data
+    """
+    from datetime import datetime
+    current_year = datetime.now().year
+    
+    print("Starting leave balance migration...")
+    
+    # Get all unique users who have made leave requests
+    users_with_leaves = session.query(LeaveRequest.user_id).distinct().all()
+    
+    for (user_id,) in users_with_leaves:
+        if not user_id:
+            continue
+            
+        print(f"Migrating data for user: {user_id}")
+        
+        # Process each year that has leave requests
+        years_with_requests = session.query(
+            session.query(LeaveRequest.start_date).filter_by(user_id=user_id).subquery().c.start_date.label('year')
+        ).distinct().all()
+        
+        # Get unique years from leave requests
+        leave_years = set()
+        all_requests = session.query(LeaveRequest).filter_by(user_id=user_id).all()
+        for req in all_requests:
+            if req.start_date:
+                leave_years.add(req.start_date.year)
+        
+        # Ensure current year is included
+        leave_years.add(current_year)
+        
+        for year in leave_years:
+            # Get or create balance for this year
+            balance = get_or_create_user_leave_balance(session, user_id, year)
+            
+            # Calculate used and pending leaves for this year
+            year_requests = session.query(LeaveRequest).filter(
+                LeaveRequest.user_id == user_id,
+                LeaveRequest.start_date >= datetime(year, 1, 1),
+                LeaveRequest.start_date < datetime(year + 1, 1, 1)
+            ).all()
+            
+            used_days = 0
+            pending_days = 0
+            
+            for request in year_requests:
+                duration = request.get_duration_days()
+                if request.status == 'approved':
+                    used_days += duration
+                elif request.status == 'pending':
+                    pending_days += duration
+                # rejected requests don't count
+            
+            # Update the balance
+            balance.leaves_used = used_days
+            balance.leaves_pending = pending_days
+            balance.updated_at = get_ist_now()
+            
+            print(f"  Year {year}: Used={used_days}, Pending={pending_days}, Remaining={balance.leaves_remaining}")
+    
+    session.commit()
+    print("Leave balance migration completed!")
+
+def create_tables():
+    """Create all database tables"""
+    database_url = os.getenv('DATABASE_URL')
+    
+    if not database_url:
+        # Use SQLite by default
+        db_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data', 'hrbot.db')
+        os.makedirs(os.path.dirname(db_path), exist_ok=True)
+        database_url = f'sqlite:///{db_path}'
+    else:
+        # Handle Heroku postgres URL format
+        if database_url.startswith('postgres://'):
+            database_url = database_url.replace('postgres://', 'postgresql://', 1)
+    
+    # Create engine for table creation
+    engine = create_engine(database_url, echo=False)
+    Base.metadata.create_all(bind=engine)
+    print("Database tables created successfully!")
+    
+    # Initialize default data
+    session = get_db_session()
+    try:
+        # Initialize social activities
+        initialize_default_social_activities(session)
+        print("Default social activities initialized!")
+        
+    except Exception as e:
+        print(f"Error initializing default data: {e}")
+    finally:
+        session.close()
+
+def send_social_activity(session, activity_name, sender_id, recipient_id, custom_message=None):
+    """
+    Send a social activity from one user to another
+    Returns (success, message, activity_log)
+    """
+    try:
+        # Get the activity
+        activity = session.query(SocialActivity).filter_by(name=activity_name, is_active=True).first()
+        if not activity:
+            return False, f"Activity '{activity_name}' not found or inactive", None
+        
+        # Check if sender has enough points
+        sender_points = session.query(UserPoints).filter_by(user_id=sender_id).first()
+        if not sender_points:
+            sender_points = UserPoints(user_id=sender_id, points=0)
+            session.add(sender_points)
+            session.commit()
+        
+        if sender_points.points < activity.points_cost:
+            return False, f"Insufficient points! You need {activity.points_cost} points but have {sender_points.points}", None
+        
+        # Deduct points from sender
+        sender_points.points -= activity.points_cost
+        
+        # Create activity log
+        activity_log = SocialActivityLog(
+            activity_id=activity.id,
+            sender_id=sender_id,
+            recipient_id=recipient_id,
+            points_spent=activity.points_cost,
+            message=custom_message
+        )
+        
+        session.add(activity_log)
+        session.commit()
+        
+        return True, f"Successfully sent {activity.display_name}! {activity.points_cost} points deducted.", activity_log
+        
+    except Exception as e:
+        session.rollback()
+        return False, f"Error sending activity: {str(e)}", None
+
+def get_user_social_stats(session, user_id):
+    """Get social activity statistics for a user"""
+    try:
+        # Activities sent by user
+        sent_count = session.query(SocialActivityLog).filter_by(sender_id=user_id).count()
+        
+        # Activities received by user
+        received_count = session.query(SocialActivityLog).filter_by(recipient_id=user_id).count()
+        
+        # Total points spent on social activities
+        from sqlalchemy import func
+        total_spent_result = session.query(func.sum(SocialActivityLog.points_spent)).filter_by(sender_id=user_id).scalar()
+        total_spent = total_spent_result or 0
+        
+        # Most popular activity sent
+        from sqlalchemy import func
+        popular_activity = session.query(
+            SocialActivity.display_name,
+            func.count(SocialActivityLog.id).label('count')
+        ).join(SocialActivityLog).filter(
+            SocialActivityLog.sender_id == user_id
+        ).group_by(SocialActivity.id).order_by(func.count(SocialActivityLog.id).desc()).first()
+        
+        return {
+            'sent_count': sent_count,
+            'received_count': received_count,
+            'total_points_spent': total_spent,
+            'most_popular_activity': popular_activity.display_name if popular_activity else None,
+            'popularity_count': popular_activity.count if popular_activity else 0
+        }
+        
+    except Exception as e:
+        return {
+            'sent_count': 0,
+            'received_count': 0,
+            'total_points_spent': 0,
+            'most_popular_activity': None,
+            'popularity_count': 0
+        }
+
+def initialize_default_social_activities(session):
+    """Initialize default social activities if they don't exist"""
+    default_activities = [
+        {
+            'name': 'hug',
+            'display_name': 'Warm Hug',
+            'description': 'Send a virtual warm hug to brighten someone\'s day',
+            'emoji': '🤗',
+            'points_cost': 2,
+            'category': 'emotion'
+        },
+        {
+            'name': 'chocolate',
+            'display_name': 'Sweet Chocolate',
+            'description': 'Share some delicious virtual chocolate',
+            'emoji': '🍫',
+            'points_cost': 3,
+            'category': 'food'
+        },
+        {
+            'name': 'coffee',
+            'display_name': 'Fresh Coffee',
+            'description': 'Offer a cup of energizing coffee',
+            'emoji': '☕',
+            'points_cost': 2,
+            'category': 'food'
+        },
+        {
+            'name': 'flower',
+            'display_name': 'Beautiful Flower',
+            'description': 'Give a lovely flower to show appreciation',
+            'emoji': '🌸',
+            'points_cost': 3,
+            'category': 'general'
+        },
+        {
+            'name': 'cake',
+            'display_name': 'Delicious Cake',
+            'description': 'Share a slice of celebration cake',
+            'emoji': '🍰',
+            'points_cost': 5,
+            'category': 'food'
+        },
+        {
+            'name': 'highfive',
+            'display_name': 'High Five',
+            'description': 'Give an encouraging high five',
+            'emoji': '🙏',
+            'points_cost': 1,
+            'category': 'emotion'
+        },
+        {
+            'name': 'star',
+            'display_name': 'Gold Star',
+            'description': 'Award a shining gold star for excellence',
+            'emoji': '⭐',
+            'points_cost': 4,
+            'category': 'general'
+        },
+        {
+            'name': 'pizza',
+            'display_name': 'Pizza Slice',
+            'description': 'Share a tasty pizza slice',
+            'emoji': '🍕',
+            'points_cost': 4,
+            'category': 'food'
+        }
+    ]
+    
+    for activity_data in default_activities:
+        existing = session.query(SocialActivity).filter_by(name=activity_data['name']).first()
+        if not existing:
+            activity = SocialActivity(**activity_data)
+            session.add(activity)
+    
+    session.commit()
+    return len(default_activities)
+
+# Web Notification Helper Functions
+def create_web_notification(session, user_id, title, message, notification_type='system', 
+                           priority='normal', icon=None, color='blue', action_url=None, 
+                           action_text=None, expires_at=None, related_id=None):
+    """Create a web notification for a user - always sends notifications regardless of preferences"""
+    try:
+        # Create notification without checking preferences - notifications always go to users
+        notification = WebNotification(
+            user_id=str(user_id),
+            title=title,
+            message=message,
+            notification_type=notification_type,
+            priority=priority,
+            icon=icon,
+            color=color,
+            action_url=action_url,
+            action_text=action_text,
+            expires_at=expires_at,
+            related_id=str(related_id) if related_id else None
+        )
+        
+        session.add(notification)
+        session.commit()
+        
+        logger.info(f"Created web notification for user {user_id}: {title}")
+        return notification
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error creating web notification: {e}")
+        return None
+
+def get_or_create_notification_preferences(session, user_id):
+    """Get or create notification preferences for a user"""
+    preferences = session.query(NotificationPreference).filter_by(user_id=str(user_id)).first()
+    
+    if not preferences:
+        preferences = NotificationPreference(user_id=str(user_id))
+        session.add(preferences)
+        session.commit()
+    
+    return preferences
+
+def get_user_notifications(session, user_id, unread_only=False, limit=50):
+    """Get notifications for a user"""
+    query = session.query(WebNotification).filter_by(user_id=str(user_id))
+    
+    if unread_only:
+        query = query.filter_by(is_read=False, is_dismissed=False)
+    else:
+        query = query.filter_by(is_dismissed=False)
+    
+    # Filter out expired notifications
+    current_time = get_ist_now()
+    query = query.filter(
+        (WebNotification.expires_at.is_(None)) | 
+        (WebNotification.expires_at > current_time)
+    )
+    
+    return query.order_by(WebNotification.created_at.desc()).limit(limit).all()
+
+def mark_notification_as_read(session, notification_id, user_id):
+    """Mark a notification as read"""
+    notification = session.query(WebNotification).filter_by(
+        id=notification_id, user_id=str(user_id)
+    ).first()
+    
+    if notification:
+        notification.mark_as_read()
+        session.commit()
+        return True
+    
+    return False
+
+def dismiss_notification(session, notification_id, user_id):
+    """Dismiss a notification"""
+    notification = session.query(WebNotification).filter_by(
+        id=notification_id, user_id=str(user_id)
+    ).first()
+    
+    if notification:
+        notification.dismiss()
+        session.commit()
+        return True
+    
+    return False
+
+def get_unread_notification_count(session, user_id):
+    """Get count of unread notifications for a user"""
+    current_time = get_ist_now()
+    
+    return session.query(WebNotification).filter_by(
+        user_id=str(user_id),
+        is_read=False,
+        is_dismissed=False
+    ).filter(
+        (WebNotification.expires_at.is_(None)) | 
+        (WebNotification.expires_at > current_time)
+    ).count()
+
+def cleanup_expired_notifications(session):
+    """Clean up expired notifications"""
+    current_time = get_ist_now()
+    
+    expired_notifications = session.query(WebNotification).filter(
+        WebNotification.expires_at <= current_time
+    ).all()
+    
+    for notification in expired_notifications:
+        session.delete(notification)
+    
+    session.commit()
+    return len(expired_notifications)
+
+# Notification template functions for common scenarios
+def notify_task_assigned(session, user_id, task_title, task_id):
+    """Create notification for task assignment"""
+    return create_web_notification(
+        session=session,
+        user_id=user_id,
+        title=f"New Task Assigned: {task_title}",
+        message=f"You have been assigned a new task: {task_title}. Click to view details.",
+        notification_type='task',
+        priority='high',
+        icon='📋',
+        color='blue',
+        action_url=f'/tasks',
+        action_text='View Task',
+        related_id=task_id
+    )
+
+def notify_leave_status(session, user_id, leave_status, leave_id):
+    """Create notification for leave status change"""
+    status_colors = {
+        'approved': 'green',
+        'rejected': 'red',
+        'pending': 'yellow'
+    }
+    
+    status_icons = {
+        'approved': '✅',
+        'rejected': '❌',
+        'pending': '⏳'
+    }
+    
+    return create_web_notification(
+        session=session,
+        user_id=user_id,
+        title=f"Leave Request {leave_status.title()}",
+        message=f"Your leave request has been {leave_status}. Click to view details.",
+        notification_type='leave',
+        priority='high',
+        icon=status_icons.get(leave_status, '📅'),
+        color=status_colors.get(leave_status, 'blue'),
+        action_url=f'/leaves',
+        action_text='View Leave',
+        related_id=leave_id
+    )
+
+def notify_reward_redeemed(session, user_id, reward_name, points_used):
+    """Create notification for reward redemption"""
+    return create_web_notification(
+        session=session,
+        user_id=user_id,
+        title="Reward Redeemed!",
+        message=f"You successfully redeemed '{reward_name}' for {points_used} points!",
+        notification_type='reward',
+        priority='normal',
+        icon='🎁',
+        color='purple',
+        action_url='/rewards',
+        action_text='View Rewards'
+    )
+
+def notify_social_activity(session, user_id, sender_name, activity_name):
+    """Create notification for social activity received"""
+    return create_web_notification(
+        session=session,
+        user_id=user_id,
+        title=f"You received {activity_name}!",
+        message=f"{sender_name} sent you {activity_name}. Spread the positivity!",
+        notification_type='social',
+        priority='normal',
+        icon='🤗',
+        color='green',
+        action_url='/profile',
+        action_text='View Profile'
+    )
+
+def notify_system_message(session, user_id, title, message, priority='normal'):
+    """Create system notification"""
+    return create_web_notification(
+        session=session,
+        user_id=user_id,
+        title=title,
+        message=message,
+        notification_type='system',
+        priority=priority,
+        icon='🔔',
+        color='blue'
+    )
+
+# NEW: Recruitment & Onboarding Models
+
+class JobOpening(Base):
+    """Model for job openings (external postings from LinkedIn, etc.)"""
+    __tablename__ = 'job_openings'
+    
+    id = Column(Integer, primary_key=True)
+    title = Column(String(200), nullable=False)
+    department = Column(String(100), nullable=False)
+    description = Column(Text, nullable=True)
+    requirements = Column(Text, nullable=True)
+    location = Column(String(200), nullable=True)
+    employment_type = Column(String(50), default='full_time')  # full_time, part_time, contract, internship
+    experience_level = Column(String(50), nullable=True)  # entry, mid, senior, executive
+    
+    # External posting details
+    external_platform = Column(String(100), nullable=True)  # linkedin, naukri, indeed, etc.
+    external_url = Column(String(500), nullable=True)  # Link to external posting
+    posted_date = Column(DateTime, nullable=True)  # When posted externally
+    closing_date = Column(DateTime, nullable=True)
+    
+    # Internal tracking
+    status = Column(String(50), default='active')  # active, closed, on_hold, filled
+    created_by = Column(String(100), nullable=False)  # HR user who created the opening
+    priority = Column(String(50), default='medium')  # low, medium, high, urgent
+    
+    # Hiring details
+    positions_available = Column(Integer, default=1)
+    positions_filled = Column(Integer, default=0)
+    budget_min = Column(Float, nullable=True)
+    budget_max = Column(Float, nullable=True)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    # Relationships
+    applications = relationship("JobApplication", back_populates="job_opening", cascade="all, delete-orphan")
+    
+    def get_created_by_name(self, session):
+        """Get display name for creator"""
+        return get_user_display_name(session, self.created_by)
+    
+    def get_application_count(self):
+        """Get total number of applications"""
+        return len(self.applications)
+    
+    def get_applications_by_status(self, status):
+        """Get applications by status"""
+        return [app for app in self.applications if app.status == status]
+    
+    def get_hired_count(self):
+        """Get number of hired candidates"""
+        return len([app for app in self.applications if app.status == 'hired'])
+
+class JobApplication(Base):
+    """Enhanced model for job applications with comprehensive applicant tracking"""
+    __tablename__ = 'job_applications'
+    
+    id = Column(Integer, primary_key=True)
+    job_opening_id = Column(Integer, ForeignKey('job_openings.id'), nullable=False)
+    
+    # Applicant Personal Information
+    applicant_name = Column(String(200), nullable=False)
+    applicant_email = Column(String(200), nullable=False)
+    applicant_phone = Column(String(20), nullable=True)
+    applicant_address = Column(Text, nullable=True)
+    applicant_city = Column(String(100), nullable=True)
+    applicant_state = Column(String(100), nullable=True)
+    applicant_country = Column(String(100), nullable=True)
+    
+    # Professional Information
+    current_company = Column(String(200), nullable=True)
+    current_designation = Column(String(200), nullable=True)
+    total_experience_years = Column(Integer, nullable=True)
+    relevant_experience_years = Column(Integer, nullable=True)
+    current_salary = Column(Float, nullable=True)
+    expected_salary = Column(Float, nullable=True)
+    notice_period_days = Column(Integer, nullable=True)
+    
+    # Documents and Portfolio
+    resume_file_path = Column(String(500), nullable=True)
+    cover_letter = Column(Text, nullable=True)
+    portfolio_url = Column(String(500), nullable=True)
+    linkedin_url = Column(String(500), nullable=True)
+    github_url = Column(String(500), nullable=True)
+    other_profile_urls = Column(Text, nullable=True)  # JSON string for multiple URLs
+    
+    # Application Tracking
+    status = Column(String(50), default='applied')  # applied, screening, interview_scheduled, interviewed, offered, hired, rejected, withdrawn
+    source = Column(String(100), nullable=True)  # linkedin, naukri, referral, website, etc.
+    assigned_to = Column(String(100), nullable=True)  # HR person handling this application
+    
+    # Custom Tags and Notes
+    tags = Column(Text, nullable=True)  # JSON array of tags like ['good_fit', 'immediate_joiner', 'overqualified']
+    internal_notes = Column(Text, nullable=True)  # Private HR notes
+    rejection_reason = Column(Text, nullable=True)
+    
+    # Interview Process
+    interview_rounds_completed = Column(Integer, default=0)
+    next_interview_scheduled = Column(DateTime, nullable=True)
+    interview_feedback = Column(Text, nullable=True)  # JSON string for feedback from each round
+    
+    # Availability
+    availability_date = Column(Date, nullable=True)
+    preferred_interview_times = Column(Text, nullable=True)  # JSON string
+    timezone = Column(String(50), nullable=True)
+    
+    # Skills and Education
+    key_skills = Column(Text, nullable=True)  # JSON array of skills
+    education_details = Column(Text, nullable=True)  # JSON string for education info
+    certifications = Column(Text, nullable=True)  # JSON array of certifications
+    
+    # Communication History
+    last_contacted = Column(DateTime, nullable=True)
+    communication_log = Column(Text, nullable=True)  # JSON array of communication history
+    
+    # Timestamps
+    applied_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    # Relationships
+    job_opening = relationship("JobOpening", back_populates="applications")
+    reference_checks = relationship("ReferenceCheck", back_populates="application", cascade="all, delete-orphan")
+    background_checks = relationship("BackgroundCheck", back_populates="application", cascade="all, delete-orphan")
+    interviews = relationship("Interview", back_populates="application", cascade="all, delete-orphan")
+    
+    def get_assigned_to_name(self, session):
+        """Get display name for assigned HR person"""
+        if self.assigned_to:
+            return get_user_display_name(session, self.assigned_to)
+        return "Unassigned"
+    
+    def get_status_color(self):
+        """Get color for application status"""
+        colors = {
+            'applied': 'blue',
+            'screening': 'yellow',
+            'interview_scheduled': 'purple',
+            'interviewed': 'indigo',
+            'offered': 'green',
+            'hired': 'green',
+            'rejected': 'red',
+            'withdrawn': 'gray'
+        }
+        return colors.get(self.status, 'gray')
+    
+    def get_tags_list(self):
+        """Get tags as a list"""
+        if self.tags:
+            try:
+                import json
+                return json.loads(self.tags)
+            except:
+                return []
+        return []
+    
+    def add_tag(self, tag):
+        """Add a tag to the application"""
+        import json
+        tags = self.get_tags_list()
+        if tag not in tags:
+            tags.append(tag)
+            self.tags = json.dumps(tags)
+    
+    def remove_tag(self, tag):
+        """Remove a tag from the application"""
+        import json
+        tags = self.get_tags_list()
+        if tag in tags:
+            tags.remove(tag)
+            self.tags = json.dumps(tags)
+    
+    def get_skills_list(self):
+        """Get skills as a list"""
+        if self.key_skills:
+            try:
+                import json
+                return json.loads(self.key_skills)
+            except:
+                return []
+        return []
+
+class Interview(Base):
+    """Model for tracking interview rounds and scheduling"""
+    __tablename__ = 'interviews'
+    
+    id = Column(Integer, primary_key=True)
+    application_id = Column(Integer, ForeignKey('job_applications.id'), nullable=False)
+    
+    # Interview Details
+    round_number = Column(Integer, nullable=False)  # 1, 2, 3, etc.
+    interview_type = Column(String(50), nullable=False)  # phone, video, in_person, technical, hr, final
+    title = Column(String(200), nullable=True)  # e.g., "Technical Round", "HR Discussion"
+    
+    # Scheduling
+    scheduled_date = Column(DateTime, nullable=True)
+    duration_minutes = Column(Integer, default=60)
+    location = Column(String(200), nullable=True)  # Office address or meeting link
+    meeting_link = Column(String(500), nullable=True)  # Video call link
+    
+    # Participants
+    interviewer_ids = Column(Text, nullable=True)  # JSON array of Discord IDs
+    interviewer_names = Column(Text, nullable=True)  # JSON array of names (for external interviewers)
+    
+    # Status and Results
+    status = Column(String(50), default='scheduled')  # scheduled, completed, cancelled, rescheduled, no_show
+    result = Column(String(50), nullable=True)  # pass, fail, on_hold, pending
+    score = Column(Float, nullable=True)  # Interview score (0-10)
+    
+    # Feedback
+    feedback = Column(Text, nullable=True)
+    strengths = Column(Text, nullable=True)
+    concerns = Column(Text, nullable=True)
+    recommendation = Column(String(50), nullable=True)  # hire, reject, next_round, on_hold
+    
+    # Administrative
+    conducted_by = Column(String(100), nullable=True)  # HR person who managed this interview
+    notes = Column(Text, nullable=True)  # Administrative notes
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    completed_at = Column(DateTime, nullable=True)
+    
+    # Relationships
+    application = relationship("JobApplication", back_populates="interviews")
+    
+    def get_conducted_by_name(self, session):
+        """Get display name for HR person who conducted the interview"""
+        if self.conducted_by:
+            return get_user_display_name(session, self.conducted_by)
+        return "Not assigned"
+    
+    def get_interviewer_names_list(self):
+        """Get interviewer names as a list"""
+        if self.interviewer_names:
+            try:
+                import json
+                return json.loads(self.interviewer_names)
+            except:
+                return []
+        return []
+    
+    def get_status_color(self):
+        """Get color for interview status"""
+        colors = {
+            'scheduled': 'blue',
+            'completed': 'green',
+            'cancelled': 'red',
+            'rescheduled': 'yellow',
+            'no_show': 'red'
+        }
+        return colors.get(self.status, 'gray')
+
+class ReferenceCheck(Base):
+    """Model for reference checks"""
+    __tablename__ = 'reference_checks'
+    
+    id = Column(Integer, primary_key=True)
+    application_id = Column(Integer, ForeignKey('job_applications.id'), nullable=False)
+    
+    # Reference details
+    reference_name = Column(String(200), nullable=False)
+    reference_email = Column(String(200), nullable=True)
+    reference_phone = Column(String(20), nullable=True)
+    reference_designation = Column(String(200), nullable=True)
+    reference_company = Column(String(200), nullable=True)
+    relationship_type = Column(String(100), nullable=True)  # manager, colleague, client, etc.
+    
+    # Check details
+    status = Column(String(50), default='pending')  # pending, contacted, completed, no_response
+    conducted_by = Column(String(100), nullable=True)  # HR person who conducted the check
+    feedback = Column(Text, nullable=True)
+    rating = Column(Integer, nullable=True)  # 1-5 rating
+    would_rehire = Column(Boolean, nullable=True)
+    
+    # Timestamps
+    requested_at = Column(DateTime, default=get_ist_now)
+    completed_at = Column(DateTime, nullable=True)
+    
+    # Relationships
+    application = relationship("JobApplication", back_populates="reference_checks")
+    
+    def get_conducted_by_name(self, session):
+        """Get display name for HR person who conducted the check"""
+        if self.conducted_by:
+            return get_user_display_name(session, self.conducted_by)
+        return "Not assigned"
+
+class BackgroundCheck(Base):
+    """Model for background verification"""
+    __tablename__ = 'background_checks'
+    
+    id = Column(Integer, primary_key=True)
+    application_id = Column(Integer, ForeignKey('job_applications.id'), nullable=False)
+    
+    # Check details
+    check_type = Column(String(100), nullable=False)  # education, employment, criminal, credit, etc.
+    status = Column(String(50), default='pending')  # pending, in_progress, completed, failed
+    vendor = Column(String(200), nullable=True)  # Third-party verification service
+    
+    # Results
+    result = Column(String(50), nullable=True)  # clear, discrepancy, failed
+    details = Column(Text, nullable=True)
+    document_path = Column(String(500), nullable=True)  # Path to verification document
+    
+    # Process tracking
+    initiated_by = Column(String(100), nullable=True)  # HR person who initiated
+    cost = Column(Float, nullable=True)
+    
+    # Timestamps
+    initiated_at = Column(DateTime, default=get_ist_now)
+    completed_at = Column(DateTime, nullable=True)
+    
+    # Relationships
+    application = relationship("JobApplication", back_populates="background_checks")
+    
+    def get_initiated_by_name(self, session):
+        """Get display name for HR person who initiated the check"""
+        if self.initiated_by:
+            return get_user_display_name(session, self.initiated_by)
+        return "Not assigned"
+
+# NEW: Advanced Audit Trail Models
+
+class SystemAuditLog(Base):
+    """Enhanced audit trail for all system activities"""
+    __tablename__ = 'system_audit_logs'
+    
+    id = Column(Integer, primary_key=True)
+    
+    # User information
+    user_id = Column(String(100), nullable=True)  # Discord ID (nullable for system actions)
+    user_name = Column(String(200), nullable=True)
+    user_role = Column(String(50), nullable=True)
+    user_email = Column(String(200), nullable=True)
+    
+    # Action details
+    action_type = Column(String(100), nullable=False)  # create, update, delete, login, logout, view, etc.
+    resource_type = Column(String(100), nullable=False)  # user, task, project, leave, etc.
+    resource_id = Column(String(100), nullable=True)  # ID of the affected resource
+    
+    # Change details
+    old_values = Column(Text, nullable=True)  # JSON string of old values
+    new_values = Column(Text, nullable=True)  # JSON string of new values
+    changes_summary = Column(Text, nullable=True)  # Human-readable summary of changes
+    
+    # Request details
+    ip_address = Column(String(45), nullable=True)  # Support IPv6
+    user_agent = Column(Text, nullable=True)
+    request_method = Column(String(10), nullable=True)  # GET, POST, PUT, DELETE
+    request_url = Column(String(500), nullable=True)
+    session_id = Column(String(100), nullable=True)
+    
+    # Context
+    platform = Column(String(50), nullable=True)  # web, discord, api
+    success = Column(Boolean, default=True)
+    error_message = Column(Text, nullable=True)
+    
+    # Timestamps
+    timestamp = Column(DateTime, default=get_ist_now)
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_audit_user_id', 'user_id'),
+        Index('idx_audit_timestamp', 'timestamp'),
+        Index('idx_audit_action_type', 'action_type'),
+        Index('idx_audit_resource_type', 'resource_type'),
+        Index('idx_audit_ip_address', 'ip_address'),
+        Index('idx_audit_user_timestamp', 'user_id', 'timestamp'),
+    )
+    
+    def get_user_display_name(self, session):
+        """Get display name for user"""
+        if self.user_id:
+            return get_user_display_name(session, self.user_id)
+        return "System"
+    
+    def get_changes_dict(self):
+        """Get changes as dictionary"""
+        import json
+        try:
+            if self.old_values and self.new_values:
+                return {
+                    'old': json.loads(self.old_values),
+                    'new': json.loads(self.new_values)
+                }
+        except:
+            pass
+        return None
+
+class LoginLog(Base):
+    """Detailed login tracking with IP and device information"""
+    __tablename__ = 'login_logs'
+    
+    id = Column(Integer, primary_key=True)
+    
+    # User information
+    user_id = Column(String(100), nullable=False)  # Discord ID
+    user_email = Column(String(200), nullable=True)
+    
+    # Login details
+    login_type = Column(String(50), nullable=False)  # web, discord, api
+    success = Column(Boolean, nullable=False)
+    failure_reason = Column(String(200), nullable=True)
+    
+    # Network information
+    ip_address = Column(String(45), nullable=False)  # Support IPv6
+    country = Column(String(100), nullable=True)
+    city = Column(String(100), nullable=True)
+    is_suspicious = Column(Boolean, default=False)  # Flagged as suspicious
+    
+    # Device information
+    user_agent = Column(Text, nullable=True)
+    device_type = Column(String(50), nullable=True)  # desktop, mobile, tablet
+    browser = Column(String(100), nullable=True)
+    operating_system = Column(String(100), nullable=True)
+    
+    # Session information
+    session_id = Column(String(100), nullable=True)
+    session_duration = Column(Integer, nullable=True)  # Duration in seconds
+    
+    # Security flags
+    is_new_device = Column(Boolean, default=False)
+    is_new_location = Column(Boolean, default=False)
+    requires_2fa = Column(Boolean, default=False)
+    
+    # Timestamps
+    login_time = Column(DateTime, default=get_ist_now)
+    logout_time = Column(DateTime, nullable=True)
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_login_user_id', 'user_id'),
+        Index('idx_login_time', 'login_time'),
+        Index('idx_login_ip', 'ip_address'),
+        Index('idx_login_suspicious', 'is_suspicious'),
+        Index('idx_login_user_time', 'user_id', 'login_time'),
+    )
+    
+    def get_user_display_name(self, session):
+        """Get display name for user"""
+        return get_user_display_name(session, self.user_id)
+    
+    def get_location_string(self):
+        """Get formatted location string"""
+        if self.city and self.country:
+            return f"{self.city}, {self.country}"
+        elif self.country:
+            return self.country
+        return "Unknown"
+    
+    def get_device_string(self):
+        """Get formatted device string"""
+        parts = []
+        if self.browser:
+            parts.append(self.browser)
+        if self.operating_system:
+            parts.append(self.operating_system)
+        return " on ".join(parts) if parts else "Unknown Device"
+
+# Helper functions for new models
+
+def create_audit_log(session, user_id, action_type, resource_type, resource_id=None, 
+                    old_values=None, new_values=None, changes_summary=None,
+                    ip_address=None, user_agent=None, request_method=None, 
+                    request_url=None, platform='web', success=True, error_message=None):
+    """Create an audit log entry"""
+    try:
+        import json
+        
+        # Get user details
+        user = None
+        if user_id:
+            user = get_user_by_discord_id(session, user_id)
+        
+        audit_log = SystemAuditLog(
+            user_id=str(user_id) if user_id else None,
+            user_name=user.name if user else None,
+            user_role=user.role if user else None,
+            user_email=user.email if user else None,
+            action_type=action_type,
+            resource_type=resource_type,
+            resource_id=str(resource_id) if resource_id else None,
+            old_values=json.dumps(old_values) if old_values else None,
+            new_values=json.dumps(new_values) if new_values else None,
+            changes_summary=changes_summary,
+            ip_address=ip_address,
+            user_agent=user_agent,
+            request_method=request_method,
+            request_url=request_url,
+            platform=platform,
+            success=success,
+            error_message=error_message
+        )
+        
+        session.add(audit_log)
+        session.commit()
+        
+        logger.info(f"Created audit log: {action_type} on {resource_type} by {user_id}")
+        return audit_log
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error creating audit log: {e}")
+        return None
+
+def create_login_log(session, user_id, login_type='web', success=True, ip_address=None,
+                    user_agent=None, failure_reason=None, session_id=None):
+    """Create a login log entry"""
+    try:
+        user = get_user_by_discord_id(session, user_id) if user_id else None
+        
+        # Parse user agent for device info (simplified)
+        device_type = 'desktop'
+        browser = 'Unknown'
+        operating_system = 'Unknown'
+        
+        if user_agent:
+            user_agent_lower = user_agent.lower()
+            if 'mobile' in user_agent_lower or 'android' in user_agent_lower or 'iphone' in user_agent_lower:
+                device_type = 'mobile'
+            elif 'tablet' in user_agent_lower or 'ipad' in user_agent_lower:
+                device_type = 'tablet'
+            
+            if 'chrome' in user_agent_lower:
+                browser = 'Chrome'
+            elif 'firefox' in user_agent_lower:
+                browser = 'Firefox'
+            elif 'safari' in user_agent_lower:
+                browser = 'Safari'
+            elif 'edge' in user_agent_lower:
+                browser = 'Edge'
+            
+            if 'windows' in user_agent_lower:
+                operating_system = 'Windows'
+            elif 'mac' in user_agent_lower:
+                operating_system = 'macOS'
+            elif 'linux' in user_agent_lower:
+                operating_system = 'Linux'
+            elif 'android' in user_agent_lower:
+                operating_system = 'Android'
+            elif 'ios' in user_agent_lower:
+                operating_system = 'iOS'
+        
+        # Check for suspicious activity (simplified)
+        is_suspicious = False
+        is_new_device = False
+        is_new_location = False
+        
+        if success and user_id and ip_address:
+            # Check if this is a new IP for the user
+            recent_logins = session.query(LoginLog).filter(
+                LoginLog.user_id == str(user_id),
+                LoginLog.success == True,
+                LoginLog.ip_address != ip_address
+            ).limit(10).all()
+            
+            if len(recent_logins) > 0:
+                is_new_location = True
+                # Simple heuristic: if all recent logins are from different IPs, mark as suspicious
+                if len(set(log.ip_address for log in recent_logins)) > 3:
+                    is_suspicious = True
+        
+        login_log = LoginLog(
+            user_id=str(user_id) if user_id else None,
+            user_email=user.email if user else None,
+            login_type=login_type,
+            success=success,
+            failure_reason=failure_reason,
+            ip_address=ip_address,
+            user_agent=user_agent,
+            device_type=device_type,
+            browser=browser,
+            operating_system=operating_system,
+            session_id=session_id,
+            is_suspicious=is_suspicious,
+            is_new_device=is_new_device,
+            is_new_location=is_new_location
+        )
+        
+        session.add(login_log)
+        session.commit()
+        
+        logger.info(f"Created login log for user {user_id}: {success}")
+        return login_log
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error creating login log: {e}")
+        return None
+
+def should_log_audit_event(action_type, resource_type, request_method=None):
+    """
+    Smart filter to determine if an event should be audited
+    Returns True if the event should be logged, False otherwise
+    """
+    
+    # NEVER log these actions (routine operations that would bloat the database)
+    NEVER_LOG = [
+        ('view', 'audit_logs'),      # Don't log viewing audit logs (infinite loop)
+        ('view', 'dashboard'),       # Don't log dashboard views
+        ('view', 'notifications'),   # Don't log notification views
+        ('view', 'profile'),         # Don't log profile views
+        ('view', 'settings'),        # Don't log settings views
+    ]
+    
+    # ALWAYS log these critical actions (security and compliance)
+    ALWAYS_LOG = [
+        'login', 'logout',           # Authentication events
+        'create', 'delete',          # Resource creation/deletion
+        'approve', 'reject',         # Approval workflows
+        'assign', 'unassign',        # Assignment changes
+        'escalate',                  # Escalations
+        'export',                    # Data exports
+        'import',                    # Data imports
+        'change_role',               # Role changes
+        'change_status',             # Status changes
+        'password_reset',            # Password operations
+        'data_breach',               # Security incidents
+        'system_config',             # System configuration changes
+    ]
+    
+    # CONDITIONALLY log based on resource type
+    IMPORTANT_RESOURCES = [
+        'user', 'employee',          # User management
+        'payroll', 'salary_slip',    # Financial data
+        'leave_request',             # Leave management
+        'project', 'task',           # Work items
+        'job_application',           # Recruitment
+        'job_opening',               # Recruitment
+        'interview_feedback',        # Recruitment
+        'reward',                    # Rewards system
+        'social_activity',           # Social interactions (high-value only)
+    ]
+    
+    # Check never log first
+    for never_action, never_resource in NEVER_LOG:
+        if action_type == never_action and resource_type == never_resource:
+            return False
+    
+    # Always log critical actions
+    if action_type in ALWAYS_LOG:
+        return True
+    
+    # Log updates only for important resources
+    if action_type == 'update' and resource_type in IMPORTANT_RESOURCES:
+        return True
+    
+    # Log views only for sensitive resources (not routine pages)
+    if action_type == 'view':
+        SENSITIVE_VIEWS = ['employee', 'payroll', 'salary_slip', 'audit_logs', 'system_config']
+        if resource_type in SENSITIVE_VIEWS:
+            return True
+        else:
+            return False
+    
+    # Log all POST/PUT/DELETE requests (data modifications)
+    if request_method in ['POST', 'PUT', 'DELETE', 'PATCH']:
+        return True
+    
+    # Don't log routine GET requests by default
+    return False
+
+def create_smart_audit_log(session, user_id, action_type, resource_type, resource_id=None, 
+                          old_values=None, new_values=None, changes_summary=None,
+                          ip_address=None, user_agent=None, request_method=None, 
+                          request_url=None, platform='web', success=True, error_message=None):
+    """
+    Smart audit logging that only logs important events to prevent database bloat
+    """
+    
+    # Check if this event should be logged
+    if not should_log_audit_event(action_type, resource_type, request_method):
+        return None
+    
+    # If we should log it, use the regular audit log function
+    return create_audit_log(
+        session=session,
+        user_id=user_id,
+        action_type=action_type,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        old_values=old_values,
+        new_values=new_values,
+        changes_summary=changes_summary,
+        ip_address=ip_address,
+        user_agent=user_agent,
+        request_method=request_method,
+        request_url=request_url,
+        platform=platform,
+        success=success,
+        error_message=error_message
+    )
+
+def cleanup_old_audit_logs(session, days_to_keep=90):
+    """
+    Clean up old audit logs to prevent database bloat
+    Keeps important logs longer, removes routine logs sooner
+    """
+    try:
+        from datetime import datetime, timedelta
+        
+        cutoff_date = datetime.now() - timedelta(days=days_to_keep)
+        
+        # Define which logs to keep longer (important for compliance)
+        KEEP_LONGER_ACTIONS = [
+            'login', 'logout',           # Authentication - keep for compliance
+            'create', 'delete',          # Data creation/deletion - keep for audit
+            'approve', 'reject',         # Approval workflows - keep for compliance
+            'change_role',               # Role changes - keep for security
+            'export',                    # Data exports - keep for security
+            'password_reset',            # Password operations - keep for security
+        ]
+        
+        KEEP_LONGER_RESOURCES = [
+            'user', 'employee',          # User management - keep for HR compliance
+            'payroll', 'salary_slip',    # Financial - keep for accounting compliance
+            'leave_request',             # Leave management - keep for HR compliance
+        ]
+        
+        # Delete routine logs older than cutoff date
+        routine_logs_deleted = session.query(SystemAuditLog).filter(
+            SystemAuditLog.timestamp < cutoff_date,
+            ~SystemAuditLog.action_type.in_(KEEP_LONGER_ACTIONS),
+            ~SystemAuditLog.resource_type.in_(KEEP_LONGER_RESOURCES)
+        ).delete(synchronize_session=False)
+        
+        # Delete very old logs (even important ones) after 2 years
+        very_old_cutoff = datetime.now() - timedelta(days=730)
+        old_logs_deleted = session.query(SystemAuditLog).filter(
+            SystemAuditLog.timestamp < very_old_cutoff
+        ).delete(synchronize_session=False)
+        
+        # Delete old login logs (keep only 6 months for performance)
+        login_cutoff = datetime.now() - timedelta(days=180)
+        old_logins_deleted = session.query(LoginLog).filter(
+            LoginLog.login_time < login_cutoff
+        ).delete(synchronize_session=False)
+        
+        session.commit()
+        
+        total_deleted = routine_logs_deleted + old_logs_deleted + old_logins_deleted
+        logger.info(f"Cleanup completed: {routine_logs_deleted} routine logs, {old_logs_deleted} very old logs, {old_logins_deleted} old login logs deleted")
+        
+        return {
+            'routine_logs_deleted': routine_logs_deleted,
+            'old_logs_deleted': old_logs_deleted,
+            'old_logins_deleted': old_logins_deleted,
+            'total_deleted': total_deleted
+        }
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error during audit log cleanup: {e}")
+        return None
+
+def get_audit_log_stats(session):
+    """Get comprehensive audit log statistics"""
+    try:
+        # Total logs count
+        total_logs = session.query(SystemAuditLog).count()
+        
+        # Logs by action type
+        action_stats = session.query(
+            SystemAuditLog.action_type,
+            func.count(SystemAuditLog.id).label('count')
+        ).group_by(SystemAuditLog.action_type).all()
+        
+        # Logs by resource type
+        resource_stats = session.query(
+            SystemAuditLog.resource_type,
+            func.count(SystemAuditLog.id).label('count')
+        ).group_by(SystemAuditLog.resource_type).all()
+        
+        # Logs by platform
+        platform_stats = session.query(
+            SystemAuditLog.platform,
+            func.count(SystemAuditLog.id).label('count')
+        ).group_by(SystemAuditLog.platform).all()
+        
+        # Recent activity (last 24 hours)
+        from datetime import datetime, timedelta
+        yesterday = datetime.utcnow() - timedelta(days=1)
+        recent_activity = session.query(SystemAuditLog).filter(
+            SystemAuditLog.timestamp >= yesterday
+        ).count()
+        
+        # Failed operations
+        failed_operations = session.query(SystemAuditLog).filter(
+            SystemAuditLog.success == False
+        ).count()
+        
+        # Most active users (top 10)
+        active_users = session.query(
+            SystemAuditLog.user_name,
+            func.count(SystemAuditLog.id).label('activity_count')
+        ).filter(
+            SystemAuditLog.user_name.isnot(None)
+        ).group_by(SystemAuditLog.user_name).order_by(
+            func.count(SystemAuditLog.id).desc()
+        ).limit(10).all()
+        
+        return {
+            'total_logs': total_logs,
+            'recent_activity_24h': recent_activity,
+            'failed_operations': failed_operations,
+            'action_breakdown': {action: count for action, count in action_stats},
+            'resource_breakdown': {resource: count for resource, count in resource_stats},
+            'platform_breakdown': {platform: count for platform, count in platform_stats},
+            'most_active_users': [
+                {'name': name, 'activity_count': count} 
+                for name, count in active_users
+            ]
+        }
+        
+    except Exception as e:
+        logger.error(f"Error getting audit log stats: {e}")
+        return {
+            'total_logs': 0,
+            'recent_activity_24h': 0,
+            'failed_operations': 0,
+            'action_breakdown': {},
+            'resource_breakdown': {},
+            'platform_breakdown': {},
+            'most_active_users': []
+        }
+
+def export_employees_to_csv(session, include_inactive=False, department_filter=None):
+    """
+    Export employee data to CSV format
+    
+    Args:
+        session: Database session
+        include_inactive: Whether to include inactive employees
+        department_filter: Filter by specific department
+    
+    Returns:
+        tuple: (csv_data, filename)
+    """
+    import csv
+    import io
+    from datetime import datetime
+    
+    try:
+        # Build query
+        query = session.query(User)
+        
+        if not include_inactive:
+            query = query.filter(User.is_active == True)
+        
+        if department_filter:
+            query = query.filter(User.department == department_filter)
+        
+        # Order by employee ID, then by name
+        query = query.order_by(User.employee_id.asc().nullslast(), User.name.asc())
+        
+        employees = query.all()
+        
+        if not employees:
+            return None, None
+        
+        # Create CSV in memory
+        output = io.StringIO()
+        
+        # Get CSV headers from the first employee
+        csv_dict = employees[0].to_csv_dict()
+        fieldnames = list(csv_dict.keys())
+        
+        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer.writeheader()
+        
+        # Write employee data
+        for employee in employees:
+            writer.writerow(employee.to_csv_dict())
+        
+        # Generate filename
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        department_suffix = f"_{department_filter}" if department_filter else ""
+        status_suffix = "_all" if include_inactive else "_active"
+        filename = f"employees_export{department_suffix}{status_suffix}_{timestamp}.csv"
+        
+        csv_data = output.getvalue()
+        output.close()
+        
+        return csv_data, filename
+        
+    except Exception as e:
+        logger.error(f"Error exporting employees to CSV: {e}")
+        return None, None
+
+def get_employee_statistics(session):
+    """
+    Get comprehensive employee statistics for dashboard
+    
+    Returns:
+        dict: Employee statistics
+    """
+    try:
+        # Basic counts
+        total_employees = session.query(User).count()
+        active_employees = session.query(User).filter(User.is_active == True).count()
+        inactive_employees = total_employees - active_employees
+        
+        # Department breakdown
+        dept_stats = session.query(
+            User.department,
+            func.count(User.id).label('count')
+        ).filter(
+            User.is_active == True,
+            User.department.isnot(None)
+        ).group_by(User.department).all()
+        
+        # Employee type breakdown
+        type_stats = session.query(
+            User.employee_type,
+            func.count(User.id).label('count')
+        ).filter(
+            User.is_active == True
+        ).group_by(User.employee_type).all()
+        
+        # Profile completion stats
+        completion_stats = session.query(
+            func.avg(User.profile_completion_percentage).label('avg_completion'),
+            func.min(User.profile_completion_percentage).label('min_completion'),
+            func.max(User.profile_completion_percentage).label('max_completion')
+        ).filter(User.is_active == True).first()
+        
+        # Recent hires (last 30 days)
+        from datetime import datetime, timedelta
+        thirty_days_ago = datetime.now().date() - timedelta(days=30)
+        recent_hires = session.query(User).filter(
+            User.is_active == True,
+            User.join_date >= thirty_days_ago
+        ).count()
+        
+        # Upcoming birthdays (next 30 days)
+        today = datetime.now().date()
+        next_month = today + timedelta(days=30)
+        
+        # Handle year-end wrap around for birthdays
+        if today.month == 12 and next_month.month == 1:
+            upcoming_birthdays = session.query(User).filter(
+                User.is_active == True,
+                User.birth_date.isnot(None),
+                or_(
+                    and_(
+                        func.extract('month', User.birth_date) == today.month,
+                        func.extract('day', User.birth_date) >= today.day
+                    ),
+                    func.extract('month', User.birth_date) == next_month.month
+                )
+            ).count()
+        else:
+            upcoming_birthdays = session.query(User).filter(
+                User.is_active == True,
+                User.birth_date.isnot(None),
+                or_(
+                    and_(
+                        func.extract('month', User.birth_date) == today.month,
+                        func.extract('day', User.birth_date) >= today.day
+                    ),
+                    and_(
+                        func.extract('month', User.birth_date) == next_month.month,
+                        func.extract('day', User.birth_date) <= next_month.day
+                    )
+                )
+            ).count()
+        
+        return {
+            'total_employees': total_employees,
+            'active_employees': active_employees,
+            'inactive_employees': inactive_employees,
+            'recent_hires': recent_hires,
+            'upcoming_birthdays': upcoming_birthdays,
+            'department_breakdown': {dept or 'Unassigned': count for dept, count in dept_stats},
+            'employee_type_breakdown': {emp_type or 'full_time': count for emp_type, count in type_stats},
+            'profile_completion': {
+                'average': round(completion_stats.avg_completion or 0, 1),
+                'minimum': completion_stats.min_completion or 0,
+                'maximum': completion_stats.max_completion or 0
+            }
+        }
+        
+    except Exception as e:
+        logger.error(f"Error getting employee statistics: {e}")
+        return {
+            'total_employees': 0,
+            'active_employees': 0,
+            'inactive_employees': 0,
+            'recent_hires': 0,
+            'upcoming_birthdays': 0,
+            'department_breakdown': {},
+            'employee_type_breakdown': {},
+            'profile_completion': {'average': 0, 'minimum': 0, 'maximum': 0}
+        }
+
+# Add the new initialization functions to create_tables function 

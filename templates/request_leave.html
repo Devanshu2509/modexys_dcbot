@@ -149,9 +149,13 @@
                             <span class="text-sm font-medium text-blue-800">Used This Year</span>
                             <span class="text-lg font-bold text-blue-600">{{ user_stats.leave_days_used }}</span>
                         </div>
+                        <div class="flex items-center justify-between p-3 bg-orange-50 rounded-lg">
+                            <span class="text-sm font-medium text-orange-800">Pending Approval</span>
+                            <span class="text-lg font-bold text-orange-600">{{ user_stats.leave_days_pending }}</span>
+                        </div>
                         <div class="flex items-center justify-between p-3 bg-purple-50 rounded-lg">
-                            <span class="text-sm font-medium text-purple-800">Remaining</span>
-                            <span class="text-lg font-bold text-purple-600">{{ user_stats.leave_days_total - user_stats.leave_days_used }}</span>
+                            <span class="text-sm font-medium text-purple-800">Available</span>
+                            <span class="text-lg font-bold text-purple-600">{{ user_stats.leave_days_remaining }}</span>
                         </div>
                         {% else %}
                         <div class="flex items-center justify-between p-3 bg-green-50 rounded-lg">
@@ -162,8 +166,12 @@
                             <span class="text-sm font-medium text-blue-800">Used This Year</span>
                             <span class="text-lg font-bold text-blue-600">0</span>
                         </div>
+                        <div class="flex items-center justify-between p-3 bg-orange-50 rounded-lg">
+                            <span class="text-sm font-medium text-orange-800">Pending Approval</span>
+                            <span class="text-lg font-bold text-orange-600">0</span>
+                        </div>
                         <div class="flex items-center justify-between p-3 bg-purple-50 rounded-lg">
-                            <span class="text-sm font-medium text-purple-800">Remaining</span>
+                            <span class="text-sm font-medium text-purple-800">Available</span>
                             <span class="text-lg font-bold text-purple-600">21</span>
                         </div>
                         {% endif %}

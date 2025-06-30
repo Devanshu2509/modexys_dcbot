@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+
+{% block title %}Onboarding Management{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-8">
+    <div>
+        <h1 class="text-3xl font-bold text-gray-900">Employee Onboarding</h1>
+        <p class="text-gray-600 mt-1">Track and manage new employee onboarding progress</p>
+    </div>
+    <button type="button" onclick="showStartOnboardingModal()" class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors">
+        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+        </svg>
+        Start Onboarding
+    </button>
+</div>
+
+<!-- Statistics Cards -->
+<div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+    <div class="bg-white rounded-xl p-6 border border-blue-200 hover-scale shadow-sm">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-blue-600 text-sm font-medium uppercase tracking-wide">Active Onboarding</p>
+                <p class="text-3xl font-bold text-gray-800">{{ active_onboarding_count }}</p>
+            </div>
+            <div class="bg-blue-100 p-3 rounded-lg">
+                <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    
+    <div class="bg-white rounded-xl p-6 border border-green-200 hover-scale shadow-sm">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-green-600 text-sm font-medium uppercase tracking-wide">Completed</p>
+                <p class="text-3xl font-bold text-gray-800">{{ completed_onboarding_count }}</p>
+            </div>
+            <div class="bg-green-100 p-3 rounded-lg">
+                <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    
+    <div class="bg-white rounded-xl p-6 border border-yellow-200 hover-scale shadow-sm">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-yellow-600 text-sm font-medium uppercase tracking-wide">Overdue Tasks</p>
+                <p class="text-3xl font-bold text-gray-800">{{ overdue_tasks_count }}</p>
+            </div>
+            <div class="bg-yellow-100 p-3 rounded-lg">
+                <svg class="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    
+    <div class="bg-white rounded-xl p-6 border border-purple-200 hover-scale shadow-sm">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-purple-600 text-sm font-medium uppercase tracking-wide">Avg. Completion</p>
+                <p class="text-3xl font-bold text-gray-800">{{ average_completion }}%</p>
+            </div>
+            <div class="bg-purple-100 p-3 rounded-lg">
+                <svg class="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Onboarding Progress and Task Templates -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Employee Onboarding Progress -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                <svg class="w-5 h-5 text-blue-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                </svg>
+                Onboarding Progress
+            </h3>
+            <span class="text-sm text-gray-500">{{ employee_progress|length }} employees</span>
+        </div>
+        <div class="p-6">
+            {% if employee_progress %}
+                <div class="space-y-4 max-h-96 overflow-y-auto">
+                    {% for progress in employee_progress %}
+                    <div class="p-4 bg-gray-50 rounded-lg border border-gray-100 hover:shadow-sm transition-shadow">
+                        <div class="flex justify-between items-start mb-3">
+                            <div class="flex items-center space-x-3">
+                                {% if progress.employee.avatar_url %}
+                                <img src="{{ progress.employee.avatar_url }}" alt="{{ progress.employee.name }}" class="w-10 h-10 rounded-full border-2 border-gray-200 object-cover">
+                                {% else %}
+                                <div class="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center font-semibold text-sm">
+                                    {{ progress.employee.name.split()[0][0] }}{{ progress.employee.name.split()[-1][0] if progress.employee.name.split()|length > 1 else '' }}
+                                </div>
+                                {% endif %}
+                                <div>
+                                    <h4 class="font-semibold text-gray-900">{{ progress.employee.name }}</h4>
+                                    <p class="text-sm text-gray-600">{{ progress.employee.department or 'No Department' }}</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-sm font-medium text-gray-900">{{ progress.completion_percentage }}%</span>
+                                <p class="text-xs text-gray-500">{{ progress.completed_tasks }}/{{ progress.total_tasks }} tasks</p>
+                            </div>
+                        </div>
+                        
+                        <!-- Progress Bar -->
+                        <div class="w-full bg-gray-200 rounded-full h-2 mb-2">
+                            <div class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: {{ progress.completion_percentage }}%"></div>
+                        </div>
+                        
+                        <div class="flex justify-between items-center text-xs text-gray-500">
+                            <span>Started: {{ progress.start_date.strftime('%Y-%m-%d') if progress.start_date else 'N/A' }}</span>
+                            {% if progress.completion_percentage == 100 %}
+                            <span class="text-green-600 font-medium">✓ Completed</span>
+                            {% elif progress.overdue_tasks > 0 %}
+                            <span class="text-red-600 font-medium">{{ progress.overdue_tasks }} overdue</span>
+                            {% else %}
+                            <span>In Progress</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center py-8">
+                    <svg class="w-16 h-16 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
+                    </svg>
+                    <p class="text-gray-500 mt-2">No active onboarding processes</p>
+                    <button onclick="showStartOnboardingModal()" class="mt-3 inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                        Start First Onboarding
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- Onboarding Task Templates -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                <svg class="w-5 h-5 text-green-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                Task Templates
+            </h3>
+            <span class="text-sm text-gray-500">{{ task_templates|length }} templates</span>
+        </div>
+        <div class="p-6">
+            {% if task_templates %}
+                <div class="space-y-3 max-h-96 overflow-y-auto">
+                    {% for template in task_templates %}
+                    <div class="p-3 bg-gray-50 rounded-lg border border-gray-100">
+                        <div class="flex justify-between items-start">
+                            <div class="flex-1 min-w-0">
+                                <h4 class="font-medium text-gray-900 text-sm">{{ template.title }}</h4>
+                                <p class="text-xs text-gray-600 mt-1">{{ template.description[:80] }}{% if template.description|length > 80 %}...{% endif %}</p>
+                                <div class="flex items-center space-x-4 mt-2">
+                                    <span class="text-xs px-2 py-1 rounded-full
+                                        {% if template.category == 'documentation' %}bg-blue-100 text-blue-800
+                                        {% elif template.category == 'training' %}bg-green-100 text-green-800
+                                        {% elif template.category == 'setup' %}bg-purple-100 text-purple-800
+                                        {% elif template.category == 'orientation' %}bg-yellow-100 text-yellow-800
+                                        {% else %}bg-gray-100 text-gray-800{% endif %}">
+                                        {{ template.category.title() }}
+                                    </span>
+                                    <span class="text-xs px-2 py-1 rounded-full
+                                        {% if template.priority == 'high' %}bg-red-100 text-red-800
+                                        {% elif template.priority == 'medium' %}bg-yellow-100 text-yellow-800
+                                        {% else %}bg-green-100 text-green-800{% endif %}">
+                                        {{ template.priority.title() }}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="ml-3 text-right">
+                                {% if template.days_to_complete %}
+                                <span class="text-xs text-gray-500">{{ template.days_to_complete }}d</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center py-8">
+                    <svg class="w-16 h-16 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <p class="text-gray-500 mt-2">No task templates configured</p>
+                    <p class="text-xs text-gray-400 mt-1">Contact admin to set up onboarding templates</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Start Onboarding Modal -->
+<div id="startOnboardingModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+    <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900">Start Employee Onboarding</h3>
+            <button onclick="hideStartOnboardingModal()" class="text-gray-400 hover:text-gray-600">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+        
+        <form method="POST" action="{{ url_for('start_employee_onboarding') }}" class="p-6">
+            <div class="mb-4">
+                <label for="employee_id" class="block text-sm font-medium text-gray-700 mb-2">Select Employee *</label>
+                <select id="employee_id" name="employee_id" required 
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    <option value="">Choose an employee...</option>
+                    {% for employee in available_employees %}
+                    <option value="{{ employee.id }}">{{ employee.name }} - {{ employee.department or 'No Department' }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <div class="mb-6">
+                <label for="start_date" class="block text-sm font-medium text-gray-700 mb-2">Start Date</label>
+                <input type="date" id="start_date" name="start_date" value="{{ today_date }}"
+                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+            </div>
+            
+            <div class="flex justify-end space-x-4">
+                <button type="button" onclick="hideStartOnboardingModal()" 
+                        class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                    Cancel
+                </button>
+                <button type="submit" 
+                        class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                    Start Onboarding
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function showStartOnboardingModal() {
+    document.getElementById('startOnboardingModal').classList.remove('hidden');
+    document.getElementById('startOnboardingModal').classList.add('flex');
+}
+
+function hideStartOnboardingModal() {
+    document.getElementById('startOnboardingModal').classList.add('hidden');
+    document.getElementById('startOnboardingModal').classList.remove('flex');
+}
+
+// Close modal when clicking outside
+document.getElementById('startOnboardingModal').addEventListener('click', function(e) {
+    if (e.target === this) {
+        hideStartOnboardingModal();
+    }
+});
+</script>
+{% endblock %} 

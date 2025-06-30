@@ -1,7 +1,7 @@
 import discord
 from discord import app_commands
 from discord.ext import commands
-from models.database import LeaveRequest, get_db_session
+from models.database import LeaveRequest, get_db_session, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection
 from datetime import datetime
 import logging
 import os
@@ -158,8 +158,34 @@ class LeaveManagementSystem(commands.Cog):
                 return
             
             session = get_db_session()
+            user_id = str(interaction.user.id)
+            days = (end_dt - start_dt).days + 1
+            
+            # Check leave balance before creating request
+            leave_balance = get_or_create_user_leave_balance(session, user_id, start_dt.year)
+            
+            if not leave_balance.can_apply_leave(days):
+                error_embed = discord.Embed(
+                    title="⚠️ Insufficient Leave Balance",
+                    description=f"**Sorry!** You don't have enough leave days available. 📊",
+                    color=LEAVE_VISUALS['error_color']
+                )
+                error_embed.add_field(
+                    name="📊 Your Leave Status", 
+                    value=f"```yaml\nTotal Allocated: {leave_balance.total_leaves_allocated} days\nUsed: {leave_balance.leaves_used} days\nPending: {leave_balance.leaves_pending} days\nAvailable: {leave_balance.leaves_remaining} days\nRequested: {days} days```", 
+                    inline=False
+                )
+                error_embed.add_field(
+                    name="💡 What you can do", 
+                    value="• Wait for pending requests to be processed\n• Request fewer days\n• Contact HR for special circumstances", 
+                    inline=False
+                )
+                error_embed.set_thumbnail(url="https://media.giphy.com/media/14uQ3cOFteDaU/giphy.gif")
+                await interaction.response.send_message(embed=error_embed, ephemeral=True)
+                return
+            
             new_request = LeaveRequest(
-                user_id=str(interaction.user.id),
+                user_id=user_id,
                 start_date=start_dt,
                 end_date=end_dt,
                 reason=reason,
@@ -168,9 +194,11 @@ class LeaveManagementSystem(commands.Cog):
             )
             
             session.add(new_request)
-            session.commit()
             
-            days = (end_dt - start_dt).days + 1
+            # Update leave balance (add to pending)
+            update_leave_balance_on_request(session, user_id, days, start_dt.year)
+            
+            session.commit()
             embed = create_leave_status_embed(start_date, end_date, reason, days, "pending")
             
             # Add user info
@@ -197,6 +225,83 @@ class LeaveManagementSystem(commands.Cog):
             error_embed = discord.Embed(
                 title="💥 Oops! Something went wrong",
                 description="Failed to submit your leave request! 🔄\n*Please try again in a moment.*",
+                color=LEAVE_VISUALS['error_color']
+            )
+            error_embed.set_thumbnail(url="https://media.giphy.com/media/14uQ3cOFteDaU/giphy.gif")
+            await interaction.response.send_message(embed=error_embed, ephemeral=True)
+
+    @app_commands.command(name="leave_balance", description="Check your current leave balance")
+    async def leave_balance(self, interaction: discord.Interaction):
+        try:
+            session = get_db_session()
+            user_id = str(interaction.user.id)
+            
+            # Get current year balance
+            current_year = datetime.now().year
+            balance = get_or_create_user_leave_balance(session, user_id, current_year)
+            
+            embed = discord.Embed(
+                title="📊 Your Leave Balance",
+                description=f"**Leave status for {current_year}** ✨",
+                color=LEAVE_VISUALS['info_color']
+            )
+            
+            embed.set_author(name=f"🏖️ {interaction.user.name}'s Leave Balance", icon_url=interaction.user.display_avatar.url)
+            embed.set_thumbnail(url=interaction.user.display_avatar.url)
+            
+            # Create a visual progress bar for used leaves
+            used_percentage = (balance.leaves_used / balance.total_leaves_allocated) * 100
+            progress_bar = "█" * int(used_percentage / 10) + "░" * (10 - int(used_percentage / 10))
+            
+            embed.add_field(
+                name="📈 Leave Usage Progress", 
+                value=f"```\n{progress_bar} {used_percentage:.1f}%\n{balance.leaves_used}/{balance.total_leaves_allocated} days used```", 
+                inline=False
+            )
+            
+            embed.add_field(
+                name="✅ Total Allocated", 
+                value=f"```yaml\n{balance.total_leaves_allocated} days```", 
+                inline=True
+            )
+            embed.add_field(
+                name="🔴 Used", 
+                value=f"```yaml\n{balance.leaves_used} days```", 
+                inline=True
+            )
+            embed.add_field(
+                name="🟡 Pending", 
+                value=f"```yaml\n{balance.leaves_pending} days```", 
+                inline=True
+            )
+            embed.add_field(
+                name="🟢 Available", 
+                value=f"```yaml\n{balance.leaves_remaining} days```", 
+                inline=True
+            )
+            
+            # Add some motivational text based on balance
+            if balance.leaves_remaining > 15:
+                motivation = "🌟 Plenty of leave days available! Plan that vacation!"
+            elif balance.leaves_remaining > 5:
+                motivation = "👍 Good balance remaining. Time to plan some time off?"
+            elif balance.leaves_remaining > 0:
+                motivation = "⚠️ Running low on leave days. Use them wisely!"
+            else:
+                motivation = "🚨 No leave days remaining. Wait for approved requests or next year."
+            
+            embed.add_field(name="💡 Status", value=motivation, inline=False)
+            
+            embed.set_footer(text="Use /request_leave to submit a new request! 🏖️")
+            embed.set_image(url=LEAVE_VISUALS['calendar_gif'])
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+        except Exception as e:
+            logger.error(f"Error fetching leave balance: {e}")
+            error_embed = discord.Embed(
+                title="❌ Cannot Load Leave Balance",
+                description="Couldn't fetch your leave balance right now! 🔄",
                 color=LEAVE_VISUALS['error_color']
             )
             error_embed.set_thumbnail(url="https://media.giphy.com/media/14uQ3cOFteDaU/giphy.gif")
@@ -364,6 +469,12 @@ class LeaveManagementSystem(commands.Cog):
             leave_request.status = "approved"
             leave_request.approved_by = str(interaction.user.id)
             leave_request.updated_at = datetime.utcnow()
+            
+            # Update leave balance - move from pending to used
+            days = leave_request.get_duration_days()
+            leave_year = leave_request.start_date.year
+            update_leave_balance_on_approval(session, leave_request.user_id, days, leave_year)
+            
             session.commit()
             
             # Create approval embed
@@ -461,6 +572,12 @@ class LeaveManagementSystem(commands.Cog):
             leave_request.approved_by = str(interaction.user.id)
             leave_request.rejection_reason = reason
             leave_request.updated_at = datetime.utcnow()
+            
+            # Update leave balance - remove from pending
+            days = leave_request.get_duration_days()
+            leave_year = leave_request.start_date.year
+            update_leave_balance_on_rejection(session, leave_request.user_id, days, leave_year)
+            
             session.commit()
             
             # Create rejection embed

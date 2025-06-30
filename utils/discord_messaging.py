@@ -113,7 +113,12 @@ class DiscordMessagingService:
         """Process pending Discord messages"""
         session = get_db_session()
         try:
-            pending_messages = []  # Message queue removed
+            from models.database import DiscordMessage
+            
+            # Get pending messages
+            pending_messages = session.query(DiscordMessage).filter_by(sent=False).filter(
+                DiscordMessage.retry_count < DiscordMessage.max_retries
+            ).order_by(DiscordMessage.created_at).limit(10).all()
             
             for message in pending_messages:
                 success = await self.send_message_to_user(
@@ -126,10 +131,12 @@ class DiscordMessagingService:
                 if success:
                     message.sent = True
                     message.sent_at = datetime.utcnow()
+                    logger.info(f"Successfully sent message {message.id} to user {message.user_id}")
                 else:
                     message.retry_count += 1
                     if message.retry_count >= message.max_retries:
                         message.error_message = "Max retries exceeded"
+                        logger.warning(f"Message {message.id} failed after {message.max_retries} retries")
                 
                 session.commit()
             
@@ -172,8 +179,41 @@ discord_messaging_service = DiscordMessagingService()
 
 def send_discord_notification(user_id, message_type, title, description, embed_data=None, priority='normal'):
     """Queue a Discord notification to be sent"""
-    # Discord message queuing removed - using direct bot messaging instead
-    return None
+    session = get_db_session()
+    try:
+        from models.database import DiscordMessage
+        import json
+        
+        # Convert embed_data to JSON string if it's a dict
+        embed_data_str = None
+        if embed_data:
+            if isinstance(embed_data, dict):
+                embed_data_str = json.dumps(embed_data)
+            else:
+                embed_data_str = str(embed_data)
+        
+        # Create new Discord message
+        discord_message = DiscordMessage(
+            user_id=str(user_id),
+            message_type=message_type,
+            title=title,
+            description=description,
+            embed_data=embed_data_str,
+            priority=priority
+        )
+        
+        session.add(discord_message)
+        session.commit()
+        
+        logger.info(f"Queued Discord message {discord_message.id} for user {user_id}: {title}")
+        return discord_message.id
+        
+    except Exception as e:
+        logger.error(f"Error queuing Discord message: {e}")
+        session.rollback()
+        return None
+    finally:
+        session.close()
 
 # Common notification templates
 def send_task_assignment_notification(user_id, task_title, task_description, deadline, priority='medium'):
@@ -257,3 +297,60 @@ def send_general_notification(user_id, title, message, notification_type='genera
     return send_discord_notification(
         user_id, notification_type, title, message, embed_data
     ) 
+
+async def notify_settings_update(message: str):
+    """Notify Discord bot that settings have been updated"""
+    try:
+        import discord
+        import asyncio
+        from datetime import datetime
+        
+        # This function can be called to trigger a settings reload
+        # For now, we'll just log it - in a production environment, 
+        # you might use Redis, database signals, or file watchers
+        logger.info(f"Settings update notification: {message}")
+        
+        # If you have a shared cache or message queue, you could:
+        # - Set a flag in Redis/database that the bot checks periodically
+        # - Use a file-based signal that the bot monitors
+        # - Send a webhook to the bot service
+        
+        # For simplicity, we'll create a simple flag file
+        import os
+        flag_file = 'settings_reload_required.flag'
+        with open(flag_file, 'w') as f:
+            f.write(f"{datetime.now().isoformat()}: {message}")
+        
+        logger.info("Created settings reload flag file for Discord bot")
+        
+    except Exception as e:
+        logger.error(f"Error notifying Discord bot of settings update: {e}")
+
+def notify_settings_update(message: str):
+    """Synchronous wrapper for settings update notification"""
+    try:
+        import asyncio
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        loop.run_until_complete(notify_settings_update_async(message))
+        loop.close()
+    except Exception as e:
+        logger.warning(f"Could not notify Discord bot of settings update: {e}")
+
+async def notify_settings_update_async(message: str):
+    """Async version of settings update notification"""
+    try:
+        from datetime import datetime
+        import os
+        
+        logger.info(f"Settings update notification: {message}")
+        
+        # Create a simple flag file that the Discord bot can monitor
+        flag_file = 'settings_reload_required.flag'
+        with open(flag_file, 'w') as f:
+            f.write(f"{datetime.now().isoformat()}: {message}")
+        
+        logger.info("Created settings reload flag file for Discord bot")
+        
+    except Exception as e:
+        logger.error(f"Error notifying Discord bot of settings update: {e}") 

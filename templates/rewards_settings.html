@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+
+{% block title %}Rewards Settings - Motion Modexys Employee Hub{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <!-- Header -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <div class="flex items-center space-x-3">
+                <a href="{{ url_for('rewards') }}" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                    </svg>
+                </a>
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-900">⚙️ Rewards Settings</h1>
+                    <p class="text-gray-600 mt-1">Configure reward system parameters and rules</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Form -->
+    <form method="POST" class="space-y-8">
+        <!-- Point System Settings -->
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h2 class="text-lg font-semibold text-gray-900">Point System Configuration</h2>
+            </div>
+            <div class="p-6 space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label for="task_completion_points" class="block text-sm font-medium text-gray-700 mb-2">
+                            Points for Task Completion
+                        </label>
+                        <input 
+                            type="number" 
+                            id="task_completion_points" 
+                            name="task_completion_points" 
+                            value="{{ settings.task_completion_points }}"
+                            min="1"
+                            max="100"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        >
+                        <p class="text-xs text-gray-500 mt-1">Base points awarded for completing a task</p>
+                    </div>
+
+                    <div>
+                        <label for="project_completion_bonus" class="block text-sm font-medium text-gray-700 mb-2">
+                            Project Completion Bonus
+                        </label>
+                        <input 
+                            type="number" 
+                            id="project_completion_bonus" 
+                            name="project_completion_bonus" 
+                            value="{{ settings.project_completion_bonus }}"
+                            min="0"
+                            max="500"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        >
+                        <p class="text-xs text-gray-500 mt-1">Bonus points for completing entire projects</p>
+                    </div>
+
+                    <div>
+                        <label for="high_priority_multiplier" class="block text-sm font-medium text-gray-700 mb-2">
+                            High Priority Task Multiplier
+                        </label>
+                        <select 
+                            id="high_priority_multiplier" 
+                            name="high_priority_multiplier"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        >
+                            <option value="1.5" {% if settings.high_priority_multiplier == 1.5 %}selected{% endif %}>1.5x</option>
+                            <option value="2.0" {% if settings.high_priority_multiplier == 2.0 %}selected{% endif %}>2.0x</option>
+                            <option value="2.5" {% if settings.high_priority_multiplier == 2.5 %}selected{% endif %}>2.5x</option>
+                            <option value="3.0" {% if settings.high_priority_multiplier == 3.0 %}selected{% endif %}>3.0x</option>
+                        </select>
+                        <p class="text-xs text-gray-500 mt-1">Point multiplier for high priority tasks</p>
+                    </div>
+
+                    <div>
+                        <label for="deadline_bonus" class="block text-sm font-medium text-gray-700 mb-2">
+                            Early Completion Bonus
+                        </label>
+                        <input 
+                            type="number" 
+                            id="deadline_bonus" 
+                            name="deadline_bonus" 
+                            value="{{ settings.deadline_bonus }}"
+                            min="0"
+                            max="50"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        >
+                        <p class="text-xs text-gray-500 mt-1">Bonus points for completing tasks before deadline</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reward Rules -->
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h2 class="text-lg font-semibold text-gray-900">Reward Rules</h2>
+            </div>
+            <div class="p-6 space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label for="min_points_required" class="block text-sm font-medium text-gray-700 mb-2">
+                            Minimum Points for Rewards
+                        </label>
+                        <input 
+                            type="number" 
+                            id="min_points_required" 
+                            name="min_points_required" 
+                            value="{{ settings.min_points_required }}"
+                            min="1"
+                            max="1000"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        >
+                        <p class="text-xs text-gray-500 mt-1">Minimum points required to create a reward</p>
+                    </div>
+
+                    <div>
+                        <label for="max_points_required" class="block text-sm font-medium text-gray-700 mb-2">
+                            Maximum Points for Rewards
+                        </label>
+                        <input 
+                            type="number" 
+                            id="max_points_required" 
+                            name="max_points_required" 
+                            value="{{ settings.max_points_required }}"
+                            min="100"
+                            max="10000"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        >
+                        <p class="text-xs text-gray-500 mt-1">Maximum points allowed for a single reward</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center">
+                    <input 
+                        type="checkbox" 
+                        id="auto_approve_rewards" 
+                        name="auto_approve_rewards" 
+                        {% if settings.auto_approve_rewards %}checked{% endif %}
+                        class="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                    >
+                    <label for="auto_approve_rewards" class="ml-2 text-sm text-gray-700">
+                        Auto-approve reward redemptions (no manual approval required)
+                    </label>
+                </div>
+
+                <div class="flex items-center">
+                    <input 
+                        type="checkbox" 
+                        id="allow_partial_redemption" 
+                        name="allow_partial_redemption"
+                        {% if settings.allow_partial_redemption %}checked{% endif %}
+                        class="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                    >
+                    <label for="allow_partial_redemption" class="ml-2 text-sm text-gray-700">
+                        Allow partial point redemption for expensive rewards
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notification Settings -->
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h2 class="text-lg font-semibold text-gray-900">Notification Settings</h2>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="flex items-center">
+                    <input 
+                        type="checkbox" 
+                        id="notify_points_earned" 
+                        name="notify_points_earned" 
+                        {% if settings.notify_points_earned %}checked{% endif %}
+                        class="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                    >
+                    <label for="notify_points_earned" class="ml-2 text-sm text-gray-700">
+                        Send Discord notifications when users earn points
+                    </label>
+                </div>
+
+                <div class="flex items-center">
+                    <input 
+                        type="checkbox" 
+                        id="notify_reward_redeemed" 
+                        name="notify_reward_redeemed" 
+                        {% if settings.notify_reward_redeemed %}checked{% endif %}
+                        class="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                    >
+                    <label for="notify_reward_redeemed" class="ml-2 text-sm text-gray-700">
+                        Send Discord notifications when rewards are redeemed
+                    </label>
+                </div>
+
+                <div class="flex items-center">
+                    <input 
+                        type="checkbox" 
+                        id="notify_new_rewards" 
+                        name="notify_new_rewards" 
+                        {% if settings.notify_new_rewards %}checked{% endif %}
+                        class="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                    >
+                    <label for="notify_new_rewards" class="ml-2 text-sm text-gray-700">
+                        Announce new rewards to all users
+                    </label>
+                </div>
+
+                <div class="flex items-center">
+                    <input 
+                        type="checkbox" 
+                        id="weekly_points_summary" 
+                        name="weekly_points_summary"
+                        {% if settings.weekly_points_summary %}checked{% endif %}
+                        class="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                    >
+                    <label for="weekly_points_summary" class="ml-2 text-sm text-gray-700">
+                        Send weekly points summary to users
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Level System -->
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h2 class="text-lg font-semibold text-gray-900">Level System</h2>
+            </div>
+            <div class="p-6 space-y-6">
+                <div class="flex items-center mb-4">
+                    <input 
+                        type="checkbox" 
+                        id="enable_levels" 
+                        name="enable_levels" 
+                        {% if settings.enable_levels %}checked{% endif %}
+                        class="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                    >
+                    <label for="enable_levels" class="ml-2 text-sm text-gray-700">
+                        Enable user levels based on points earned
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label for="points_per_level" class="block text-sm font-medium text-gray-700 mb-2">
+                            Points Required Per Level
+                        </label>
+                        <input 
+                            type="number" 
+                            id="points_per_level" 
+                            name="points_per_level" 
+                            value="{{ settings.points_per_level }}"
+                            min="50"
+                            max="500"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        >
+                        <p class="text-xs text-gray-500 mt-1">Points needed to advance to next level</p>
+                    </div>
+
+                    <div>
+                        <label for="max_level" class="block text-sm font-medium text-gray-700 mb-2">
+                            Maximum Level
+                        </label>
+                        <input 
+                            type="number" 
+                            id="max_level" 
+                            name="max_level" 
+                            value="{{ settings.max_level }}"
+                            min="5"
+                            max="100"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        >
+                        <p class="text-xs text-gray-500 mt-1">Highest level users can achieve</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Save Settings -->
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+            <div class="p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-medium text-gray-900">Save Configuration</h3>
+                        <p class="text-sm text-gray-600 mt-1">Changes will take effect immediately</p>
+                    </div>
+                    <div class="flex space-x-3">
+                        <a href="{{ url_for('rewards') }}" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+                            Cancel
+                        </a>
+                        <button type="submit" class="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition-colors">
+                            Save Settings
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <!-- Current Settings Info -->
+    <div class="bg-blue-50 border border-blue-200 rounded-lg p-6 mt-8">
+        <h3 class="text-lg font-medium text-blue-900 mb-4">💡 Settings Information</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div>
+                <h4 class="font-medium text-blue-800 mb-2">Point System Tips:</h4>
+                <ul class="list-disc list-inside space-y-1 text-blue-700">
+                    <li>Start with conservative point values</li>
+                    <li>Adjust multipliers based on team feedback</li>
+                    <li>Monitor point inflation over time</li>
+                    <li>Balance effort vs. reward appropriately</li>
+                </ul>
+            </div>
+            <div>
+                <h4 class="font-medium text-blue-800 mb-2">Reward Guidelines:</h4>
+                <ul class="list-disc list-inside space-y-1 text-blue-700">
+                    <li>Offer a variety of reward types</li>
+                    <li>Include both low and high-value rewards</li>
+                    <li>Consider non-monetary rewards</li>
+                    <li>Regular review and refresh rewards</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Form validation and interactivity
+document.querySelector('form').addEventListener('submit', function(e) {
+    const minPoints = parseInt(document.getElementById('min_points_required').value);
+    const maxPoints = parseInt(document.getElementById('max_points_required').value);
+    
+    if (minPoints >= maxPoints) {
+        alert('Maximum points must be greater than minimum points');
+        e.preventDefault();
+        return;
+    }
+    
+    const pointsPerLevel = parseInt(document.getElementById('points_per_level').value);
+    const maxLevel = parseInt(document.getElementById('max_level').value);
+    
+    if (pointsPerLevel * maxLevel > 10000) {
+        if (!confirm('This configuration allows users to earn a very high number of points. Continue?')) {
+            e.preventDefault();
+            return;
+        }
+    }
+});
+
+// Real-time validation
+document.getElementById('min_points_required').addEventListener('input', function() {
+    const minVal = parseInt(this.value);
+    const maxField = document.getElementById('max_points_required');
+    maxField.min = minVal + 50;
+});
+
+document.getElementById('max_points_required').addEventListener('input', function() {
+    const maxVal = parseInt(this.value);
+    const minField = document.getElementById('min_points_required');
+    minField.max = maxVal - 50;
+});
+</script>
+{% endblock %} 

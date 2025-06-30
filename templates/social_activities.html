@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+
+{% block title %}Social Activities Management{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+    <!-- Header Section -->
+    <div class="mb-8">
+        <div class="md:flex md:items-center md:justify-between">
+            <div class="flex-1 min-w-0">
+                <h1 class="text-3xl font-bold leading-tight text-gray-900 dark:text-white">
+                    🎉 Social Activities Management
+                </h1>
+                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    Manage social activities that users can send to each other using Discord commands
+                </p>
+            </div>
+            <div class="mt-4 flex md:mt-0 md:ml-4">
+                <button onclick="location.reload()" class="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors">
+                    <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                    Refresh
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-lg rounded-lg border dark:border-gray-700">
+            <div class="p-5">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <div class="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center">
+                            <span class="text-white font-bold">📤</span>
+                        </div>
+                    </div>
+                    <div class="ml-5 w-0 flex-1">
+                        <dl>
+                            <dt class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">
+                                Total Activities Sent
+                            </dt>
+                            <dd class="text-lg font-medium text-gray-900 dark:text-white">
+                                {{ stats.total_activities_sent }}
+                            </dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-lg rounded-lg border dark:border-gray-700">
+            <div class="p-5">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <div class="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center">
+                            <span class="text-white font-bold">💰</span>
+                        </div>
+                    </div>
+                    <div class="ml-5 w-0 flex-1">
+                        <dl>
+                            <dt class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">
+                                Total Points Spent
+                            </dt>
+                            <dd class="text-lg font-medium text-gray-900 dark:text-white">
+                                {{ stats.total_points_spent }}
+                            </dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-lg rounded-lg border dark:border-gray-700">
+            <div class="p-5">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <div class="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center">
+                            <span class="text-white font-bold">⭐</span>
+                        </div>
+                    </div>
+                    <div class="ml-5 w-0 flex-1">
+                        <dl>
+                            <dt class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">
+                                Most Popular Activity
+                            </dt>
+                            <dd class="text-lg font-medium text-gray-900 dark:text-white">
+                                {{ stats.most_popular_activity }}
+                            </dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-lg rounded-lg border dark:border-gray-700">
+            <div class="p-5">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <div class="w-8 h-8 bg-orange-500 rounded-md flex items-center justify-center">
+                            <span class="text-white font-bold">🔥</span>
+                        </div>
+                    </div>
+                    <div class="ml-5 w-0 flex-1">
+                        <dl>
+                            <dt class="text-sm font-medium text-gray-500 dark:text-gray-400 truncate">
+                                Popularity Count
+                            </dt>
+                            <dd class="text-lg font-medium text-gray-900 dark:text-white">
+                                {{ stats.popularity_count }}
+                            </dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <!-- Activities Management -->
+        <div class="lg:col-span-2">
+            <div class="bg-white dark:bg-gray-800 shadow-lg rounded-lg border dark:border-gray-700">
+                <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+                    <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
+                        🎁 Social Activities
+                    </h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                        Configure point costs and availability for each social activity
+                    </p>
+                </div>
+                <div class="px-6 py-4">
+                    {% if activities %}
+                    <div class="space-y-4">
+                        {% for activity in activities %}
+                        <div class="border dark:border-gray-600 rounded-lg p-4 bg-gray-50 dark:bg-gray-700/50">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-3">
+                                    <span class="text-2xl">{{ activity.emoji }}</span>
+                                    <div>
+                                        <h3 class="font-medium text-gray-900 dark:text-white">
+                                            {{ activity.display_name }}
+                                        </h3>
+                                        <p class="text-sm text-gray-500 dark:text-gray-400">
+                                            {{ activity.description }}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center space-x-4">
+                                    <!-- Points Cost -->
+                                    <div class="flex items-center space-x-2">
+                                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                                            Points:
+                                        </label>
+                                        <input 
+                                            type="number" 
+                                            min="0" 
+                                            max="100"
+                                            value="{{ activity.points_cost }}"
+                                            class="w-16 px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm text-center bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                                            onchange="updateActivityPoints({{ activity.id }}, this.value)"
+                                        />
+                                    </div>
+                                    
+                                    <!-- Status Toggle -->
+                                    <label class="inline-flex items-center">
+                                        <input 
+                                            type="checkbox" 
+                                            class="sr-only"
+                                            {% if activity.is_active %}checked{% endif %}
+                                            onchange="toggleActivity({{ activity.id }})"
+                                        />
+                                        <div class="relative">
+                                            <div class="block bg-gray-600 dark:bg-gray-500 w-14 h-8 rounded-full"></div>
+                                            <div class="dot absolute left-1 top-1 bg-white w-6 h-6 rounded-full transition transform
+                                                {% if activity.is_active %}translate-x-6 bg-green-400{% endif %}">
+                                            </div>
+                                        </div>
+                                    </label>
+                                    
+                                    <!-- Status Badge -->
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
+                                        {% if activity.is_active %}
+                                            bg-green-100 text-green-800 dark:bg-green-800 dark:text-green-100
+                                        {% else %}
+                                            bg-red-100 text-red-800 dark:bg-red-800 dark:text-red-100
+                                        {% endif %}">
+                                        {% if activity.is_active %}Active{% else %}Inactive{% endif %}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="text-center py-8">
+                        <span class="text-4xl">🎭</span>
+                        <h3 class="mt-2 text-sm font-medium text-gray-900 dark:text-white">No activities found</h3>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            Social activities will appear here once initialized
+                        </p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Activity Logs -->
+        <div class="lg:col-span-1">
+            <div class="bg-white dark:bg-gray-800 shadow-lg rounded-lg border dark:border-gray-700">
+                <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+                    <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
+                        📊 Recent Activity
+                    </h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                        Latest social activity transactions
+                    </p>
+                </div>
+                <div class="px-6 py-4 max-h-96 overflow-y-auto">
+                    {% if recent_logs %}
+                    <div class="space-y-3">
+                        {% for log in recent_logs %}
+                        <div class="flex items-start space-x-3 p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50">
+                            <div class="flex-shrink-0">
+                                <span class="text-lg">{{ log.activity.emoji if log.activity else '🎁' }}</span>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium text-gray-900 dark:text-white">
+                                    {{ log.sender_name }} → {{ log.recipient_name }}
+                                </p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">
+                                    {{ log.activity.display_name if log.activity else 'Unknown Activity' }} • {{ log.points_spent }} pts
+                                </p>
+                                <p class="text-xs text-gray-400 dark:text-gray-500">
+                                    {{ log.created_at.strftime('%b %d, %Y at %I:%M %p') }}
+                                </p>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="text-center py-8">
+                        <span class="text-4xl">📭</span>
+                        <h3 class="mt-2 text-sm font-medium text-gray-900 dark:text-white">No recent activity</h3>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            Social activity logs will appear here
+                        </p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="bg-white dark:bg-gray-800 shadow-lg rounded-lg border dark:border-gray-700 mt-6">
+                <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+                    <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
+                        ⚡ Quick Actions
+                    </h2>
+                </div>
+                <div class="px-6 py-4 space-y-3">
+                    <button 
+                        onclick="loadLeaderboard()" 
+                        class="w-full flex items-center justify-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+                    >
+                        <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                        </svg>
+                        View Leaderboard
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Update activity points
+function updateActivityPoints(activityId, newPoints) {
+    fetch(`/api/social-activities/${activityId}/update`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            points_cost: parseInt(newPoints)
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(`✅ ${data.message}`);
+        } else {
+            alert(`❌ ${data.error || 'Failed to update points'}`);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('❌ Network error occurred');
+    });
+}
+
+// Toggle activity status
+function toggleActivity(activityId) {
+    fetch(`/api/social-activities/${activityId}/toggle`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(`✅ ${data.message}`);
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            alert(`❌ ${data.error || 'Failed to toggle activity'}`);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('❌ Network error occurred');
+    });
+}
+
+// Load leaderboard
+function loadLeaderboard() {
+    fetch('/api/social-activities/leaderboard')
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            let message = '🏆 Social Activities Leaderboard:\n\n';
+            
+            if (data.top_senders && data.top_senders.length > 0) {
+                message += '📤 Top Senders:\n';
+                data.top_senders.forEach((sender, index) => {
+                    const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`;
+                    message += `${medal} ${sender.user_name} - ${sender.activities_sent} activities (${sender.points_spent} pts)\n`;
+                });
+            }
+            
+            if (data.top_receivers && data.top_receivers.length > 0) {
+                message += '\n📥 Top Receivers:\n';
+                data.top_receivers.forEach((receiver, index) => {
+                    const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`;
+                    message += `${medal} ${receiver.user_name} - ${receiver.activities_received} received\n`;
+                });
+            }
+            
+            alert(message);
+        } else {
+            alert('❌ Failed to load leaderboard');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('❌ Network error occurred');
+    });
+}
+</script>
+{% endblock %}

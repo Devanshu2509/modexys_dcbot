@@ -5,6 +5,13 @@
 <div class="flex justify-between flex-wrap md:flex-nowrap items-center pt-3 pb-2 mb-3 border-b border-gray-200">
     <h1 class="text-3xl font-bold text-gray-900">Edit Employee: {{ employee.name }}</h1>
     <div class="flex space-x-2 mb-2 md:mb-0">
+        <a href="{{ url_for('view_employee', employee_id=employee.id) }}" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+            </svg>
+            <span>View Profile</span>
+        </a>
         <a href="{{ url_for('employees') }}" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
@@ -14,40 +21,201 @@
     </div>
 </div>
 
-<div class="max-w-4xl mx-auto">
+<div class="max-w-6xl mx-auto">
+    <!-- Profile Completion Progress -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6">
+        <div class="px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-900">Profile Completion</h3>
+                    <p class="text-sm text-gray-600">Complete all fields for a comprehensive employee profile</p>
+                </div>
+                <div class="text-right">
+                    <div class="text-2xl font-bold text-blue-600">{{ employee.profile_completion_percentage or 0 }}%</div>
+                    <div class="text-sm text-gray-500">Complete</div>
+                </div>
+            </div>
+            <div class="mt-4">
+                <div class="w-full bg-gray-200 rounded-full h-2">
+                    <div class="bg-blue-600 h-2 rounded-full" style="width: {{ employee.profile_completion_percentage or 0 }}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabbed Form Interface -->
     <div class="bg-white rounded-lg shadow-sm border border-gray-200">
-        <div class="px-6 py-4 border-b border-gray-200">
-            <h3 class="text-lg font-semibold text-gray-900">Employee Information</h3>
-            <p class="text-sm text-gray-600 mt-1">Update the employee details below</p>
+        <!-- Tab Navigation -->
+        <div class="border-b border-gray-200">
+            <nav class="flex space-x-8 px-6" aria-label="Tabs">
+                <button class="tab-button py-4 px-1 border-b-2 border-blue-500 font-medium text-sm text-blue-600" data-tab="basic">
+                    Basic Information
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="personal">
+                    Personal Details
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="address">
+                    Address Information
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="banking">
+                    Banking & IDs
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="professional">
+                    Professional
+                </button>
+                <button class="tab-button py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300" data-tab="education">
+                    Education & Skills
+                </button>
+            </nav>
         </div>
         
         <form method="POST" class="px-6 py-6">
+            <!-- Basic Information Tab -->
+            <div id="basic-tab" class="tab-content">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Basic Information</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- Basic Information -->
-                <div class="space-y-4">
-                    <h4 class="text-md font-medium text-gray-900 mb-4">Basic Information</h4>
-                    
                     {{ text_field('name', 'Full Name', employee.name, 'Enter employee full name', required=true) }}
-                    
                     {{ email_field('email', 'Email Address', employee.email, 'employee@company.com', required=true) }}
-                    
+                    {{ text_field('employee_id', 'Employee ID', employee.employee_id or '', 'Company employee ID (e.g., EMP001)') }}
+                    {{ text_field('phone_number', 'Phone Number', employee.phone_number or '', '+91 98765 43210', required=true) }}
                     {{ text_field('discord_id', 'Discord ID', employee.discord_id or '', 'Optional - for Discord integration') }}
-                    
                     {{ date_field('join_date', 'Join Date', employee.join_date.strftime('%Y-%m-%d') if employee.join_date else '', required=true) }}
-                    
                     {{ date_field('birth_date', 'Birth Date', employee.birth_date.strftime('%Y-%m-%d') if employee.birth_date else '') }}
+                    
+                    <!-- Role Selection with Permissions -->
+                            <div class="space-y-1">
+                                <label class="block text-sm font-medium text-gray-700">Role</label>
+                        {% if current_user.role == 'admin' %}
+                            <select name="role" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" required>
+                                <option value="employee" {{ 'selected' if employee.role == 'employee' else '' }}>Employee</option>
+                                <option value="hr" {{ 'selected' if employee.role == 'hr' else '' }}>HR</option>
+                                <option value="manager" {{ 'selected' if employee.role == 'manager' else '' }}>Manager</option>
+                                <option value="admin" {{ 'selected' if employee.role == 'admin' else '' }}>Admin</option>
+                            </select>
+                        {% else %}
+                            <input type="text" value="{{ employee.role|title }}" readonly class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-600">
+                            <input type="hidden" name="role" value="{{ employee.role }}">
+                            <p class="text-xs text-red-600">You cannot modify this user's role.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Personal Details Tab -->
+            <div id="personal-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Personal Details</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {{ select_field('gender', 'Gender', [
+                        {'value': 'Male', 'text': 'Male'},
+                        {'value': 'Female', 'text': 'Female'},
+                        {'value': 'Other', 'text': 'Other'},
+                        {'value': 'Prefer not to say', 'text': 'Prefer not to say'}
+                    ], employee.gender or '') }}
+                    
+                    {{ select_field('marital_status', 'Marital Status', [
+                        {'value': 'Single', 'text': 'Single'},
+                        {'value': 'Married', 'text': 'Married'},
+                        {'value': 'Divorced', 'text': 'Divorced'},
+                        {'value': 'Widowed', 'text': 'Widowed'}
+                    ], employee.marital_status or '') }}
+                    
+                    {{ text_field('nationality', 'Nationality', employee.nationality or '', 'e.g., Indian, American') }}
+                    
+                    {{ select_field('blood_group', 'Blood Group', [
+                        {'value': 'A+', 'text': 'A+'},
+                        {'value': 'A-', 'text': 'A-'},
+                        {'value': 'B+', 'text': 'B+'},
+                        {'value': 'B-', 'text': 'B-'},
+                        {'value': 'AB+', 'text': 'AB+'},
+                        {'value': 'AB-', 'text': 'AB-'},
+                        {'value': 'O+', 'text': 'O+'},
+                        {'value': 'O-', 'text': 'O-'}
+                    ], employee.blood_group or '') }}
+                    
+                    {{ text_field('emergency_contact_name', 'Emergency Contact Name', employee.emergency_contact_name or '', 'Full name of emergency contact') }}
+                    {{ text_field('emergency_contact_phone', 'Emergency Contact Phone', employee.emergency_contact_phone or '', '+91 98765 43210') }}
+                    {{ text_field('emergency_contact_relation', 'Relationship', employee.emergency_contact_relation or '', 'e.g., Father, Mother, Spouse') }}
+                    
+                    <div class="space-y-1">
+                        <label class="block text-sm font-medium text-gray-700">Medical Conditions (Optional)</label>
+                        <textarea name="medical_conditions" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Any medical conditions or allergies">{{ employee.medical_conditions or '' }}</textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Address Information Tab -->
+            <div id="address-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Address Information</h3>
+                
+                <!-- Current Address -->
+                <div class="mb-8">
+                    <h4 class="text-md font-medium text-gray-900 mb-4">Current Address</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {{ text_field('current_address_line1', 'Address Line 1', employee.current_address_line1 or '', 'Street address, building name', required=true) }}
+                        {{ text_field('current_address_line2', 'Address Line 2', employee.current_address_line2 or '', 'Apartment, suite, unit (optional)') }}
+                        {{ text_field('current_city', 'City', employee.current_city or '', 'City name', required=true) }}
+                        {{ text_field('current_state', 'State/Province', employee.current_state or '', 'State or province', required=true) }}
+                        {{ text_field('current_country', 'Country', employee.current_country or '', 'Country name', required=true) }}
+                        {{ text_field('current_postal_code', 'Postal Code', employee.current_postal_code or '', '123456') }}
+                    </div>
                 </div>
                 
-                <!-- Work Information -->
-                <div class="space-y-4">
-                    <h4 class="text-md font-medium text-gray-900 mb-4">Work Information</h4>
-                    
-                    {{ select_field('role', 'Role', [
-                        {'value': 'employee', 'text': 'Employee'},
-                        {'value': 'hr', 'text': 'HR'},
-                        {'value': 'management', 'text': 'Management'},
-                        {'value': 'admin', 'text': 'Admin'}
-                    ], employee.role or '', required=true) }}
+                <!-- Same as Current Address Checkbox -->
+                <div class="mb-6">
+                    <label class="flex items-center">
+                        <input type="checkbox" name="same_as_current_address" id="sameAsCurrentAddress" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500" {{ 'checked' if employee.same_as_current_address else '' }}>
+                        <span class="ml-2 text-sm text-gray-700">Permanent address is same as current address</span>
+                    </label>
+                </div>
+                
+                <!-- Permanent Address -->
+                <div id="permanentAddressSection" class="{{ 'hidden' if employee.same_as_current_address else '' }}">
+                    <h4 class="text-md font-medium text-gray-900 mb-4">Permanent Address</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {{ text_field('permanent_address_line1', 'Address Line 1', employee.permanent_address_line1 or '', 'Street address, building name') }}
+                        {{ text_field('permanent_address_line2', 'Address Line 2', employee.permanent_address_line2 or '', 'Apartment, suite, unit (optional)') }}
+                        {{ text_field('permanent_city', 'City', employee.permanent_city or '', 'City name') }}
+                        {{ text_field('permanent_state', 'State/Province', employee.permanent_state or '', 'State or province') }}
+                        {{ text_field('permanent_country', 'Country', employee.permanent_country or '', 'Country name') }}
+                        {{ text_field('permanent_postal_code', 'Postal Code', employee.permanent_postal_code or '', '123456') }}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Banking & IDs Tab -->
+            <div id="banking-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Banking & Government IDs</h3>
+                
+                <!-- Banking Information -->
+                <div class="mb-8">
+                    <h4 class="text-md font-medium text-gray-900 mb-4">Banking Information</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {{ text_field('bank_name', 'Bank Name', employee.bank_name or '', 'e.g., State Bank of India', required=true) }}
+                        {{ text_field('bank_account_number', 'Account Number', employee.bank_account_number or '', 'Bank account number', required=true) }}
+                        {{ text_field('bank_account_holder_name', 'Account Holder Name', employee.bank_account_holder_name or '', 'Name as per bank records') }}
+                        {{ text_field('ifsc_code', 'IFSC Code', employee.ifsc_code or '', 'e.g., SBIN0001234', required=true) }}
+                        {{ text_field('branch_name', 'Branch Name', employee.branch_name or '', 'Bank branch name') }}
+                    </div>
+                </div>
+                
+                <!-- Government IDs -->
+                <div>
+                    <h4 class="text-md font-medium text-gray-900 mb-4">Government IDs</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {{ text_field('aadhar_number', 'Aadhar Number', employee.aadhar_number or '', '1234 5678 9012', required=true) }}
+                        {{ text_field('pan_number', 'PAN Number', employee.pan_number or '', 'ABCDE1234F', required=true) }}
+                        {{ text_field('passport_number', 'Passport Number', employee.passport_number or '', 'A1234567 (optional)') }}
+                        {{ text_field('driving_license_number', 'Driving License', employee.driving_license_number or '', 'DL123456789 (optional)') }}
+                        {{ text_field('voter_id_number', 'Voter ID', employee.voter_id_number or '', 'ABC1234567 (optional)') }}
+                    </div>
+                </div>
+                        </div>
+
+            <!-- Professional Tab -->
+            <div id="professional-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Professional Information</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {{ text_field('designation', 'Job Title/Designation', employee.designation or '', 'e.g., Software Engineer, Manager') }}
                     
                     {{ select_field('department', 'Department', [
                         'IT',
@@ -60,62 +228,78 @@
                         'Management'
                     ], employee.department or '', required=true) }}
                     
+                    {{ select_field('employee_type', 'Employment Type', [
+                        {'value': 'full_time', 'text': 'Full Time'},
+                        {'value': 'part_time', 'text': 'Part Time'},
+                        {'value': 'contract', 'text': 'Contract'},
+                        {'value': 'intern', 'text': 'Intern'}
+                    ], employee.employee_type or 'full_time') }}
+                    
+                    <div class="space-y-1">
+                        <label class="block text-sm font-medium text-gray-700">Reporting Manager</label>
+                        <select name="reporting_manager_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">Select Manager</option>
+                            {% for manager in managers %}
+                            <option value="{{ manager.discord_id }}" {{ 'selected' if employee.reporting_manager_id == manager.discord_id else '' }}>
+                                {{ manager.name }} ({{ manager.role|title }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    {{ text_field('work_location', 'Work Location', employee.work_location or '', 'e.g., Mumbai Office, Remote') }}
+                    {{ number_field('probation_period_months', 'Probation Period (Months)', employee.probation_period_months or '', 'e.g., 6', min='0', max='24') }}
+                    {{ date_field('confirmation_date', 'Confirmation Date', employee.confirmation_date.strftime('%Y-%m-%d') if employee.confirmation_date else '') }}
+                    
                     {% if current_user.role in ['admin', 'hr'] %}
-                    {{ number_field('salary', 'Salary', employee.salary or '', 'Enter monthly salary', min='0', step='0.01') }}
+                    {{ number_field('salary', 'Annual Salary', employee.salary or '', 'Enter annual salary', min='0', step='0.01') }}
                     {% endif %}
                 </div>
             </div>
             
-            <!-- Employee Stats -->
-            <div class="mt-8 p-4 bg-gray-50 rounded-lg">
-                <h4 class="text-sm font-medium text-gray-900 mb-3">Employee Statistics</h4>
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-                    <div>
-                        <div class="text-lg font-semibold text-gray-900">{{ employee.id }}</div>
-                        <div class="text-xs text-gray-500">Employee ID</div>
+            <!-- Education & Skills Tab -->
+            <div id="education-tab" class="tab-content hidden">
+                <h3 class="text-lg font-semibold text-gray-900 mb-6">Education & Skills</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {{ select_field('highest_qualification', 'Highest Qualification', [
+                        {'value': 'High School', 'text': 'High School'},
+                        {'value': 'Diploma', 'text': 'Diploma'},
+                        {'value': 'Bachelor\'s Degree', 'text': 'Bachelor\'s Degree'},
+                        {'value': 'Master\'s Degree', 'text': 'Master\'s Degree'},
+                        {'value': 'PhD', 'text': 'PhD'},
+                        {'value': 'Other', 'text': 'Other'}
+                    ], employee.highest_qualification or '') }}
+                    
+                    {{ text_field('university_college', 'University/College', employee.university_college or '', 'Name of educational institution') }}
+                    {{ number_field('graduation_year', 'Graduation Year', employee.graduation_year or '', 'e.g., 2020', min='1950', max='2030') }}
+                    {{ text_field('specialization', 'Field of Study', employee.specialization or '', 'e.g., Computer Science, MBA') }}
+                    {{ number_field('previous_experience_years', 'Previous Experience (Years)', employee.previous_experience_years or '', 'Years of experience before joining', min='0', step='0.5') }}
+                    
+                    <div class="space-y-1">
+                        <label class="block text-sm font-medium text-gray-700">Skills</label>
+                        <textarea name="skills" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Enter skills separated by commas (e.g., Python, JavaScript, Project Management)">{{ ', '.join(employee.get_skills_list()) if employee.get_skills_list() else '' }}</textarea>
+                        <p class="text-xs text-gray-500">Separate multiple skills with commas</p>
                     </div>
-                    <div>
-                        <div class="text-lg font-semibold text-gray-900">
-                            {% if employee.join_date %}
-                            {{ ((today - employee.join_date).days / 365.25) | round(1) }} years
-                            {% else %}
-                            N/A
-                            {% endif %}
-                        </div>
-                        <div class="text-xs text-gray-500">Tenure</div>
-                    </div>
-                    <div>
-                        <div class="text-lg font-semibold text-gray-900">
-                            {% if employee.discord_id %}
-                            <span class="text-green-600">✓</span>
-                            {% else %}
-                            <span class="text-red-600">✗</span>
-                            {% endif %}
-                        </div>
-                        <div class="text-xs text-gray-500">Discord Linked</div>
-                    </div>
-                    <div>
-                        <div class="text-lg font-semibold text-gray-900">Active</div>
-                        <div class="text-xs text-gray-500">Status</div>
+                    
+                    <div class="space-y-1">
+                        <label class="block text-sm font-medium text-gray-700">Certifications</label>
+                        <textarea name="certifications" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Enter certifications separated by commas (e.g., AWS Certified, PMP, Scrum Master)">{{ ', '.join(employee.get_certifications_list()) if employee.get_certifications_list() else '' }}</textarea>
+                        <p class="text-xs text-gray-500">Separate multiple certifications with commas</p>
                     </div>
                 </div>
             </div>
             
-            <!-- Warning Notice -->
-            <div class="mt-6 p-4 bg-yellow-50 rounded-lg">
-                <div class="flex">
-                    <svg class="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
-                    </svg>
-                    <div class="ml-3">
-                        <h4 class="text-sm font-medium text-yellow-800">Important Notice</h4>
-                        <p class="text-sm text-yellow-700 mt-1">
-                            Changing employee role or department may affect their access permissions and system visibility.
-                            Please ensure the employee is notified of any significant changes.
-                        </p>
-                    </div>
+            <!-- Admin Status Control -->
+            {% if current_user.role == 'admin' %}
+            <div class="mt-8 p-4 bg-red-50 rounded-lg border border-red-200">
+                <h4 class="text-md font-medium text-red-900 mb-3">Admin Controls</h4>
+                <div class="flex items-center">
+                    <input type="checkbox" name="is_active" id="isActive" class="rounded border-gray-300 text-red-600 focus:ring-red-500" {{ 'checked' if employee.is_active else '' }}>
+                    <label for="isActive" class="ml-2 text-sm text-red-700">Employee is active</label>
                 </div>
+                <p class="text-xs text-red-600 mt-1">Unchecking this will deactivate the employee account</p>
             </div>
+            {% endif %}
             
             <!-- Form Actions -->
             <div class="flex justify-end space-x-3 mt-8 pt-6 border-t border-gray-200">
@@ -134,14 +318,49 @@
 
 {% block scripts %}
 <script>
-// Form validation
+// Tab functionality
+document.querySelectorAll('.tab-button').forEach(button => {
+    button.addEventListener('click', function() {
+        const targetTab = this.getAttribute('data-tab');
+        
+        // Update button states
+        document.querySelectorAll('.tab-button').forEach(btn => {
+            btn.classList.remove('border-blue-500', 'text-blue-600');
+            btn.classList.add('border-transparent', 'text-gray-500');
+        });
+        this.classList.remove('border-transparent', 'text-gray-500');
+        this.classList.add('border-blue-500', 'text-blue-600');
+        
+        // Update tab content
+        document.querySelectorAll('.tab-content').forEach(content => {
+            content.classList.add('hidden');
+        });
+        document.getElementById(targetTab + '-tab').classList.remove('hidden');
+    });
+});
+
+// Same as current address functionality
+document.getElementById('sameAsCurrentAddress').addEventListener('change', function() {
+    const permanentSection = document.getElementById('permanentAddressSection');
+    if (this.checked) {
+        permanentSection.classList.add('hidden');
+    } else {
+        permanentSection.classList.remove('hidden');
+    }
+});
+
+// Form validation and submission
 document.querySelector('form').addEventListener('submit', function(e) {
+    console.log('Form submission attempted');
+    
     const requiredFields = this.querySelectorAll('[required]');
     let isValid = true;
+    let missingFields = [];
     
     requiredFields.forEach(field => {
         if (!field.value.trim()) {
             field.classList.add('border-red-500');
+            missingFields.push(field.name || field.id);
             isValid = false;
         } else {
             field.classList.remove('border-red-500');
@@ -150,8 +369,35 @@ document.querySelector('form').addEventListener('submit', function(e) {
     
     if (!isValid) {
         e.preventDefault();
-        alert('Please fill in all required fields.');
+        console.log('Form validation failed. Missing fields:', missingFields);
+        alert('Please fill in all required fields: ' + missingFields.join(', '));
+        // Switch to the first tab with errors
+        const firstErrorField = this.querySelector('[required].border-red-500');
+        if (firstErrorField) {
+            const tabContent = firstErrorField.closest('.tab-content');
+            if (tabContent) {
+                const tabId = tabContent.id.replace('-tab', '');
+                document.querySelector(`[data-tab="${tabId}"]`).click();
+            }
+        }
+        return false;
     }
+    
+    console.log('Form validation passed, submitting form');
+    
+    // Add loading state to submit button
+    const submitBtn = this.querySelector('button[type="submit"]');
+    const originalText = submitBtn.textContent;
+    submitBtn.textContent = 'Updating...';
+    submitBtn.disabled = true;
+    
+    // Restore button state after a delay if form doesn't redirect
+    setTimeout(() => {
+        if (submitBtn) {
+            submitBtn.textContent = originalText;
+            submitBtn.disabled = false;
+        }
+    }, 5000);
 });
 
 // Email validation
@@ -168,27 +414,87 @@ document.querySelector('input[name="email"]').addEventListener('blur', function(
     }
 });
 
-// Salary field formatting
-const salaryField = document.querySelector('input[name="salary"]');
-if (salaryField) {
-    salaryField.addEventListener('blur', function() {
-        if (this.value) {
-            this.value = parseFloat(this.value).toFixed(2);
+// Phone number validation
+document.querySelector('input[name="phone_number"]').addEventListener('blur', function() {
+    const phone = this.value;
+    const phoneRegex = /^[\+]?[1-9][\d]{0,15}$/;
+    
+    if (phone && !phoneRegex.test(phone.replace(/\s/g, ''))) {
+        this.classList.add('border-red-500');
+        this.setCustomValidity('Please enter a valid phone number');
+    } else {
+        this.classList.remove('border-red-500');
+        this.setCustomValidity('');
         }
     });
-}
 
-// Warn about role changes
-const roleField = document.querySelector('select[name="role"]');
-const originalRole = '{{ employee.role }}';
-roleField.addEventListener('change', function() {
-    if (this.value !== originalRole && originalRole) {
-        if (confirm('Changing the employee role will affect their system permissions. Do you want to continue?')) {
-            // Continue with change
-        } else {
-            this.value = originalRole;
-        }
+// PAN number validation
+document.querySelector('input[name="pan_number"]').addEventListener('blur', function() {
+    const pan = this.value.toUpperCase();
+    const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+    
+    if (pan && !panRegex.test(pan)) {
+        this.classList.add('border-red-500');
+        this.setCustomValidity('Please enter a valid PAN number (e.g., ABCDE1234F)');
+    } else {
+        this.classList.remove('border-red-500');
+        this.setCustomValidity('');
+        this.value = pan; // Convert to uppercase
     }
 });
+
+// Aadhar number validation
+document.querySelector('input[name="aadhar_number"]').addEventListener('blur', function() {
+    const aadhar = this.value.replace(/\s/g, '');
+    const aadharRegex = /^[0-9]{12}$/;
+    
+    if (aadhar && !aadharRegex.test(aadhar)) {
+        this.classList.add('border-red-500');
+        this.setCustomValidity('Please enter a valid 12-digit Aadhar number');
+        } else {
+        this.classList.remove('border-red-500');
+        this.setCustomValidity('');
+    }
+});
+
+// IFSC code validation
+document.querySelector('input[name="ifsc_code"]').addEventListener('blur', function() {
+    const ifsc = this.value.toUpperCase();
+    const ifscRegex = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+    
+    if (ifsc && !ifscRegex.test(ifsc)) {
+        this.classList.add('border-red-500');
+        this.setCustomValidity('Please enter a valid IFSC code (e.g., SBIN0001234)');
+    } else {
+        this.classList.remove('border-red-500');
+        this.setCustomValidity('');
+        this.value = ifsc; // Convert to uppercase
+    }
+});
+
+// Auto-calculate profile completion
+function updateProfileCompletion() {
+    const requiredFields = document.querySelectorAll('[required]');
+    const totalRequired = requiredFields.length;
+    let completed = 0;
+    
+    requiredFields.forEach(field => {
+        if (field.value.trim()) {
+            completed++;
+        }
+    });
+    
+    const percentage = Math.round((completed / totalRequired) * 100);
+    document.querySelector('.text-2xl.font-bold.text-blue-600').textContent = percentage + '%';
+    document.querySelector('.bg-blue-600.h-2.rounded-full').style.width = percentage + '%';
+}
+
+// Update completion on field changes
+document.querySelectorAll('input, select, textarea').forEach(field => {
+    field.addEventListener('input', updateProfileCompletion);
+});
+
+// Initial calculation
+updateProfileCompletion();
 </script>
 {% endblock %} 

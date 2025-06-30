@@ -1,0 +1,450 @@
+{% extends "base.html" %}
+
+{% block title %}Audit Logs{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-8">
+    <div>
+        <h1 class="text-3xl font-bold text-gray-900">System Audit Logs</h1>
+        <p class="text-gray-600 mt-1">Monitor system activities and security events</p>
+    </div>
+    <div class="flex space-x-3">
+        <button type="button" onclick="exportLogs()" class="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 bg-white rounded-lg hover:bg-gray-50 font-medium transition-colors">
+            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            Export Logs
+        </button>
+        <button type="button" onclick="refreshLogs()" class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors">
+            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            Refresh
+        </button>
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+    <div class="bg-white rounded-xl p-6 border border-blue-200 hover-scale shadow-sm">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-blue-600 text-sm font-medium uppercase tracking-wide">Total Activities</p>
+                <p class="text-3xl font-bold text-gray-800">{{ total_activities_count }}</p>
+            </div>
+            <div class="bg-blue-100 p-3 rounded-lg">
+                <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    
+    <div class="bg-white rounded-xl p-6 border border-green-200 hover-scale shadow-sm">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-green-600 text-sm font-medium uppercase tracking-wide">Today's Logins</p>
+                <p class="text-3xl font-bold text-gray-800">{{ todays_logins_count }}</p>
+            </div>
+            <div class="bg-green-100 p-3 rounded-lg">
+                <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    
+    <div class="bg-white rounded-xl p-6 border border-yellow-200 hover-scale shadow-sm">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-yellow-600 text-sm font-medium uppercase tracking-wide">Failed Attempts</p>
+                <p class="text-3xl font-bold text-gray-800">{{ failed_attempts_count }}</p>
+            </div>
+            <div class="bg-yellow-100 p-3 rounded-lg">
+                <svg class="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    
+    <div class="bg-white rounded-xl p-6 border border-red-200 hover-scale shadow-sm">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-red-600 text-sm font-medium uppercase tracking-wide">Security Alerts</p>
+                <p class="text-3xl font-bold text-gray-800">{{ security_alerts_count }}</p>
+            </div>
+            <div class="bg-red-100 p-3 rounded-lg">
+                <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters and Search -->
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
+        <div class="md:col-span-2">
+            <input type="text" id="searchLogs" placeholder="Search activities..." 
+                   class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+        </div>
+        <div>
+            <select id="actionFilter" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <option value="">All Actions</option>
+                <option value="login">Login</option>
+                <option value="logout">Logout</option>
+                <option value="create">Create</option>
+                <option value="update">Update</option>
+                <option value="delete">Delete</option>
+                <option value="view">View</option>
+            </select>
+        </div>
+        <div>
+            <select id="resourceFilter" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <option value="">All Resources</option>
+                <option value="employee">Employee</option>
+                <option value="task">Task</option>
+                <option value="project">Project</option>
+                <option value="leave">Leave</option>
+                <option value="payroll">Payroll</option>
+            </select>
+        </div>
+        <div>
+            <input type="date" id="dateFilter" 
+                   class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+        </div>
+        <div>
+            <button onclick="clearFilters()" class="w-full px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center justify-center space-x-2 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+                <span>Clear</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Audit Logs and Login Activities -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- System Audit Logs -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                <svg class="w-5 h-5 text-blue-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+                System Activities
+            </h3>
+            <span class="text-sm text-gray-500">{{ audit_logs|length }} entries</span>
+        </div>
+        <div class="p-6">
+            {% if audit_logs %}
+                <div class="space-y-3 max-h-96 overflow-y-auto" id="auditLogsList">
+                    {% for log in audit_logs %}
+                    <div class="p-4 bg-gray-50 rounded-lg border border-gray-100 hover:shadow-sm transition-shadow cursor-pointer" 
+                         onclick="showLogDetails({{ log.id }})">
+                        <div class="flex justify-between items-start">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center space-x-2 mb-1">
+                                    <span class="px-2 py-1 text-xs font-medium rounded-full
+                                        {% if log.action_type == 'login' %}bg-green-100 text-green-800
+                                        {% elif log.action_type == 'logout' %}bg-gray-100 text-gray-800
+                                        {% elif log.action_type == 'create' %}bg-blue-100 text-blue-800
+                                        {% elif log.action_type == 'update' %}bg-yellow-100 text-yellow-800
+                                        {% elif log.action_type == 'delete' %}bg-red-100 text-red-800
+                                        {% else %}bg-purple-100 text-purple-800{% endif %}">
+                                        {{ log.action_type.title() }}
+                                    </span>
+                                    <span class="text-xs text-gray-500">{{ log.resource_type or 'System' }}</span>
+                                </div>
+                                <h4 class="font-medium text-gray-900 text-sm">{{ log.user_name or 'System' }}</h4>
+                                <p class="text-xs text-gray-600 mt-1">{{ log.changes_summary or 'No description' }}</p>
+                                <div class="flex items-center space-x-4 mt-2 text-xs text-gray-500">
+                                    <span class="flex items-center">
+                                        <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                        </svg>
+                                        {{ log.timestamp.strftime('%Y-%m-%d %H:%M') }}
+                                    </span>
+                                    {% if log.ip_address %}
+                                    <span class="flex items-center">
+                                        <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9v-9m0-9v9"/>
+                                        </svg>
+                                        {{ log.ip_address }}
+                                    </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="ml-3 flex flex-col items-end">
+                                {% if log.is_suspicious %}
+                                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800 mb-1">
+                                    <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+                                    </svg>
+                                    Alert
+                                </span>
+                                {% endif %}
+                                <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center py-8">
+                    <svg class="w-16 h-16 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
+                    <p class="text-gray-500 mt-2">No audit logs found</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- Login Activities -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                <svg class="w-5 h-5 text-green-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
+                </svg>
+                Login Activities
+            </h3>
+            <span class="text-sm text-gray-500">{{ login_logs|length }} sessions</span>
+        </div>
+        <div class="p-6">
+            {% if login_logs %}
+                <div class="space-y-3 max-h-96 overflow-y-auto">
+                    {% for login in login_logs %}
+                    <div class="p-4 bg-gray-50 rounded-lg border border-gray-100 hover:shadow-sm transition-shadow">
+                        <div class="flex justify-between items-start">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center space-x-2 mb-1">
+                                    {% if login.success %}
+                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                        <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4"/>
+                                        </svg>
+                                        Success
+                                    </span>
+                                    {% else %}
+                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                        <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                        </svg>
+                                        Failed
+                                    </span>
+                                    {% endif %}
+                                    {% if login.is_suspicious %}
+                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                        <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01"/>
+                                        </svg>
+                                        Suspicious
+                                    </span>
+                                    {% endif %}
+                                </div>
+                                <h4 class="font-medium text-gray-900 text-sm">{{ login.user_display_name or 'Unknown User' }}</h4>
+                                <div class="flex items-center space-x-4 mt-2 text-xs text-gray-500">
+                                    <span class="flex items-center">
+                                        <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                        </svg>
+                                        {{ login.login_time.strftime('%Y-%m-%d %H:%M') }}
+                                    </span>
+                                    <span class="flex items-center">
+                                        <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9v-9m0-9v9"/>
+                                        </svg>
+                                        {{ login.ip_address or 'Unknown IP' }}
+                                    </span>
+                                </div>
+                                {% if login.location_display != 'Unknown' %}
+                                <p class="text-xs text-gray-500 mt-1 flex items-center">
+                                    <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                    </svg>
+                                    {{ login.location_display }}
+                                </p>
+                                {% endif %}
+                            </div>
+                            <div class="ml-3 text-right">
+                                {% if login.device_display != 'Unknown Device' %}
+                                <p class="text-xs text-gray-500">{{ login.device_display[:20] }}{% if login.device_display|length > 20 %}...{% endif %}</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center py-8">
+                    <svg class="w-16 h-16 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
+                    </svg>
+                    <p class="text-gray-500 mt-2">No login activities found</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Log Details Modal -->
+<div id="logDetailsModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-screen overflow-y-auto">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900">Activity Details</h3>
+            <button onclick="hideLogDetails()" class="text-gray-400 hover:text-gray-600">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+        
+        <div class="p-6" id="logDetailsContent">
+            <!-- Content will be loaded via JavaScript -->
+            <div class="flex items-center justify-center py-8">
+                <svg class="animate-spin h-8 w-8 text-blue-600" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function exportLogs() {
+    // Implementation for exporting logs
+    window.location.href = '{{ url_for("export_audit_logs") }}';
+}
+
+function refreshLogs() {
+    location.reload();
+}
+
+function clearFilters() {
+    document.getElementById('searchLogs').value = '';
+    document.getElementById('actionFilter').value = '';
+    document.getElementById('resourceFilter').value = '';
+    document.getElementById('dateFilter').value = '';
+    // Apply filters (implementation would filter the displayed logs)
+    filterLogs();
+}
+
+function filterLogs() {
+    const searchTerm = document.getElementById('searchLogs').value.toLowerCase();
+    const actionFilter = document.getElementById('actionFilter').value;
+    const resourceFilter = document.getElementById('resourceFilter').value;
+    const dateFilter = document.getElementById('dateFilter').value;
+    
+    // Implementation for filtering logs in real-time
+    // This would typically make an AJAX request to the server
+    console.log('Filtering logs:', {searchTerm, actionFilter, resourceFilter, dateFilter});
+}
+
+function showLogDetails(logId) {
+    document.getElementById('logDetailsModal').classList.remove('hidden');
+    document.getElementById('logDetailsModal').classList.add('flex');
+    
+    // Fetch log details via AJAX
+    fetch(`{{ url_for('get_log_details', log_id=0) }}`.replace('0', logId))
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayLogDetails(data.log);
+            } else {
+                document.getElementById('logDetailsContent').innerHTML = 
+                    '<div class="text-center py-8"><p class="text-red-600">Error loading log details</p></div>';
+            }
+        })
+        .catch(error => {
+            document.getElementById('logDetailsContent').innerHTML = 
+                '<div class="text-center py-8"><p class="text-red-600">Error loading log details</p></div>';
+        });
+}
+
+function displayLogDetails(log) {
+    const content = `
+        <div class="space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Action</label>
+                    <p class="text-sm text-gray-900">${log.action_type || 'N/A'}</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Resource</label>
+                    <p class="text-sm text-gray-900">${log.resource_type || 'N/A'}</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">User</label>
+                    <p class="text-sm text-gray-900">${log.user_name || 'System'}</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Timestamp</label>
+                    <p class="text-sm text-gray-900">${log.timestamp || 'N/A'}</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">IP Address</label>
+                    <p class="text-sm text-gray-900">${log.ip_address || 'N/A'}</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">User Agent</label>
+                    <p class="text-sm text-gray-900 break-all">${log.user_agent || 'N/A'}</p>
+                </div>
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <p class="text-sm text-gray-900">${log.changes_summary || 'No description available'}</p>
+            </div>
+            
+            ${log.request_data ? `
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Request Data</label>
+                <pre class="bg-gray-100 p-3 rounded text-xs overflow-x-auto">${JSON.stringify(log.request_data, null, 2)}</pre>
+            </div>
+            ` : ''}
+            
+            ${log.is_suspicious ? `
+            <div class="bg-red-50 border border-red-200 rounded-lg p-4">
+                <div class="flex items-center">
+                    <svg class="w-5 h-5 text-red-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+                    </svg>
+                    <h4 class="text-sm font-medium text-red-800">Security Alert</h4>
+                </div>
+                <p class="text-sm text-red-700 mt-1">This activity has been flagged as potentially suspicious.</p>
+            </div>
+            ` : ''}
+        </div>
+    `;
+    
+    document.getElementById('logDetailsContent').innerHTML = content;
+}
+
+function hideLogDetails() {
+    document.getElementById('logDetailsModal').classList.add('hidden');
+    document.getElementById('logDetailsModal').classList.remove('flex');
+}
+
+// Close modal when clicking outside
+document.getElementById('logDetailsModal').addEventListener('click', function(e) {
+    if (e.target === this) {
+        hideLogDetails();
+    }
+});
+
+// Add event listeners for real-time filtering
+document.getElementById('searchLogs').addEventListener('input', filterLogs);
+document.getElementById('actionFilter').addEventListener('change', filterLogs);
+document.getElementById('resourceFilter').addEventListener('change', filterLogs);
+document.getElementById('dateFilter').addEventListener('change', filterLogs);
+</script>
+{% endblock %} 

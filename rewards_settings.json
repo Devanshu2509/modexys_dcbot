@@ -1,0 +1,19 @@
+{
+  "task_completion_points": 20,
+  "project_completion_bonus": 50,
+  "high_priority_multiplier": 2.0,
+  "deadline_bonus": 5,
+  "min_points_required": 50,
+  "max_points_required": 2000,
+  "auto_approve_rewards": true,
+  "allow_partial_redemption": false,
+  "notify_points_earned": true,
+  "notify_reward_redeemed": true,
+  "notify_new_rewards": true,
+  "weekly_points_summary": false,
+  "enable_levels": true,
+  "points_per_level": 100,
+  "max_level": 20,
+  "updated_by": "Devanshu Sharma",
+  "updated_at": "2025-06-25T17:49:39.331112+05:30"
+}

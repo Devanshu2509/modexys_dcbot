@@ -1,0 +1,445 @@
+{% extends "base.html" %}
+{% block title %}Notifications - HR Portal{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="mb-8">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-3xl font-bold text-gray-900">Notifications</h1>
+                    <p class="mt-2 text-gray-600">Stay updated with your latest activities and updates</p>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <!-- Filter Dropdown -->
+                    <div class="relative">
+                        <select id="notificationFilter" class="block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md">
+                            <option value="all">All Notifications</option>
+                            <option value="unread">Unread Only</option>
+                            <option value="task">Tasks</option>
+                            <option value="leave">Leaves</option>
+                            <option value="reward">Rewards</option>
+                            <option value="social">Social</option>
+                            <option value="system">System</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Mark All Read Button -->
+                    <button onclick="markAllAsRead()" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                        </svg>
+                        Mark All Read
+                    </button>
+                    
+
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistics Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white overflow-hidden shadow rounded-lg">
+                <div class="p-5">
+                    <div class="flex items-center">
+                        <div class="flex-shrink-0">
+                            <div class="w-8 h-8 bg-blue-100 rounded-md flex items-center justify-center">
+                                <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7H4l5-5v5z"></path>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="ml-5 w-0 flex-1">
+                            <dl>
+                                <dt class="text-sm font-medium text-gray-500 truncate">Total Notifications</dt>
+                                <dd class="text-lg font-medium text-gray-900" id="totalCount">{{ total_notifications }}</dd>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white overflow-hidden shadow rounded-lg">
+                <div class="p-5">
+                    <div class="flex items-center">
+                        <div class="flex-shrink-0">
+                            <div class="w-8 h-8 bg-red-100 rounded-md flex items-center justify-center">
+                                <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="ml-5 w-0 flex-1">
+                            <dl>
+                                <dt class="text-sm font-medium text-gray-500 truncate">Unread</dt>
+                                <dd class="text-lg font-medium text-gray-900" id="unreadCount">{{ unread_notifications }}</dd>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white overflow-hidden shadow rounded-lg">
+                <div class="p-5">
+                    <div class="flex items-center">
+                        <div class="flex-shrink-0">
+                            <div class="w-8 h-8 bg-yellow-100 rounded-md flex items-center justify-center">
+                                <svg class="w-5 h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="ml-5 w-0 flex-1">
+                            <dl>
+                                <dt class="text-sm font-medium text-gray-500 truncate">High Priority</dt>
+                                <dd class="text-lg font-medium text-gray-900" id="highPriorityCount">{{ high_priority_notifications }}</dd>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white overflow-hidden shadow rounded-lg">
+                <div class="p-5">
+                    <div class="flex items-center">
+                        <div class="flex-shrink-0">
+                            <div class="w-8 h-8 bg-green-100 rounded-md flex items-center justify-center">
+                                <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="ml-5 w-0 flex-1">
+                            <dl>
+                                <dt class="text-sm font-medium text-gray-500 truncate">Read Today</dt>
+                                <dd class="text-lg font-medium text-gray-900" id="readTodayCount">{{ read_today_notifications }}</dd>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notifications List -->
+        <div class="bg-white shadow overflow-hidden sm:rounded-md">
+            <div class="px-4 py-5 sm:px-6 border-b border-gray-200">
+                <h3 class="text-lg leading-6 font-medium text-gray-900">Recent Notifications</h3>
+                <p class="mt-1 max-w-2xl text-sm text-gray-500">Your latest notifications and updates</p>
+            </div>
+            
+            <div id="notificationsList">
+                {% if notifications %}
+                    <ul class="divide-y divide-gray-200">
+                        {% for notification in notifications %}
+                        <li class="notification-item {{ 'bg-blue-50' if not notification.is_read else 'bg-white' }} hover:bg-gray-50 transition-colors duration-150"
+                            data-notification-id="{{ notification.id }}"
+                            data-type="{{ notification.notification_type }}"
+                            data-read="{{ notification.is_read|lower }}">
+                            <div class="px-4 py-4 sm:px-6">
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-start space-x-3 flex-1">
+                                        <!-- Icon -->
+                                        <div class="flex-shrink-0">
+                                            {% if notification.icon %}
+                                                <span class="text-2xl">{{ notification.icon }}</span>
+                                            {% else %}
+                                                <div class="w-8 h-8 bg-{{ notification.color }}-100 rounded-full flex items-center justify-center">
+                                                    <svg class="w-4 h-4 text-{{ notification.color }}-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5z"></path>
+                                                    </svg>
+                                                </div>
+                                            {% endif %}
+                                        </div>
+
+                                        <!-- Content -->
+                                        <div class="flex-1 min-w-0">
+                                            <div class="flex items-center justify-between">
+                                                <p class="text-sm font-medium text-gray-900 truncate">
+                                                    {{ notification.title }}
+                                                    {% if not notification.is_read %}
+                                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 ml-2">
+                                                            New
+                                                        </span>
+                                                    {% endif %}
+                                                </p>
+                                                <div class="flex items-center space-x-2">
+                                                    {% if notification.priority == 'high' or notification.priority == 'urgent' %}
+                                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                                            {{ notification.priority.title() }}
+                                                        </span>
+                                                    {% endif %}
+                                                    <span class="text-xs text-gray-500">
+                                                        {{ notification.created_at.strftime('%b %d, %Y at %I:%M %p') }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <p class="mt-1 text-sm text-gray-600">
+                                                {{ notification.message }}
+                                            </p>
+                                            
+                                            <!-- Actions -->
+                                            <div class="mt-3 flex items-center space-x-4">
+                                                {% if notification.action_url %}
+                                                    <a href="{{ notification.action_url }}" 
+                                                       onclick="markAsRead({{ notification.id }})"
+                                                       class="inline-flex items-center text-sm font-medium text-blue-600 hover:text-blue-500">
+                                                        {{ notification.action_text or 'View Details' }}
+                                                        <svg class="ml-1 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                                                        </svg>
+                                                    </a>
+                                                {% endif %}
+                                                
+                                                {% if not notification.is_read %}
+                                                    <button onclick="markAsRead({{ notification.id }})" 
+                                                            class="inline-flex items-center text-sm font-medium text-gray-600 hover:text-gray-500">
+                                                        <svg class="mr-1 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                                                        </svg>
+                                                        Mark Read
+                                                    </button>
+                                                {% endif %}
+                                                
+                                                <button onclick="dismissNotification({{ notification.id }})" 
+                                                        class="inline-flex items-center text-sm font-medium text-red-600 hover:text-red-500">
+                                                    <svg class="mr-1 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                                                    </svg>
+                                                    Dismiss
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="text-center py-12">
+                        <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7H4l5-5v5z"></path>
+                        </svg>
+                        <h3 class="mt-2 text-sm font-medium text-gray-900">No notifications</h3>
+                        <p class="mt-1 text-sm text-gray-500">You're all caught up! No new notifications to show.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- JavaScript for notification interactions -->
+<script>
+let currentPage = 1;
+let currentFilter = 'all';
+
+// Filter notifications
+document.getElementById('notificationFilter').addEventListener('change', function() {
+    currentFilter = this.value;
+    currentPage = 1;
+    filterNotifications();
+});
+
+function filterNotifications() {
+    const notifications = document.querySelectorAll('.notification-item');
+    
+    notifications.forEach(notification => {
+        const type = notification.dataset.type;
+        const isRead = notification.dataset.read === 'true';
+        
+        let shouldShow = true;
+        
+        switch(currentFilter) {
+            case 'unread':
+                shouldShow = !isRead;
+                break;
+            case 'all':
+                shouldShow = true;
+                break;
+            default:
+                shouldShow = type === currentFilter;
+        }
+        
+        notification.style.display = shouldShow ? 'block' : 'none';
+    });
+}
+
+// Mark notification as read
+function markAsRead(notificationId) {
+    fetch(`/api/notifications/${notificationId}/read`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const notification = document.querySelector(`[data-notification-id="${notificationId}"]`);
+            if (notification) {
+                notification.classList.remove('bg-blue-50');
+                notification.classList.add('bg-white');
+                notification.dataset.read = 'true';
+                
+                // Remove "New" badge
+                const newBadge = notification.querySelector('.bg-blue-100.text-blue-800');
+                if (newBadge) {
+                    newBadge.remove();
+                }
+                
+                // Remove "Mark Read" button
+                const markReadBtn = notification.querySelector('button[onclick*="markAsRead"]');
+                if (markReadBtn) {
+                    markReadBtn.remove();
+                }
+            }
+            
+            // Update unread count
+            updateUnreadCount();
+        }
+    })
+    .catch(error => {
+        console.error('Error marking notification as read:', error);
+        showToast('Failed to mark notification as read', 'error');
+    });
+}
+
+// Dismiss notification
+function dismissNotification(notificationId) {
+    if (!confirm('Are you sure you want to dismiss this notification?')) {
+        return;
+    }
+    
+    fetch(`/api/notifications/${notificationId}/dismiss`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const notification = document.querySelector(`[data-notification-id="${notificationId}"]`);
+            if (notification) {
+                notification.remove();
+            }
+            
+            // Update counts
+            updateUnreadCount();
+            updateTotalCount();
+            
+            showToast('Notification dismissed', 'success');
+        }
+    })
+    .catch(error => {
+        console.error('Error dismissing notification:', error);
+        showToast('Failed to dismiss notification', 'error');
+    });
+}
+
+// Mark all notifications as read
+function markAllAsRead() {
+    if (!confirm('Mark all notifications as read?')) {
+        return;
+    }
+    
+    fetch('/api/notifications/mark-all-read', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Update all notification items
+            const notifications = document.querySelectorAll('.notification-item');
+            notifications.forEach(notification => {
+                notification.classList.remove('bg-blue-50');
+                notification.classList.add('bg-white');
+                notification.dataset.read = 'true';
+                
+                // Remove "New" badges
+                const newBadge = notification.querySelector('.bg-blue-100.text-blue-800');
+                if (newBadge) {
+                    newBadge.remove();
+                }
+                
+                // Remove "Mark Read" buttons
+                const markReadBtn = notification.querySelector('button[onclick*="markAsRead"]');
+                if (markReadBtn) {
+                    markReadBtn.remove();
+                }
+            });
+            
+            // Update unread count
+            document.getElementById('unreadCount').textContent = '0';
+            
+            showToast('All notifications marked as read', 'success');
+        }
+    })
+    .catch(error => {
+        console.error('Error marking all notifications as read:', error);
+        showToast('Failed to mark all notifications as read', 'error');
+    });
+}
+
+// Update unread count
+function updateUnreadCount() {
+    fetch('/api/notifications/unread-count')
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById('unreadCount').textContent = data.count;
+            
+            // Update navbar notification badge
+            const navBadge = document.querySelector('.notification-badge');
+            if (navBadge) {
+                if (data.count > 0) {
+                    navBadge.textContent = data.count;
+                    navBadge.style.display = 'block';
+                } else {
+                    navBadge.style.display = 'none';
+                }
+            }
+        }
+    })
+    .catch(error => {
+        console.error('Error updating unread count:', error);
+    });
+}
+
+// Update total count
+function updateTotalCount() {
+    const visibleNotifications = document.querySelectorAll('.notification-item:not([style*="display: none"])');
+    document.getElementById('totalCount').textContent = visibleNotifications.length;
+}
+
+// Show toast notification
+function showToast(message, type = 'info') {
+    // Simple toast implementation
+    const toast = document.createElement('div');
+    toast.className = `fixed top-4 right-4 px-6 py-3 rounded-md text-white z-50 ${
+        type === 'success' ? 'bg-green-500' : 
+        type === 'error' ? 'bg-red-500' : 
+        type === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'
+    }`;
+    toast.textContent = message;
+    
+    document.body.appendChild(toast);
+    
+    setTimeout(() => {
+        toast.remove();
+    }, 3000);
+}
+
+// Auto-refresh notifications every 30 seconds
+setInterval(() => {
+    updateUnreadCount();
+}, 30000);
+</script>
+{% endblock %} 

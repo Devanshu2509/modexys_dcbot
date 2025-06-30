@@ -6,8 +6,44 @@ from datetime import datetime
 import logging
 import math
 import os
+import json
 
 logger = logging.getLogger(__name__)
+
+# Load rewards settings from JSON file
+def load_rewards_settings():
+    """Load rewards settings from JSON file with fallback defaults"""
+    default_settings = {
+        'task_completion_points': 20,
+        'project_completion_bonus': 50,
+        'high_priority_multiplier': 2.0,
+        'deadline_bonus': 5,
+        'min_points_required': 50,
+        'max_points_required': 2000,
+        'auto_approve_rewards': True,
+        'allow_partial_redemption': False,
+        'notify_points_earned': True,
+        'notify_reward_redeemed': True,
+        'notify_new_rewards': True,
+        'weekly_points_summary': False,
+        'enable_levels': True,
+        'points_per_level': 100,
+        'max_level': 20
+    }
+    
+    try:
+        settings_file = 'rewards_settings.json'
+        if os.path.exists(settings_file):
+            with open(settings_file, 'r') as f:
+                saved_settings = json.load(f)
+                default_settings.update(saved_settings)
+                logger.info("Loaded rewards settings from JSON file")
+        else:
+            logger.warning("Rewards settings file not found, using defaults")
+    except Exception as e:
+        logger.error(f"Error loading rewards settings: {e}")
+    
+    return default_settings
 
 # Visual constants for gamification
 GAME_VISUALS = {
@@ -18,6 +54,8 @@ GAME_VISUALS = {
     'gold_color': 0xFFD700,
     'silver_color': 0xC0C0C0,
     'bronze_color': 0xCD7F32,
+    'success_color': 0x2ECC71,
+    'info_color': 0x3498DB,
     'level_colors': [0x95A5A6, 0x3498DB, 0x9B59B6, 0xE67E22, 0xE74C3C, 0xF1C40F, 0x2ECC71, 0x1ABC9C]
 }
 
@@ -38,16 +76,28 @@ def create_level_badge(level: int) -> str:
     else:
         return "🌱 Beginner"
 
-def create_xp_bar(current_points: int, level: int) -> str:
-    """Create a visual XP progress bar"""
-    points_in_level = current_points % 100
-    progress = int(points_in_level / 10)
-    bar = "█" * progress + "░" * (10 - progress)
-    return f"[{bar}] {points_in_level}/100 XP"
+def create_xp_bar(points: int, level: int) -> str:
+    """Create visual XP progress bar using settings"""
+    settings = load_rewards_settings()
+    points_per_level = settings.get('points_per_level', 100)
+    
+    points_in_level = points % points_per_level
+    progress = points_in_level / points_per_level
+    filled = int(progress * 10)
+    empty = 10 - filled
+    
+    bar = "█" * filled + "░" * empty
+    return f"[{bar}] {points_in_level}/{points_per_level} XP"
 
 class GamificationSystem(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.settings = load_rewards_settings()
+
+    def reload_settings(self):
+        """Reload settings from file"""
+        self.settings = load_rewards_settings()
+        logger.info("Rewards settings reloaded")
 
     async def _get_or_create_user_points(self, session, user_id: str) -> UserPoints:
         """Get or create user points record"""
@@ -59,8 +109,134 @@ class GamificationSystem(commands.Cog):
         return user_points
 
     async def _calculate_level(self, points: int) -> int:
-        """Calculate level based on points"""
-        return math.floor(math.sqrt(points / 100)) + 1
+        """Calculate level based on points using settings"""
+        points_per_level = self.settings.get('points_per_level', 100)
+        max_level = self.settings.get('max_level', 20)
+        
+        calculated_level = (points // points_per_level) + 1
+        return min(calculated_level, max_level)
+
+    async def award_points_for_action(self, user_id: str, action_type: str, details: dict = None):
+        """Award points for various actions based on settings"""
+        points_to_award = 0
+        
+        if action_type == 'task_completion':
+            points_to_award = self.settings.get('task_completion_points', 20)
+            
+            # Apply multipliers
+            if details and details.get('priority') == 'high':
+                multiplier = self.settings.get('high_priority_multiplier', 2.0)
+                points_to_award = int(points_to_award * multiplier)
+            
+            if details and details.get('completed_early'):
+                bonus = self.settings.get('deadline_bonus', 5)
+                points_to_award += bonus
+                
+        elif action_type == 'project_completion':
+            points_to_award = self.settings.get('project_completion_bonus', 50)
+        
+        if points_to_award > 0:
+            try:
+                session = get_db_session()
+                user_points = await self._get_or_create_user_points(session, user_id)
+                
+                old_level = await self._calculate_level(user_points.points)
+                user_points.points += points_to_award
+                new_level = await self._calculate_level(user_points.points)
+                
+                session.commit()
+                session.close()
+                
+                # Send notification if enabled
+                if self.settings.get('notify_points_earned', True):
+                    await self._send_points_notification(user_id, points_to_award, action_type, old_level, new_level)
+                
+                return {'points_awarded': points_to_award, 'level_up': new_level > old_level}
+            except Exception as e:
+                logger.error(f"Error awarding points: {e}")
+        
+        return None
+
+    async def _send_points_notification(self, user_id: str, points: int, action_type: str, old_level: int, new_level: int):
+        """Send Discord notification for points earned"""
+        try:
+            user = await self.bot.fetch_user(int(user_id))
+            if user:
+                embed = discord.Embed(
+                    title="🎉 Points Earned!",
+                    description=f"**You've earned {points} points!** ✨",
+                    color=GAME_VISUALS['success_color']
+                )
+                
+                action_descriptions = {
+                    'task_completion': '📝 Task Completion',
+                    'project_completion': '🚀 Project Completion',
+                    'attendance': '⏰ Good Attendance',
+                    'bonus': '🌟 Special Achievement'
+                }
+                
+                embed.add_field(
+                    name="🎯 Earned For",
+                    value=action_descriptions.get(action_type, action_type.replace('_', ' ').title()),
+                    inline=True
+                )
+                
+                if new_level > old_level:
+                    embed.add_field(
+                        name="🆙 LEVEL UP!",
+                        value=f"Level {old_level} → Level {new_level}",
+                        inline=True
+                    )
+                    embed.set_image(url=GAME_VISUALS['levelup_gif'])
+                
+                await user.send(embed=embed)
+        except Exception as e:
+            logger.debug(f"Could not send points notification to user {user_id}: {e}")
+
+    @app_commands.command(name="reload_settings", description="Reload rewards settings from file (Admin only)")
+    @app_commands.default_permissions(administrator=True)
+    async def reload_settings_command(self, interaction: discord.Interaction):
+        """Reload rewards settings from JSON file"""
+        try:
+            old_settings = self.settings.copy()
+            self.reload_settings()
+            
+            embed = discord.Embed(
+                title="⚙️ Settings Reloaded Successfully!",
+                description="**Rewards settings have been reloaded from file!** 🔄",
+                color=GAME_VISUALS['info_color']
+            )
+            
+            # Show key changes
+            changes = []
+            for key, new_value in self.settings.items():
+                if key in old_settings and old_settings[key] != new_value:
+                    changes.append(f"• {key}: {old_settings[key]} → {new_value}")
+            
+            if changes:
+                embed.add_field(
+                    name="📝 Settings Changed",
+                    value="```\n" + "\n".join(changes[:10]) + "```",
+                    inline=False
+                )
+            else:
+                embed.add_field(
+                    name="ℹ️ No Changes",
+                    value="Settings are already up to date",
+                    inline=False
+                )
+            
+            embed.set_footer(text=f"Reloaded by {interaction.user.name}")
+            await interaction.response.send_message(embed=embed)
+            
+        except Exception as e:
+            logger.error(f"Error reloading settings: {e}")
+            error_embed = discord.Embed(
+                title="❌ Failed to Reload Settings",
+                description="Something went wrong while reloading settings! 🔄",
+                color=0xFF6B6B
+            )
+            await interaction.response.send_message(embed=error_embed, ephemeral=True)
 
     @app_commands.command(name="points", description="Check your points and level")
     async def points(self, interaction: discord.Interaction):
@@ -77,12 +253,15 @@ class GamificationSystem(commands.Cog):
                 embed.set_thumbnail(url=interaction.user.display_avatar.url)
                 embed.add_field(name="💰 Current Points", value="```yaml\n0 points```", inline=True)
                 embed.add_field(name="🏆 Current Level", value="```yaml\n🌱 Level 1 - Beginner```", inline=True)
-                embed.add_field(name="📊 Progress", value="```\n[░░░░░░░░░░] 0/100 XP```", inline=False)
+                
+                points_per_level = self.settings.get('points_per_level', 100)
+                embed.add_field(name="📊 Progress", value=f"```\n[░░░░░░░░░░] 0/{points_per_level} XP```", inline=False)
                 embed.set_footer(text="Complete tasks and check-in daily to earn points! ✨")
-                embed.set_image(url="https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif")  # Adventure GIF
+                embed.set_image(url="https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif")
             else:
-                level = (user_points.points // 100) + 1
-                points_to_next = 100 - (user_points.points % 100)
+                level = await self._calculate_level(user_points.points)
+                points_per_level = self.settings.get('points_per_level', 100)
+                points_to_next = points_per_level - (user_points.points % points_per_level)
                 level_badge = create_level_badge(level)
                 xp_bar = create_xp_bar(user_points.points, level)
                 
@@ -130,6 +309,7 @@ class GamificationSystem(commands.Cog):
                 embed.set_image(url=GAME_VISUALS['points_gif'])
                 embed.set_footer(text=f"Keep going! You're {points_to_next} points away from leveling up! 💪")
             
+            session.close()
             await interaction.response.send_message(embed=embed)
             
         except Exception as e:
@@ -169,7 +349,7 @@ class GamificationSystem(commands.Cog):
                 for i, user_points in enumerate(top_users, 1):
                     try:
                         user = await self.bot.fetch_user(int(user_points.user_id))
-                        level = (user_points.points // 100) + 1
+                        level = await self._calculate_level(user_points.points)
                         level_badge = create_level_badge(level)
                         
                         medal = medal_emojis[i-1] if i <= 10 else "•"
@@ -200,6 +380,7 @@ class GamificationSystem(commands.Cog):
                 
                 embed.set_footer(text="Keep climbing! Every point counts! 🚀")
             
+            session.close()
             await interaction.response.send_message(embed=embed)
             
         except Exception as e:
@@ -233,9 +414,9 @@ class GamificationSystem(commands.Cog):
             session = get_db_session()
             user_points = await self._get_or_create_user_points(session, str(user.id))
             
-            old_level = (user_points.points // 100) + 1
+            old_level = await self._calculate_level(user_points.points)
             user_points.points += points
-            new_level = (user_points.points // 100) + 1
+            new_level = await self._calculate_level(user_points.points)
             
             session.commit()
             
@@ -297,6 +478,8 @@ class GamificationSystem(commands.Cog):
                 level_up_embed.set_footer(text="🚀 Your hard work is paying off!")
                 await interaction.followup.send(embed=level_up_embed)
             
+            session.close()
+            
         except Exception as e:
             logger.error(f"Error adding points: {e}")
             error_embed = discord.Embed(
@@ -315,6 +498,10 @@ class GamificationSystem(commands.Cog):
     @app_commands.default_permissions(administrator=True)
     async def create_reward(self, interaction: discord.Interaction, name: str, description: str, points_required: int):
         try:
+            # Validate points requirement using settings
+            min_points = self.settings.get('min_points_required', 50)
+            max_points = self.settings.get('max_points_required', 2000)
+            
             if points_required <= 0:
                 error_embed = discord.Embed(
                     title="⚠️ Invalid Points Requirement",
@@ -322,6 +509,24 @@ class GamificationSystem(commands.Cog):
                     color=0xFF6B6B
                 )
                 error_embed.set_thumbnail(url="https://media.giphy.com/media/14uQ3cOFteDaU/giphy.gif")
+                await interaction.response.send_message(embed=error_embed, ephemeral=True)
+                return
+            
+            if points_required < min_points:
+                error_embed = discord.Embed(
+                    title="⚠️ Points Too Low",
+                    description=f"**Minimum points required for rewards is {min_points}!** 🔢\n*This ensures rewards maintain their value.*",
+                    color=0xFF6B6B
+                )
+                await interaction.response.send_message(embed=error_embed, ephemeral=True)
+                return
+            
+            if points_required > max_points:
+                error_embed = discord.Embed(
+                    title="⚠️ Points Too High",
+                    description=f"**Maximum points allowed for rewards is {max_points}!** 🔢\n*This prevents excessive point inflation.*",
+                    color=0xFF6B6B
+                )
                 await interaction.response.send_message(embed=error_embed, ephemeral=True)
                 return
             
@@ -370,6 +575,11 @@ class GamificationSystem(commands.Cog):
             embed.set_image(url="https://media.giphy.com/media/3oz8xAFtqoOUUrsh7W/giphy.gif")  # Gift/present GIF
             embed.set_footer(text="Use /rewards to see all available rewards! 🎯")
             
+            # Notify about new reward if enabled
+            if self.settings.get('notify_new_rewards', True):
+                await self._announce_new_reward(interaction.guild, reward)
+            
+            session.close()
             await interaction.response.send_message(embed=embed)
             
         except Exception as e:
@@ -380,6 +590,30 @@ class GamificationSystem(commands.Cog):
                 color=0xFF6B6B
             )
             await interaction.response.send_message(embed=error_embed, ephemeral=True)
+
+    async def _announce_new_reward(self, guild, reward):
+        """Announce new reward to all users if notifications are enabled"""
+        try:
+            # Find a general channel to announce in
+            general_channel = None
+            for channel in guild.text_channels:
+                if any(name in channel.name.lower() for name in ['general', 'announcements', 'rewards', 'gaming']):
+                    general_channel = channel
+                    break
+            
+            if general_channel:
+                embed = discord.Embed(
+                    title="🎁 New Reward Available!",
+                    description=f"**{reward.name}** is now available in the reward shop! ✨",
+                    color=GAME_VISUALS['gold_color']
+                )
+                embed.add_field(name="💎 Cost", value=f"{reward.points_required:,} points", inline=True)
+                embed.add_field(name="📝 Description", value=reward.description, inline=False)
+                embed.set_footer(text="Use /rewards to see all available rewards!")
+                
+                await general_channel.send(embed=embed)
+        except Exception as e:
+            logger.debug(f"Could not announce new reward: {e}")
 
     @app_commands.command(name="delete_reward", description="Delete a reward from the system (Admin only)")
     @app_commands.describe(reward_id="ID of the reward to delete")
@@ -481,7 +715,7 @@ class GamificationSystem(commands.Cog):
             else:
                 # Get user's points
                 user_points = await self._get_or_create_user_points(session, str(interaction.user.id))
-                user_level = (user_points.points // 100) + 1
+                user_level = await self._calculate_level(user_points.points)
                 
                 embed = discord.Embed(
                     title="🎁 Reward Shop - Available Rewards",
@@ -540,6 +774,7 @@ class GamificationSystem(commands.Cog):
     @app_commands.command(name="redeem", description="Redeem a reward with your points")
     @app_commands.describe(reward_id="ID of the reward you want to redeem")
     async def redeem_reward(self, interaction: discord.Interaction, reward_id: int):
+        session = None
         try:
             session = get_db_session()
             reward = session.query(Reward).filter_by(id=reward_id, is_active=True).first()
@@ -589,6 +824,11 @@ class GamificationSystem(commands.Cog):
             
             # Deduct points and process redemption
             user_points.points -= reward.points_required
+            
+            # Create redemption record for audit trail
+            from models.database import get_ist_now
+            redemption_time = get_ist_now()
+            
             session.commit()
             
             # Create beautiful redemption embed
@@ -624,15 +864,15 @@ class GamificationSystem(commands.Cog):
             )
             
             # Add celebration GIF
-            embed.set_image(url="https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif")  # Celebration/purchase GIF
+            embed.set_image(url="https://media.giphy.com/media/artj92V8o75VPL7AeQ/giphy.gif")
             embed.set_footer(text="🎯 Enjoy your reward! Contact an admin for fulfillment.")
             
             await interaction.response.send_message(embed=embed)
             
             # Notify admins with beautiful notification
             admin_embed = discord.Embed(
-                title="🎁 Reward Redemption Alert",
-                description=f"**{interaction.user.name} has redeemed a reward!** 🛍️",
+                title="🎁 Reward Redemption Alert (Discord Bot)",
+                description=f"**{interaction.user.name} has redeemed a reward via Discord bot!** 🛍️",
                 color=GAME_VISUALS['info_color']
             )
             admin_embed.set_thumbnail(url=interaction.user.display_avatar.url)
@@ -641,6 +881,8 @@ class GamificationSystem(commands.Cog):
             admin_embed.add_field(name="💸 Points Spent", value=f"{reward.points_required:,}", inline=True)
             admin_embed.add_field(name="💰 User's Remaining Points", value=f"{user_points.points:,}", inline=True)
             admin_embed.add_field(name="📝 Reward Details", value=reward.description, inline=False)
+            admin_embed.add_field(name="🤖 Redemption Method", value="Discord Bot Command", inline=True)
+            admin_embed.add_field(name="🕐 Timestamp", value=redemption_time.strftime('%Y-%m-%d %H:%M:%S IST'), inline=True)
             admin_embed.set_footer(text="Please fulfill this reward for the user! 🚀")
             
             # Send notification to administrators
@@ -651,14 +893,19 @@ class GamificationSystem(commands.Cog):
                     except:
                         pass  # User has DMs disabled
             
+            logger.info(f"Reward {reward.id} redeemed by user {interaction.user.id} via Discord bot")
+            
         except Exception as e:
-            logger.error(f"Error redeeming reward: {e}")
+            logger.error(f"Error redeeming reward via Discord bot: {e}")
             error_embed = discord.Embed(
                 title="❌ Redemption Failed",
                 description="Something went wrong while redeeming your reward! 🔄",
                 color=0xFF6B6B
             )
             await interaction.response.send_message(embed=error_embed, ephemeral=True)
+        finally:
+            if session:
+                session.close()
 
 async def setup(bot):
     await bot.add_cog(GamificationSystem(bot)) 

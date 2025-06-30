@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block title %}Add New Reward - Motion Modexys Employee Hub{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <!-- Header -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <div class="flex items-center space-x-3">
+                <a href="{{ url_for('rewards') }}" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                    </svg>
+                </a>
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-900">🎁 Add New Reward</h1>
+                    <p class="text-gray-600 mt-1">Create a new reward to motivate your team</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Form -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Reward Details</h2>
+        </div>
+        
+        <form method="POST" class="p-6 space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Reward Name -->
+                <div class="md:col-span-2">
+                    <label for="name" class="block text-sm font-medium text-gray-700 mb-2">
+                        Reward Name <span class="text-red-500">*</span>
+                    </label>
+                    <input 
+                        type="text" 
+                        id="name" 
+                        name="name" 
+                        required
+                        placeholder="e.g., Coffee Voucher, Extra Day Off, Gift Card"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    >
+                    <p class="text-xs text-gray-500 mt-1">Give your reward a clear, appealing name</p>
+                </div>
+
+                <!-- Points Required -->
+                <div>
+                    <label for="points_required" class="block text-sm font-medium text-gray-700 mb-2">
+                        Points Required <span class="text-red-500">*</span>
+                    </label>
+                    <input 
+                        type="number" 
+                        id="points_required" 
+                        name="points_required" 
+                        required
+                        min="1"
+                        placeholder="100"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    >
+                    <p class="text-xs text-gray-500 mt-1">How many points needed to redeem</p>
+                </div>
+
+                <!-- Status -->
+                <div>
+                    <label for="is_active" class="block text-sm font-medium text-gray-700 mb-2">
+                        Status
+                    </label>
+                    <div class="flex items-center">
+                        <input 
+                            type="checkbox" 
+                            id="is_active" 
+                            name="is_active" 
+                            checked
+                            class="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                        >
+                        <label for="is_active" class="ml-2 text-sm text-gray-700">
+                            Active (users can redeem this reward)
+                        </label>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">Inactive rewards won't be visible to users</p>
+                </div>
+            </div>
+
+            <!-- Description -->
+            <div>
+                <label for="description" class="block text-sm font-medium text-gray-700 mb-2">
+                    Description <span class="text-red-500">*</span>
+                </label>
+                <textarea 
+                    id="description" 
+                    name="description" 
+                    required
+                    rows="4"
+                    placeholder="Describe what this reward includes, how to claim it, any terms and conditions..."
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                ></textarea>
+                <p class="text-xs text-gray-500 mt-1">Provide clear details about the reward and how to claim it</p>
+            </div>
+
+            <!-- Example Rewards -->
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <h3 class="text-sm font-medium text-blue-900 mb-2">💡 Reward Ideas</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-blue-800">
+                    <div>
+                        <p class="font-medium">Low Point Rewards (50-150 points):</p>
+                        <ul class="list-disc list-inside space-y-1 mt-1">
+                            <li>Coffee voucher</li>
+                            <li>Lunch voucher</li>
+                            <li>Parking spot for a week</li>
+                            <li>Late arrival pass</li>
+                        </ul>
+                    </div>
+                    <div>
+                        <p class="font-medium">High Point Rewards (300-1000 points):</p>
+                        <ul class="list-disc list-inside space-y-1 mt-1">
+                            <li>Extra day off</li>
+                            <li>Gift card ($50-$100)</li>
+                            <li>Work from home day</li>
+                            <li>Team lunch sponsorship</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="flex items-center justify-between pt-6 border-t border-gray-200">
+                <a href="{{ url_for('rewards') }}" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+                    Cancel
+                </a>
+                <button type="submit" class="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition-colors">
+                    Create Reward
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Preview Card -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 mt-8">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h3 class="text-lg font-semibold text-gray-900">Preview</h3>
+            <p class="text-sm text-gray-600">How this reward will appear to users</p>
+        </div>
+        <div class="p-6">
+            <div id="reward-preview" class="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                <div class="flex justify-between items-start mb-2">
+                    <h4 id="preview-name" class="font-medium text-gray-900">Reward Name</h4>
+                    <span id="preview-points" class="text-sm font-bold text-gray-500">0 pts</span>
+                </div>
+                <p id="preview-description" class="text-sm text-gray-600 mb-3">Reward description will appear here...</p>
+                <div class="w-full bg-gray-300 text-gray-500 px-3 py-2 rounded-md text-sm font-medium text-center">
+                    Preview Mode
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Live preview functionality
+function updatePreview() {
+    const name = document.getElementById('name').value || 'Reward Name';
+    const points = document.getElementById('points_required').value || '0';
+    const description = document.getElementById('description').value || 'Reward description will appear here...';
+    
+    document.getElementById('preview-name').textContent = name;
+    document.getElementById('preview-points').textContent = points + ' pts';
+    document.getElementById('preview-description').textContent = description;
+}
+
+// Add event listeners for live preview
+document.getElementById('name').addEventListener('input', updatePreview);
+document.getElementById('points_required').addEventListener('input', updatePreview);
+document.getElementById('description').addEventListener('input', updatePreview);
+
+// Initialize preview
+updatePreview();
+
+// Form validation
+document.querySelector('form').addEventListener('submit', function(e) {
+    const name = document.getElementById('name').value.trim();
+    const points = parseInt(document.getElementById('points_required').value);
+    const description = document.getElementById('description').value.trim();
+    
+    if (!name) {
+        alert('Please enter a reward name');
+        e.preventDefault();
+        return;
+    }
+    
+    if (!points || points < 1) {
+        alert('Please enter a valid points requirement (minimum 1)');
+        e.preventDefault();
+        return;
+    }
+    
+    if (!description) {
+        alert('Please enter a reward description');
+        e.preventDefault();
+        return;
+    }
+    
+    if (points > 10000) {
+        if (!confirm('This reward requires a very high number of points (' + points + '). Are you sure?')) {
+            e.preventDefault();
+            return;
+        }
+    }
+});
+</script>
+{% endblock %} 
