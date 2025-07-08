@@ -70,6 +70,7 @@
         </div>
         
         <form method="POST" class="px-6 py-6">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
             <!-- Basic Information Tab -->
             <div id="basic-tab" class="tab-content">
                 <h3 class="text-lg font-semibold text-gray-900 mb-6">Basic Information</h3>
@@ -88,12 +89,24 @@
                         {% if current_user.role == 'admin' %}
                             <select name="role" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" required>
                                 <option value="employee" {{ 'selected' if employee.role == 'employee' else '' }}>Employee</option>
+                                <option value="developer" {{ 'selected' if employee.role == 'developer' else '' }}>Developer</option>
+                                <option value="designer" {{ 'selected' if employee.role == 'designer' else '' }}>Designer</option>
+                                <option value="tester" {{ 'selected' if employee.role == 'tester' else '' }}>Tester</option>
+                                <option value="content_writer" {{ 'selected' if employee.role == 'content_writer' else '' }}>Content Writer</option>
                                 <option value="hr" {{ 'selected' if employee.role == 'hr' else '' }}>HR</option>
-                                <option value="manager" {{ 'selected' if employee.role == 'manager' else '' }}>Manager</option>
+                                <option value="management" {{ 'selected' if employee.role == 'management' else '' }}>Management</option>
                                 <option value="admin" {{ 'selected' if employee.role == 'admin' else '' }}>Admin</option>
                             </select>
+                        {% elif current_user.role in ['hr', 'management'] %}
+                            <select name="role" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" required>
+                                <option value="employee" {{ 'selected' if employee.role == 'employee' else '' }}>Employee</option>
+                                <option value="developer" {{ 'selected' if employee.role == 'developer' else '' }}>Developer</option>
+                                <option value="designer" {{ 'selected' if employee.role == 'designer' else '' }}>Designer</option>
+                                <option value="tester" {{ 'selected' if employee.role == 'tester' else '' }}>Tester</option>
+                                <option value="content_writer" {{ 'selected' if employee.role == 'content_writer' else '' }}>Content Writer</option>
+                            </select>
                         {% else %}
-                            <input type="text" value="{{ employee.role|title }}" readonly class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-600">
+                            <input type="text" value="{{ employee.get_role_display_name() }}" readonly class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-600">
                             <input type="hidden" name="role" value="{{ employee.role }}">
                             <p class="text-xs text-red-600">You cannot modify this user's role.</p>
                         {% endif %}
@@ -151,11 +164,11 @@
                 <div class="mb-8">
                     <h4 class="text-md font-medium text-gray-900 mb-4">Current Address</h4>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {{ text_field('current_address_line1', 'Address Line 1', employee.current_address_line1 or '', 'Street address, building name', required=true) }}
+                        {{ text_field('current_address_line1', 'Address Line 1', employee.current_address_line1 or '', 'Street address, building name') }}
                         {{ text_field('current_address_line2', 'Address Line 2', employee.current_address_line2 or '', 'Apartment, suite, unit (optional)') }}
-                        {{ text_field('current_city', 'City', employee.current_city or '', 'City name', required=true) }}
-                        {{ text_field('current_state', 'State/Province', employee.current_state or '', 'State or province', required=true) }}
-                        {{ text_field('current_country', 'Country', employee.current_country or '', 'Country name', required=true) }}
+                        {{ text_field('current_city', 'City', employee.current_city or '', 'City name') }}
+                        {{ text_field('current_state', 'State/Province', employee.current_state or '', 'State or province') }}
+                        {{ text_field('current_country', 'Country', employee.current_country or '', 'Country name') }}
                         {{ text_field('current_postal_code', 'Postal Code', employee.current_postal_code or '', '123456') }}
                     </div>
                 </div>
@@ -190,10 +203,10 @@
                 <div class="mb-8">
                     <h4 class="text-md font-medium text-gray-900 mb-4">Banking Information</h4>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {{ text_field('bank_name', 'Bank Name', employee.bank_name or '', 'e.g., State Bank of India', required=true) }}
-                        {{ text_field('bank_account_number', 'Account Number', employee.bank_account_number or '', 'Bank account number', required=true) }}
+                        {{ text_field('bank_name', 'Bank Name', employee.bank_name or '', 'e.g., State Bank of India') }}
+                        {{ text_field('bank_account_number', 'Account Number', employee.bank_account_number or '', 'Bank account number') }}
                         {{ text_field('bank_account_holder_name', 'Account Holder Name', employee.bank_account_holder_name or '', 'Name as per bank records') }}
-                        {{ text_field('ifsc_code', 'IFSC Code', employee.ifsc_code or '', 'e.g., SBIN0001234', required=true) }}
+                        {{ text_field('ifsc_code', 'IFSC Code', employee.ifsc_code or '', 'e.g., SBIN0001234') }}
                         {{ text_field('branch_name', 'Branch Name', employee.branch_name or '', 'Bank branch name') }}
                     </div>
                 </div>
@@ -202,8 +215,8 @@
                 <div>
                     <h4 class="text-md font-medium text-gray-900 mb-4">Government IDs</h4>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {{ text_field('aadhar_number', 'Aadhar Number', employee.aadhar_number or '', '1234 5678 9012', required=true) }}
-                        {{ text_field('pan_number', 'PAN Number', employee.pan_number or '', 'ABCDE1234F', required=true) }}
+                        {{ text_field('aadhar_number', 'Aadhar Number', employee.aadhar_number or '', '1234 5678 9012') }}
+                        {{ text_field('pan_number', 'PAN Number', employee.pan_number or '', 'ABCDE1234F') }}
                         {{ text_field('passport_number', 'Passport Number', employee.passport_number or '', 'A1234567 (optional)') }}
                         {{ text_field('driving_license_number', 'Driving License', employee.driving_license_number or '', 'DL123456789 (optional)') }}
                         {{ text_field('voter_id_number', 'Voter ID', employee.voter_id_number or '', 'ABC1234567 (optional)') }}

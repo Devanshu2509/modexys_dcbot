@@ -825,9 +825,17 @@ class GamificationSystem(commands.Cog):
             # Deduct points and process redemption
             user_points.points -= reward.points_required
             
-            # Create redemption record for audit trail
-            from models.database import get_ist_now
+            # Create redemption record for history tracking
+            from models.database import RewardRedemption, get_ist_now
             redemption_time = get_ist_now()
+            
+            redemption = RewardRedemption(
+                user_id=str(interaction.user.id),
+                reward_id=reward.id,
+                points_spent=reward.points_required,
+                redeemed_via='discord_bot'
+            )
+            session.add(redemption)
             
             session.commit()
             

@@ -478,11 +478,13 @@ function closeStatusModal() {
 
 function updateProjectStatus() {
     const newStatus = document.getElementById('newStatus').value;
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
     
     fetch(`/api/projects/{{ project.id }}/status`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
         },
         body: JSON.stringify({ status: newStatus })
     })
@@ -513,11 +515,13 @@ function closeProgressModal() {
 
 function saveProjectProgress() {
     const progress = document.getElementById('progressRange').value;
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
     
     fetch(`/api/projects/{{ project.id }}/progress`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
         },
         body: JSON.stringify({ progress: parseInt(progress) })
     })
@@ -556,7 +560,15 @@ function closeAddMemberModal() {
 }
 
 function loadAvailableUsers() {
-    fetch(`/api/projects/{{ project.id }}/available-users`)
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    
+    fetch(`/api/projects/{{ project.id }}/available-users`, {
+        method: 'GET',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+        }
+    })
     .then(response => response.json())
     .then(data => {
         const userSelect = document.getElementById('memberUserSelect');
@@ -589,10 +601,13 @@ function addProjectMember() {
         return;
     }
     
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    
     fetch(`/api/projects/{{ project.id }}/members`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
         },
         body: JSON.stringify({ user_id: userId, role: role })
     })
@@ -617,10 +632,13 @@ function removeMember(memberId) {
         return;
     }
     
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    
     fetch(`/api/projects/{{ project.id }}/members/${memberId}`, {
         method: 'DELETE',
         headers: {
             'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
         }
     })
     .then(response => response.json())

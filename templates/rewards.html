@@ -3,11 +3,10 @@
 {% block title %}{% if is_admin %}Rewards Management{% else %}Rewards Store{% endif %} - Motion Modexys Employee Hub{% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
     {% if is_admin %}
     <!-- ADMIN/HR VIEW -->
-    <!-- Header -->
-    <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-8">
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6">
         <div class="px-6 py-4 border-b border-gray-200">
             <div class="flex justify-between items-center">
                 <div>
@@ -109,14 +108,16 @@
                                     </div>
                                 </div>
                                 
-                                <div class="flex items-center space-x-2">
-                                    <button onclick="toggleRewardStatus({{ reward.id }})" class="px-3 py-1 text-sm rounded-md {% if reward.is_active %}bg-yellow-100 text-yellow-800 hover:bg-yellow-200{% else %}bg-green-100 text-green-800 hover:bg-green-200{% endif %} transition-colors">
+                                <div class="flex space-x-2">
+                                    <button class="toggle-reward-btn px-3 py-1 text-sm rounded-md {% if reward.is_active %}bg-yellow-100 text-yellow-800 hover:bg-yellow-200{% else %}bg-green-100 text-green-800 hover:bg-green-200{% endif %} transition-colors"
+                                            data-reward-id="{{ reward.id }}">
                                         {% if reward.is_active %}Deactivate{% else %}Activate{% endif %}
                                     </button>
                                     <a href="{{ url_for('edit_reward', reward_id=reward.id) }}" class="px-3 py-1 text-sm bg-blue-100 text-blue-800 rounded-md hover:bg-blue-200 transition-colors">
                                         Edit
                                     </a>
-                                    <button onclick="deleteReward({{ reward.id }})" class="px-3 py-1 text-sm bg-red-100 text-red-800 rounded-md hover:bg-red-200 transition-colors">
+                                    <button class="delete-reward-btn px-3 py-1 text-sm bg-red-100 text-red-800 rounded-md hover:bg-red-200 transition-colors"
+                                            data-reward-id="{{ reward.id }}">
                                         Delete
                                     </button>
                                 </div>
@@ -143,7 +144,7 @@
             </div>
         </div>
 
-        <!-- Top Users Sidebar -->
+        <!-- Sidebar -->
         <div>
             <div class="bg-white rounded-lg shadow-sm border border-gray-200">
                 <div class="px-6 py-4 border-b border-gray-200">
@@ -159,8 +160,8 @@
                                     <span class="text-purple-600 font-bold">{{ loop.index }}</span>
                                 </div>
                             </div>
-                            <div class="flex-1">
-                                <p class="font-medium text-gray-900">{{ user.name }}</p>
+                            <div class="flex-1 min-w-0">
+                                <p class="font-medium text-gray-900 truncate">{{ user.name }}</p>
                                 <p class="text-sm text-gray-500">Level {{ user.level }} • {{ user.points }} points</p>
                             </div>
                             {% if loop.index == 1 %}
@@ -202,55 +203,100 @@
         </div>
     </div>
 
-        {% else %}
+    {% else %}
     <!-- NORMAL USER VIEW -->
-    <!-- Header with User Stats -->
-    <div class="bg-gradient-to-r from-purple-600 to-blue-600 rounded-lg shadow-lg mb-8 text-white">
-        <div class="px-6 py-8">
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between">
-                <div class="mb-6 md:mb-0">
-                    <h1 class="text-3xl font-bold mb-2">🏆 Rewards Store</h1>
-                    <p class="text-purple-100">Redeem your hard-earned points for amazing rewards!</p>
-                </div>
-                
-                <!-- User Stats Card -->
-                <div class="bg-white bg-opacity-20 backdrop-blur-sm rounded-lg p-6 min-w-80">
-                    <div class="text-center">
-                        <div class="text-3xl font-bold mb-1">{{ user_data.points }}</div>
-                        <div class="text-sm text-purple-100 mb-3">Available Points</div>
-                        
-                        <!-- Level Badge -->
-                        <div class="flex items-center justify-center space-x-2 mb-4">
-                            <span class="px-3 py-1 bg-white bg-opacity-20 rounded-full text-sm font-medium">
-                                Level {{ user_data.level }}
-                            </span>
-                            <span class="text-lg">{{ user_data.level_badge.split()[0] }}</span>
-                        </div>
-                        
-                        <!-- Progress Bar -->
-                        <div class="mb-3">
-                            <div class="flex justify-between text-xs text-purple-100 mb-1">
-                                <span>Progress to Level {{ user_data.level + 1 }}</span>
-                                <span>{{ user_data.points_to_next }} points to go</span>
-                            </div>
-                            <div class="w-full bg-white bg-opacity-20 rounded-full h-2">
-                                <div class="bg-white rounded-full h-2" style="width: {{ user_data.level_progress }}%"></div>
-                            </div>
-                        </div>
-                        
-                        <!-- Rank -->
-                        <div class="text-xs text-purple-100">
-                            Rank {{ user_data.rank }} of {{ user_data.total_users }} employees
-                        </div>
+    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-6 sm:mb-8 space-y-4 sm:space-y-0">
+        <div>
+            <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">🎁 Rewards Store</h1>
+            <p class="text-sm sm:text-base text-gray-600">Redeem your points for amazing rewards</p>
+        </div>
+    </div>
+
+    <!-- User Stats Dashboard -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-6">
+        <!-- Available Points Card -->
+        <div class="bg-white rounded-lg shadow-sm border border-blue-200 p-4 sm:p-6 hover-scale">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <div class="w-6 h-6 sm:w-8 sm:h-8 bg-blue-100 rounded-lg flex items-center justify-center">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
+                        </svg>
                     </div>
+                </div>
+                <div class="ml-3 sm:ml-4">
+                    <p class="text-xs sm:text-sm font-medium text-gray-500">Available Points</p>
+                    <p class="text-xl sm:text-2xl font-semibold text-gray-900">{{ user_data.points }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Current Level Card -->
+        <div class="bg-white rounded-lg shadow-sm border border-purple-200 p-4 sm:p-6 hover-scale">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <div class="w-6 h-6 sm:w-8 sm:h-8 bg-purple-100 rounded-lg flex items-center justify-center">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                    </div>
+                </div>
+                <div class="ml-3 sm:ml-4">
+                    <p class="text-xs sm:text-sm font-medium text-gray-500">Current Level</p>
+                    <p class="text-xl sm:text-2xl font-semibold text-gray-900">{{ user_data.level }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Rank Card -->
+        <div class="bg-white rounded-lg shadow-sm border border-green-200 p-4 sm:p-6 hover-scale">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <div class="w-6 h-6 sm:w-8 sm:h-8 bg-green-100 rounded-lg flex items-center justify-center">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                        </svg>
+                    </div>
+                </div>
+                <div class="ml-3 sm:ml-4">
+                    <p class="text-xs sm:text-sm font-medium text-gray-500">Your Rank</p>
+                    <p class="text-xl sm:text-2xl font-semibold text-gray-900">{{ user_data.rank }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Total Redeemed Card -->
+        <div class="bg-white rounded-lg shadow-sm border border-yellow-200 p-4 sm:p-6 hover-scale">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <div class="w-6 h-6 sm:w-8 sm:h-8 bg-yellow-100 rounded-lg flex items-center justify-center">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/>
+                        </svg>
+                    </div>
+                </div>
+                <div class="ml-3 sm:ml-4">
+                    <p class="text-xs sm:text-sm font-medium text-gray-500">Total Redeemed</p>
+                    <p class="text-xl sm:text-2xl font-semibold text-gray-900">{{ user_data.total_redemptions or 0 }}</p>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Main Content with Sidebar Layout -->
+    <!-- Progress to Next Level -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6 mb-6">
+        <div class="flex justify-between items-center mb-2">
+            <h3 class="text-sm font-medium text-gray-700">Progress to Level {{ user_data.level + 1 }}</h3>
+            <span class="text-sm text-gray-600">{{ user_data.points_to_next }} points needed</span>
+        </div>
+        <div class="w-full bg-gray-200 rounded-full h-2">
+            <div class="bg-blue-600 rounded-full h-2 transition-all duration-300" style="width: {{ user_data.level_progress }}%"></div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <!-- Available Rewards - Main Content -->
+        <!-- Available Rewards -->
         <div class="lg:col-span-2">
             <div class="bg-white rounded-lg shadow-sm border border-gray-200">
                 <div class="px-6 py-4 border-b border-gray-200">
@@ -260,43 +306,55 @@
                 
                 <div class="p-6">
                     {% if rewards %}
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
                         {% for reward in rewards %}
-                        <div class="border border-gray-200 rounded-lg p-6 hover:shadow-lg transition-shadow duration-200 {% if user_data.points < reward.points_required %}opacity-60{% endif %}">
-                            <div class="text-center">
+                        <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6 hover:shadow-md transition-all duration-200 {% if user_data.points < reward.points_required %}opacity-60{% endif %}">
+                            <div class="flex items-start justify-between mb-4">
                                 <!-- Reward Icon -->
-                                <div class="w-16 h-16 mx-auto mb-4 bg-purple-100 rounded-full flex items-center justify-center">
-                                    <svg class="w-8 h-8 text-purple-600" fill="currentColor" viewBox="0 0 20 20">
-                                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
-                                    </svg>
+                                <div class="flex-shrink-0">
+                                    <div class="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
+                                        <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/>
+                                        </svg>
+                                    </div>
                                 </div>
                                 
-                                <!-- Reward Info -->
-                                <h3 class="text-lg font-semibold text-gray-900 mb-2">{{ reward.name }}</h3>
-                                <p class="text-gray-600 text-sm mb-4">{{ reward.description }}</p>
-                                
-                                <!-- Points Required -->
-                                <div class="flex items-center justify-center space-x-1 mb-4">
+                                <!-- Availability Badge -->
+                                {% if user_data.points >= reward.points_required %}
+                                <span class="px-2 py-1 bg-green-100 text-green-800 text-xs font-medium rounded-full">Available</span>
+                                {% else %}
+                                <span class="px-2 py-1 bg-gray-100 text-gray-600 text-xs font-medium rounded-full">{{ reward.points_required - user_data.points }} more needed</span>
+                                {% endif %}
+                            </div>
+                            
+                            <!-- Reward Info -->
+                            <h3 class="text-lg font-semibold text-gray-900 mb-2">{{ reward.name }}</h3>
+                            <p class="text-gray-600 text-sm mb-4 line-clamp-2">{{ reward.description }}</p>
+                            
+                            <!-- Points Required -->
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="flex items-center space-x-1">
                                     <svg class="w-4 h-4 text-yellow-500" fill="currentColor" viewBox="0 0 20 20">
                                         <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
                                     </svg>
-                                    <span class="font-semibold text-gray-900">{{ reward.points_required }} points</span>
+                                    <span class="text-sm font-semibold text-gray-900">{{ reward.points_required }}</span>
+                                    <span class="text-sm text-gray-500">points</span>
                                 </div>
-                                
-                                <!-- Redeem Button -->
-                                {% if user_data.points >= reward.points_required %}
-                                <button class="redeem-btn w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition-colors"
-                                        data-reward-id="{{ reward.id }}" 
-                                        data-reward-name="{{ reward.name }}" 
-                                        data-points-required="{{ reward.points_required }}">
-                                    Redeem Now
-                                </button>
-                                {% else %}
-                                <div class="w-full px-4 py-2 bg-gray-100 text-gray-500 rounded-lg cursor-not-allowed">
-                                    Need {{ reward.points_required - user_data.points }} more points
-                                </div>
-                                {% endif %}
                             </div>
+                            
+                            <!-- Redeem Button -->
+                            {% if user_data.points >= reward.points_required %}
+                            <button class="redeem-btn w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors text-sm font-medium"
+                                    data-reward-id="{{ reward.id }}" 
+                                    data-reward-name="{{ reward.name }}" 
+                                    data-points-required="{{ reward.points_required }}">
+                                Redeem Now
+                            </button>
+                            {% else %}
+                            <div class="w-full px-4 py-2 bg-gray-100 text-gray-500 rounded-lg cursor-not-allowed text-sm text-center font-medium">
+                                Insufficient Points
+                            </div>
+                            {% endif %}
                         </div>
                         {% endfor %}
                     </div>
@@ -314,11 +372,11 @@
         </div>
 
         <!-- Sidebar -->
-        <div>
+        <div class="space-y-6">
             <!-- Leaderboard -->
             <div class="bg-white rounded-lg shadow-sm border border-gray-200">
                 <div class="px-6 py-4 border-b border-gray-200">
-                    <h3 class="text-lg font-semibold text-gray-900">🏆 Top Point Earners</h3>
+                    <h3 class="text-lg font-semibold text-gray-900">Top Point Earners</h3>
                 </div>
                 <div class="p-6">
                     {% if user_data.leaderboard %}
@@ -327,15 +385,11 @@
                         <div class="flex items-center space-x-3 p-3 {% if user.discord_id == current_user.discord_id %}bg-purple-50 border border-purple-200{% else %}bg-gray-50{% endif %} rounded-lg">
                             <div class="flex-shrink-0">
                                 <div class="w-10 h-10 {% if loop.index == 1 %}bg-yellow-100{% elif loop.index == 2 %}bg-gray-100{% elif loop.index == 3 %}bg-orange-100{% else %}bg-purple-100{% endif %} rounded-full flex items-center justify-center">
-                                    {% if loop.index <= 3 %}
                                     <span class="{% if loop.index == 1 %}text-yellow-600{% elif loop.index == 2 %}text-gray-600{% elif loop.index == 3 %}text-orange-600{% else %}text-purple-600{% endif %} font-bold">{{ loop.index }}</span>
-                                    {% else %}
-                                    <span class="text-purple-600 font-bold">{{ loop.index }}</span>
-                                    {% endif %}
                                 </div>
                             </div>
-                            <div class="flex-1">
-                                <p class="font-medium text-gray-900 {% if user.discord_id == current_user.discord_id %}text-purple-900{% endif %}">
+                            <div class="flex-1 min-w-0">
+                                <p class="font-medium text-gray-900 {% if user.discord_id == current_user.discord_id %}text-purple-900{% endif %} truncate">
                                     {{ user.name }}
                                     {% if user.discord_id == current_user.discord_id %}
                                     <span class="text-xs text-purple-600 font-normal">(You)</span>
@@ -363,14 +417,19 @@
             </div>
 
             <!-- How to Earn Points -->
-            <div class="bg-white rounded-lg shadow-sm border border-gray-200 mt-6">
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200">
                 <div class="px-6 py-4 border-b border-gray-200">
-                    <h3 class="text-lg font-semibold text-gray-900">💡 How to Earn More Points</h3>
+                    <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+                        <svg class="w-5 h-5 text-blue-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7"/>
+                        </svg>
+                        How to Earn Points
+                    </h3>
                 </div>
                 <div class="p-6 space-y-4">
                     <div class="flex items-start space-x-3">
                         <div class="flex-shrink-0">
-                            <div class="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
+                            <div class="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
                                 <svg class="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                                 </svg>
@@ -378,13 +437,13 @@
                         </div>
                         <div>
                             <h4 class="font-semibold text-gray-900 text-sm">Complete Tasks</h4>
-                            <p class="text-xs text-gray-600">Finish assigned tasks to earn points based on difficulty.</p>
+                            <p class="text-xs text-gray-600">Finish assigned tasks to earn points based on difficulty</p>
                         </div>
                     </div>
                     
                     <div class="flex items-start space-x-3">
                         <div class="flex-shrink-0">
-                            <div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                            <div class="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
                                 <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                                 </svg>
@@ -392,23 +451,88 @@
                         </div>
                         <div>
                             <h4 class="font-semibold text-gray-900 text-sm">Regular Attendance</h4>
-                            <p class="text-xs text-gray-600">Maintain good attendance and punctuality.</p>
+                            <p class="text-xs text-gray-600">Maintain good attendance and punctuality</p>
                         </div>
                     </div>
                     
                     <div class="flex items-start space-x-3">
                         <div class="flex-shrink-0">
-                            <div class="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
+                            <div class="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center">
                                 <svg class="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
                                 </svg>
                             </div>
                         </div>
                         <div>
                             <h4 class="font-semibold text-gray-900 text-sm">Special Achievements</h4>
-                            <p class="text-xs text-gray-600">Earn bonus points for exceptional performance.</p>
+                            <p class="text-xs text-gray-600">Earn bonus points for exceptional performance</p>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Redemption History -->
+            <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+                <div class="px-6 py-4 border-b border-gray-200">
+                    <div class="flex justify-between items-center">
+                        <h3 class="text-lg font-semibold text-gray-900">Redemption History</h3>
+                        <div class="text-sm text-gray-500">
+                            {{ user_data.total_redemptions }} total
+                        </div>
+                    </div>
+                </div>
+                <div class="p-6">
+                    {% if redemption_history %}
+                    <div class="space-y-3">
+                        {% for redemption in redemption_history %}
+                        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div class="flex-1">
+                                <div class="flex items-center space-x-2">
+                                    <h4 class="font-medium text-gray-900 text-sm">{{ redemption.reward.name }}</h4>
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-{{ redemption.get_status_color() }}-100 text-{{ redemption.get_status_color() }}-800">
+                                        {{ redemption.get_status_display() }}
+                                    </span>
+                                </div>
+                                <div class="flex items-center space-x-4 mt-1">
+                                    <span class="text-xs text-gray-500">
+                                        {{ redemption.redeemed_at.strftime('%b %d, %Y') }}
+                                    </span>
+                                    <span class="text-xs text-red-600 font-medium">
+                                        -{{ redemption.points_spent }} points
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="flex-shrink-0">
+                                <svg class="w-5 h-5 text-purple-400" fill="currentColor" viewBox="0 0 20 20">
+                                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
+                                </svg>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <!-- Summary Stats -->
+                    <div class="border-t border-gray-200 mt-4 pt-4">
+                        <div class="grid grid-cols-2 gap-4 text-center">
+                            <div>
+                                <div class="text-lg font-bold text-green-600">{{ user_data.total_redemptions }}</div>
+                                <div class="text-xs text-gray-600">Total Redeemed</div>
+                            </div>
+                            <div>
+                                <div class="text-lg font-bold text-red-600">{{ user_data.total_points_spent }}</div>
+                                <div class="text-xs text-gray-600">Points Spent</div>
+                            </div>
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="text-center py-4">
+                        <svg class="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                        </svg>
+                        <p class="text-gray-500 text-sm">No redemptions yet</p>
+                        <p class="text-xs text-gray-400">Your redeemed rewards will appear here</p>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -417,136 +541,222 @@
 </div>
 
 <!-- Confirmation Modal for Redemption -->
-<div id="redeemModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+<div id="redeemModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 p-4">
+    <div class="relative top-20 mx-auto p-5 border w-full max-w-md shadow-lg rounded-lg bg-white">
         <div class="mt-3 text-center">
-            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-purple-100 mb-4">
-                <svg class="w-6 h-6 text-purple-600" fill="currentColor" viewBox="0 0 20 20">
+            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-blue-100 mb-4">
+                <svg class="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
                     <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
                 </svg>
             </div>
-            <h3 class="text-lg leading-6 font-medium text-gray-900 mb-2">Confirm Redemption</h3>
+            <h3 class="text-lg leading-6 font-semibold text-gray-900 mb-2">Confirm Redemption</h3>
             <div class="mt-2 px-7 py-3">
                 <p class="text-sm text-gray-500" id="redeemModalText">
                     Are you sure you want to redeem this reward?
                 </p>
             </div>
-            <div class="items-center px-4 py-3">
-                <button id="confirmRedeemBtn" class="px-4 py-2 bg-purple-600 text-white text-base font-medium rounded-md w-24 mr-2 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+            <div class="items-center px-4 py-3 flex justify-center space-x-2">
+                <button id="confirmRedeemBtn" class="px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors">
                     Redeem
                 </button>
-                <button onclick="closeRedeemModal()" class="px-4 py-2 bg-gray-300 text-gray-800 text-base font-medium rounded-md w-24 hover:bg-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300">
+                <button onclick="closeRedeemModal()" class="px-4 py-2 bg-gray-300 text-gray-800 font-medium rounded-lg hover:bg-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300 transition-colors">
                     Cancel
                 </button>
             </div>
         </div>
     </div>
 </div>
+
+<!-- Toast Container -->
+<div id="toastContainer" class="fixed top-4 right-4 z-50 space-y-2 max-w-sm w-full sm:max-w-xs"></div>
 {% endblock %}
 
-{% block extra_js %}
+{% block scripts %}
 <script>
-{% if is_admin %}
-// Admin functions
+// Admin functions for reward management
 function toggleRewardStatus(rewardId) {
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    
     fetch(`/api/rewards/${rewardId}/toggle`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
         }
     })
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            location.reload();
+            showToast(data.message, 'success');
+            setTimeout(() => location.reload(), 1500);
         } else {
-            alert('Error: ' + (data.error || data.message || 'Unknown error'));
+            showToast('Error: ' + (data.error || data.message || 'Unknown error'), 'error');
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        alert('An error occurred while updating the reward status.');
+        showToast('An error occurred while updating the reward status.', 'error');
     });
 }
 
 function deleteReward(rewardId) {
     if (confirm('Are you sure you want to delete this reward? This action cannot be undone.')) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+        
         fetch(`/api/rewards/${rewardId}`, {
             method: 'DELETE',
             headers: {
                 'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
             }
         })
         .then(response => response.json())
         .then(data => {
             if (data.success) {
-                location.reload();
+                showToast(data.message, 'success');
+                setTimeout(() => location.reload(), 1500);
             } else {
-                alert('Error: ' + (data.error || data.message || 'Unknown error'));
+                showToast('Error: ' + (data.error || data.message || 'Unknown error'), 'error');
             }
         })
         .catch(error => {
             console.error('Error:', error);
-            alert('An error occurred while deleting the reward.');
+            showToast('An error occurred while deleting the reward.', 'error');
         });
     }
 }
 
-{% else %}
-// User functions
+// User reward redemption functions
 let currentRewardId = null;
 
 function closeRedeemModal() {
-    document.getElementById('redeemModal').classList.add('hidden');
-    currentRewardId = null;
+    const modal = document.getElementById('redeemModal');
+    if (modal) {
+        modal.classList.add('hidden');
+        currentRewardId = null;
+    }
 }
 
-// Event delegation for redeem buttons
+// Event delegation for all reward buttons
 document.addEventListener('click', function(e) {
+    // Handle redeem buttons
     if (e.target.classList.contains('redeem-btn')) {
         const rewardId = e.target.getAttribute('data-reward-id');
         const rewardName = e.target.getAttribute('data-reward-name');
         const pointsRequired = e.target.getAttribute('data-points-required');
         
         currentRewardId = rewardId;
-        document.getElementById('redeemModalText').textContent = 
-            'Are you sure you want to redeem "' + rewardName + '" for ' + pointsRequired + ' points?';
-        document.getElementById('redeemModal').classList.remove('hidden');
+        const modalText = document.getElementById('redeemModalText');
+        const modal = document.getElementById('redeemModal');
+        
+        if (modalText && modal) {
+            modalText.textContent = `Are you sure you want to redeem "${rewardName}" for ${pointsRequired} points?`;
+            modal.classList.remove('hidden');
+        }
+    }
+    
+    // Handle toggle reward status buttons
+    if (e.target.classList.contains('toggle-reward-btn')) {
+        const rewardId = e.target.getAttribute('data-reward-id');
+        toggleRewardStatus(rewardId);
+    }
+    
+    // Handle delete reward buttons
+    if (e.target.classList.contains('delete-reward-btn')) {
+        const rewardId = e.target.getAttribute('data-reward-id');
+        deleteReward(rewardId);
     }
 });
 
-document.getElementById('confirmRedeemBtn').addEventListener('click', function() {
-    if (currentRewardId) {
-        fetch('/api/rewards/' + currentRewardId + '/redeem', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
+// Confirm redemption button handler
+document.addEventListener('DOMContentLoaded', function() {
+    const confirmBtn = document.getElementById('confirmRedeemBtn');
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', function() {
+            if (currentRewardId) {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+                
+                fetch(`/api/rewards/${currentRewardId}/redeem`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    closeRedeemModal();
+                    if (data.success) {
+                        showToast(data.message, 'success');
+                        setTimeout(() => location.reload(), 2000);
+                    } else {
+                        showToast('Error: ' + (data.error || data.message || 'Unknown error'), 'error');
+                    }
+                })
+                .catch(error => {
+                    closeRedeemModal();
+                    console.error('Error:', error);
+                    showToast('An error occurred while redeeming the reward.', 'error');
+                });
             }
-        })
-        .then(response => response.json())
-        .then(data => {
-            closeRedeemModal();
-            if (data.success) {
-                alert('🎉 ' + data.message);
-                location.reload();
-            } else {
-                alert('Error: ' + (data.error || data.message || 'Unknown error'));
+        });
+    }
+    
+    // Close modal when clicking outside
+    const modal = document.getElementById('redeemModal');
+    if (modal) {
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) {
+                closeRedeemModal();
             }
-        })
-        .catch(error => {
-            closeRedeemModal();
-            console.error('Error:', error);
-            alert('An error occurred while redeeming the reward.');
         });
     }
 });
 
-// Close modal when clicking outside
-document.getElementById('redeemModal').addEventListener('click', function(e) {
-    if (e.target === this) {
-        closeRedeemModal();
+// Toast notification function
+function showToast(message, type = 'info') {
+    const toastContainer = document.getElementById('toastContainer');
+    if (!toastContainer) return;
+    
+    const toast = document.createElement('div');
+    toast.className = `w-full bg-white border border-gray-200 rounded-lg shadow-lg mb-2`;
+    
+    let borderColor = 'border-gray-200';
+    
+    if (type === 'success') {
+        borderColor = 'border-green-200';
+    } else if (type === 'error') {
+        borderColor = 'border-red-200';
+    } else if (type === 'warning') {
+        borderColor = 'border-yellow-200';
     }
-});
-{% endif %}
+    
+    toast.className += ` ${borderColor}`;
+    
+    toast.innerHTML = `
+        <div class="flex p-3">
+            <div class="flex-1 min-w-0">
+                <p class="text-sm font-medium text-gray-900 break-words">${message}</p>
+            </div>
+            <div class="ml-3 flex-shrink-0">
+                <button class="inline-flex text-gray-400 hover:text-gray-600 focus:outline-none" onclick="this.parentElement.parentElement.parentElement.remove()">
+                    <span class="sr-only">Close</span>
+                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    `;
+    
+    toastContainer.appendChild(toast);
+    
+    // Auto remove after 4 seconds
+    setTimeout(() => {
+        if (toast.parentNode) {
+            toast.remove();
+        }
+    }, 4000);
+}
 </script>
 {% endblock %} 

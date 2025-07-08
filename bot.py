@@ -93,7 +93,7 @@ class CustomBot(commands.Bot):
         config = self.load_bot_config()
         disabled_cogs = config.get("disabled_cogs", [])
         
-        cog_files = ['admin_control', 'attendance', 'celebrations', 'error_handler', 'gamification', 'leave_management', 'payroll', 'project_tracker', 'task_manager', 'help_system', 'welcome', 'employee_management', 'treats']
+        cog_files = ['admin_control', 'attendance', 'celebrations', 'error_handler', 'gamification', 'leave_management', 'payroll', 'project_tracker', 'task_manager', 'help_system', 'welcome', 'employee_management', 'treats', 'bug_reporting']
         loaded_count = 0
         
         for cog_name in cog_files:

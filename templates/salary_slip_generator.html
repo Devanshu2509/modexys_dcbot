@@ -752,6 +752,7 @@ class SalarySlipGenerator {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token() }}'
                 },
                 body: JSON.stringify(data)
             });
@@ -908,6 +909,7 @@ class SalarySlipGenerator {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token() }}'
                 },
                 body: JSON.stringify(data)
             });
@@ -1018,6 +1020,7 @@ class SalarySlipGenerator {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token() }}'
                 },
                 body: JSON.stringify({
                     company_name: companyName,

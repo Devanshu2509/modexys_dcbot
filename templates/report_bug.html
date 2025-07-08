@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+
+{% block title %}Report Bug - {{ super() }}{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-6">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="mb-8">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Report Bug</h1>
+                    <p class="mt-1 text-sm text-gray-600">Help us improve by reporting bugs you've found</p>
+                </div>
+                <div class="mt-4 sm:mt-0">
+                    <a href="{{ url_for('bugs') }}" 
+                       class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+                        <svg class="-ml-1 mr-2 h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                        </svg>
+                        Back to Bugs
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bug Report Form -->
+        <div class="bg-white shadow sm:rounded-lg">
+            <form method="POST" class="space-y-6 p-6">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <!-- Basic Information -->
+                <div class="border-b border-gray-200 pb-6">
+                    <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Basic Information</h3>
+                    
+                    <div class="grid grid-cols-1 gap-6">
+                        <div>
+                            <label for="title" class="block text-sm font-medium text-gray-700">
+                                Bug Title <span class="text-red-500">*</span>
+                            </label>
+                            <div class="mt-1">
+                                <input type="text" 
+                                       name="title" 
+                                       id="title" 
+                                       required
+                                       maxlength="200"
+                                       class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                       placeholder="Brief, descriptive title of the bug">
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500">Provide a clear, concise title that describes the issue</p>
+                        </div>
+
+                        <div>
+                            <label for="description" class="block text-sm font-medium text-gray-700">
+                                Description <span class="text-red-500">*</span>
+                            </label>
+                            <div class="mt-1">
+                                <textarea name="description" 
+                                          id="description" 
+                                          rows="4" 
+                                          required
+                                          class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                          placeholder="Detailed description of the bug..."></textarea>
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500">Provide a detailed description of what went wrong</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="severity" class="block text-sm font-medium text-gray-700">Severity</label>
+                                <select name="severity" id="severity" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                                    <option value="low">Low - Minor issue</option>
+                                    <option value="medium" selected>Medium - Normal issue</option>
+                                    <option value="high">High - Major issue</option>
+                                    <option value="critical">Critical - System breaking</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="priority" class="block text-sm font-medium text-gray-700">Priority</label>
+                                <select name="priority" id="priority" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                                    <option value="low">Low</option>
+                                    <option value="medium" selected>Medium</option>
+                                    <option value="high">High</option>
+                                    <option value="urgent">Urgent</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="bug_type" class="block text-sm font-medium text-gray-700">Bug Type</label>
+                                <select name="bug_type" id="bug_type" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                                    <option value="functional" selected>Functional</option>
+                                    <option value="ui">User Interface</option>
+                                    <option value="performance">Performance</option>
+                                    <option value="security">Security</option>
+                                    <option value="compatibility">Compatibility</option>
+                                    <option value="usability">Usability</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="category" class="block text-sm font-medium text-gray-700">Category</label>
+                                <select name="category" id="category" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                                    <option value="">Select category...</option>
+                                    <option value="web_app">Web Application</option>
+                                    <option value="discord_bot">Discord Bot</option>
+                                    <option value="api">API</option>
+                                    <option value="database">Database</option>
+                                    <option value="authentication">Authentication</option>
+                                    <option value="notifications">Notifications</option>
+                                    <option value="reports">Reports</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Information -->
+                <div class="border-b border-gray-200 pb-6">
+                    <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Detailed Information</h3>
+                    
+                    <div class="space-y-6">
+                        <div>
+                            <label for="steps_to_reproduce" class="block text-sm font-medium text-gray-700">
+                                Steps to Reproduce
+                            </label>
+                            <div class="mt-1">
+                                <textarea name="steps_to_reproduce" 
+                                          id="steps_to_reproduce" 
+                                          rows="4"
+                                          class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                          placeholder="1. Step one&#10;2. Step two&#10;3. Step three"></textarea>
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500">List the exact steps to reproduce the bug</p>
+                        </div>
+
+                        <div>
+                            <label for="expected_behavior" class="block text-sm font-medium text-gray-700">
+                                Expected Behavior
+                            </label>
+                            <div class="mt-1">
+                                <textarea name="expected_behavior" 
+                                          id="expected_behavior" 
+                                          rows="3"
+                                          class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                          placeholder="What should have happened?"></textarea>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="actual_behavior" class="block text-sm font-medium text-gray-700">
+                                Actual Behavior
+                            </label>
+                            <div class="mt-1">
+                                <textarea name="actual_behavior" 
+                                          id="actual_behavior" 
+                                          rows="3"
+                                          class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                                          placeholder="What actually happened?"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Environment Information -->
+                <div class="border-b border-gray-200 pb-6">
+                    <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">Environment Information</h3>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="browser" class="block text-sm font-medium text-gray-700">Browser</label>
+                            <select name="browser" id="browser" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                                <option value="">Select browser...</option>
+                                <option value="chrome">Google Chrome</option>
+                                <option value="firefox">Mozilla Firefox</option>
+                                <option value="safari">Safari</option>
+                                <option value="edge">Microsoft Edge</option>
+                                <option value="opera">Opera</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="operating_system" class="block text-sm font-medium text-gray-700">Operating System</label>
+                            <select name="operating_system" id="operating_system" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                                <option value="">Select OS...</option>
+                                <option value="windows">Windows</option>
+                                <option value="macos">macOS</option>
+                                <option value="linux">Linux</option>
+                                <option value="android">Android</option>
+                                <option value="ios">iOS</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="device_type" class="block text-sm font-medium text-gray-700">Device Type</label>
+                            <select name="device_type" id="device_type" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                                <option value="">Select device...</option>
+                                <option value="desktop">Desktop</option>
+                                <option value="laptop">Laptop</option>
+                                <option value="tablet">Tablet</option>
+                                <option value="mobile">Mobile</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="screen_resolution" class="block text-sm font-medium text-gray-700">Screen Resolution</label>
+                            <input type="text" 
+                                   name="screen_resolution" 
+                                   id="screen_resolution"
+                                   placeholder="e.g., 1920x1080"
+                                   class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Submit Button -->
+                <div class="flex flex-col sm:flex-row sm:justify-end gap-3">
+                    <a href="{{ url_for('bugs') }}" 
+                       class="inline-flex justify-center items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+                        Cancel
+                    </a>
+                    <button type="submit" 
+                            class="inline-flex justify-center items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-red-600 hover:bg-red-700">
+                        <svg class="-ml-1 mr-2 h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        Report Bug
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Help Text -->
+        <div class="mt-8 bg-blue-50 border border-blue-200 rounded-md p-4">
+            <div class="flex">
+                <div class="flex-shrink-0">
+                    <svg class="h-5 w-5 text-blue-400" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"></path>
+                    </svg>
+                </div>
+                <div class="ml-3">
+                    <h3 class="text-sm font-medium text-blue-800">Tips for reporting bugs</h3>
+                    <div class="mt-2 text-sm text-blue-700">
+                        <ul class="list-disc list-inside space-y-1">
+                            <li>Be as specific as possible in your title and description</li>
+                            <li>Include step-by-step instructions to reproduce the issue</li>
+                            <li>Mention what you expected to happen vs. what actually happened</li>
+                            <li>Include environment details (browser, OS, device) when relevant</li>
+                            <li>If possible, include screenshots or error messages</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Auto-detect browser and OS
+document.addEventListener('DOMContentLoaded', function() {
+    // Auto-detect browser
+    const browserSelect = document.getElementById('browser');
+    const userAgent = navigator.userAgent;
+    
+    if (userAgent.includes('Chrome') && !userAgent.includes('Edg')) {
+        browserSelect.value = 'chrome';
+    } else if (userAgent.includes('Firefox')) {
+        browserSelect.value = 'firefox';
+    } else if (userAgent.includes('Safari') && !userAgent.includes('Chrome')) {
+        browserSelect.value = 'safari';
+    } else if (userAgent.includes('Edg')) {
+        browserSelect.value = 'edge';
+    }
+    
+    // Auto-detect OS
+    const osSelect = document.getElementById('operating_system');
+    const platform = navigator.platform.toLowerCase();
+    
+    if (platform.includes('win')) {
+        osSelect.value = 'windows';
+    } else if (platform.includes('mac')) {
+        osSelect.value = 'macos';
+    } else if (platform.includes('linux')) {
+        osSelect.value = 'linux';
+    }
+    
+    // Auto-detect device type based on screen width
+    const deviceSelect = document.getElementById('device_type');
+    const screenWidth = window.screen.width;
+    
+    if (screenWidth <= 768) {
+        deviceSelect.value = 'mobile';
+    } else if (screenWidth <= 1024) {
+        deviceSelect.value = 'tablet';
+    } else {
+        deviceSelect.value = 'desktop';
+    }
+    
+    // Auto-fill screen resolution
+    const resolutionInput = document.getElementById('screen_resolution');
+    resolutionInput.value = `${window.screen.width}x${window.screen.height}`;
+});
+</script>
+{% endblock %} 

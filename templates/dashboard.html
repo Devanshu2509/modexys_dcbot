@@ -1,81 +1,82 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="flex justify-between items-center mb-8">
-    <div class="flex items-center space-x-4">
+<div class="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-6 sm:mb-8 space-y-4 sm:space-y-0">
+    <div class="flex items-center space-x-3 sm:space-x-4">
         {% if current_user.avatar_url %}
-        <img src="{{ current_user.avatar_url }}" alt="{{ current_user.name }}" class="w-12 h-12 rounded-full border-2 border-blue-200 object-cover">
+        <img src="{{ current_user.avatar_url }}" alt="{{ current_user.name }}" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-blue-200 object-cover">
         {% else %}
-        <div class="w-12 h-12 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold">
+        <div class="w-10 h-10 sm:w-12 sm:h-12 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-sm sm:text-base">
             {{ current_user.name.split()[0][0] }}{{ current_user.name.split()[-1][0] if current_user.name.split()|length > 1 else '' }}
         </div>
         {% endif %}
         <div>
-            <h1 class="text-3xl font-bold text-gray-900">Dashboard</h1>
-            <p class="text-gray-600">Welcome back, {{ current_user.name }}!</p>
+            <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Dashboard</h1>
+            <p class="text-sm sm:text-base text-gray-600">Welcome back, {{ current_user.name }}!</p>
         </div>
     </div>
-    <button type="button" class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
-        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <button type="button" class="inline-flex items-center justify-center px-3 sm:px-4 py-2 border border-gray-300 rounded-lg text-xs sm:text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors">
+        <svg class="w-4 h-4 mr-1 sm:mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
         </svg>
-        Refresh
+        <span class="hidden sm:inline">Refresh</span>
+        <span class="sm:hidden">Refresh</span>
     </button>
 </div>
 
 <!-- Statistics Cards -->
 {% if current_user.role in ['admin', 'hr', 'management'] %}
-<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-    <div class="gradient-card text-white rounded-xl p-6 hover-scale">
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-6 sm:mb-8">
+    <div class="gradient-card text-white rounded-xl p-4 sm:p-6 hover-scale">
         <div class="flex items-center justify-between">
             <div>
-                <p class="text-blue-100 text-sm font-medium uppercase tracking-wide">Total Employees</p>
-                <p class="text-3xl font-bold">{{ stats.total_employees or 0 }}</p>
+                <p class="text-blue-100 text-xs sm:text-sm font-medium uppercase tracking-wide">Total Employees</p>
+                <p class="text-2xl sm:text-3xl font-bold">{{ stats.total_employees or 0 }}</p>
             </div>
-            <div class="bg-white/20 p-3 rounded-lg">
-                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="bg-white/20 p-2 sm:p-3 rounded-lg">
+                <svg class="w-6 h-6 sm:w-8 sm:h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
                 </svg>
             </div>
         </div>
     </div>
     
-    <div class="bg-white rounded-xl p-6 border border-yellow-200 hover-scale shadow-sm">
+    <div class="bg-white rounded-xl p-4 sm:p-6 border border-yellow-200 hover-scale shadow-sm">
         <div class="flex items-center justify-between">
             <div>
-                <p class="text-yellow-600 text-sm font-medium uppercase tracking-wide">Pending Leaves</p>
-                <p class="text-3xl font-bold text-gray-800">{{ stats.pending_leaves or 0 }}</p>
+                <p class="text-yellow-600 text-xs sm:text-sm font-medium uppercase tracking-wide">Pending Leaves</p>
+                <p class="text-2xl sm:text-3xl font-bold text-gray-800">{{ stats.pending_leaves or 0 }}</p>
             </div>
-            <div class="bg-yellow-100 p-3 rounded-lg">
-                <svg class="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="bg-yellow-100 p-2 sm:p-3 rounded-lg">
+                <svg class="w-6 h-6 sm:w-8 sm:h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                 </svg>
             </div>
         </div>
     </div>
     
-    <div class="bg-white rounded-xl p-6 border border-green-200 hover-scale shadow-sm">
+    <div class="bg-white rounded-xl p-4 sm:p-6 border border-green-200 hover-scale shadow-sm">
         <div class="flex items-center justify-between">
             <div>
-                <p class="text-green-600 text-sm font-medium uppercase tracking-wide">Active Tasks</p>
-                <p class="text-3xl font-bold text-gray-800">{{ stats.active_tasks or 0 }}</p>
+                <p class="text-green-600 text-xs sm:text-sm font-medium uppercase tracking-wide">Active Tasks</p>
+                <p class="text-2xl sm:text-3xl font-bold text-gray-800">{{ stats.active_tasks or 0 }}</p>
             </div>
-            <div class="bg-green-100 p-3 rounded-lg">
-                <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="bg-green-100 p-2 sm:p-3 rounded-lg">
+                <svg class="w-6 h-6 sm:w-8 sm:h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                 </svg>
             </div>
         </div>
     </div>
     
-    <div class="bg-white rounded-xl p-6 border border-purple-200 hover-scale shadow-sm">
+    <div class="bg-white rounded-xl p-4 sm:p-6 border border-purple-200 hover-scale shadow-sm">
         <div class="flex items-center justify-between">
             <div>
-                <p class="text-purple-600 text-sm font-medium uppercase tracking-wide">Total Projects</p>
-                <p class="text-3xl font-bold text-gray-800">{{ stats.total_projects or 0 }}</p>
+                <p class="text-purple-600 text-xs sm:text-sm font-medium uppercase tracking-wide">Total Projects</p>
+                <p class="text-2xl sm:text-3xl font-bold text-gray-800">{{ stats.total_projects or 0 }}</p>
             </div>
-            <div class="bg-purple-100 p-3 rounded-lg">
-                <svg class="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="bg-purple-100 p-2 sm:p-3 rounded-lg">
+                <svg class="w-6 h-6 sm:w-8 sm:h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2 2z"></path>
                 </svg>
             </div>
@@ -85,26 +86,26 @@
 {% endif %}
 
 <!-- Recent Activity -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6 sm:mb-8">
     <!-- Recent Tasks -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200">
-        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
-            <h3 class="text-lg font-semibold text-gray-900 flex items-center">
-                <svg class="w-5 h-5 text-blue-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div class="px-4 sm:px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-base sm:text-lg font-semibold text-gray-900 flex items-center">
+                <svg class="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                 </svg>
                 Recent Tasks
             </h3>
-            <a href="{{ url_for('tasks') }}" class="text-sm text-blue-600 hover:text-blue-800 font-medium">View All</a>
+            <a href="{{ url_for('tasks') }}" class="text-xs sm:text-sm text-blue-600 hover:text-blue-800 font-medium">View All</a>
         </div>
-        <div class="p-6">
+        <div class="p-4 sm:p-6">
             {% if user_tasks %}
-                <div class="space-y-4">
+                <div class="space-y-3 sm:space-y-4">
                     {% for task in user_tasks %}
-                    <div class="flex justify-between items-start p-4 bg-gray-50 rounded-lg">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start p-3 sm:p-4 bg-gray-50 rounded-lg space-y-2 sm:space-y-0">
                         <div class="flex-1 min-w-0">
-                            <h4 class="font-semibold text-gray-900 truncate">{{ task.title }}</h4>
-                            <p class="text-sm text-gray-600 mt-1">{{ task.description[:100] }}{% if task.description|length > 100 %}...{% endif %}</p>
+                            <h4 class="font-semibold text-gray-900 text-sm sm:text-base truncate">{{ task.title }}</h4>
+                            <p class="text-xs sm:text-sm text-gray-600 mt-1">{{ task.description[:100] }}{% if task.description|length > 100 %}...{% endif %}</p>
                             {% if task.deadline %}
                                 <p class="text-xs text-gray-500 mt-2 flex items-center">
                                     <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -114,7 +115,7 @@
                                 </p>
                             {% endif %}
                         </div>
-                        <span class="ml-4 px-2 py-1 text-xs font-medium rounded-full
+                        <span class="self-start sm:ml-4 px-2 py-1 text-xs font-medium rounded-full
                             {% if task.status == 'completed' %}bg-green-100 text-green-800
                             {% elif task.status == 'in_progress' %}bg-yellow-100 text-yellow-800
                             {% elif task.priority == 'high' %}bg-red-100 text-red-800
@@ -125,11 +126,11 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <div class="text-center py-8">
-                    <svg class="w-16 h-16 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="text-center py-6 sm:py-8">
+                    <svg class="w-12 h-12 sm:w-16 sm:h-16 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
                     </svg>
-                    <p class="text-gray-500 mt-2">No tasks assigned yet</p>
+                    <p class="text-gray-500 mt-2 text-sm">No tasks assigned yet</p>
                 </div>
             {% endif %}
         </div>
@@ -137,23 +138,23 @@
     
     <!-- Recent Leave Requests -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200">
-        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
-            <h3 class="text-lg font-semibold text-gray-900 flex items-center">
-                <svg class="w-5 h-5 text-yellow-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div class="px-4 sm:px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h3 class="text-base sm:text-lg font-semibold text-gray-900 flex items-center">
+                <svg class="w-4 h-4 sm:w-5 sm:h-5 text-yellow-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                 </svg>
                 Recent Leave Requests
             </h3>
-            <a href="{{ url_for('leaves') }}" class="text-sm text-blue-600 hover:text-blue-800 font-medium">View All</a>
+            <a href="{{ url_for('leaves') }}" class="text-xs sm:text-sm text-blue-600 hover:text-blue-800 font-medium">View All</a>
         </div>
-        <div class="p-6">
+        <div class="p-4 sm:p-6">
             {% if user_leaves %}
-                <div class="space-y-4">
+                <div class="space-y-3 sm:space-y-4">
                     {% for leave in user_leaves %}
-                    <div class="flex justify-between items-start p-4 bg-gray-50 rounded-lg">
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start p-3 sm:p-4 bg-gray-50 rounded-lg space-y-2 sm:space-y-0">
                         <div class="flex-1 min-w-0">
-                            <h4 class="font-semibold text-gray-900">{{ leave.start_date.strftime('%Y-%m-%d') }} to {{ leave.end_date.strftime('%Y-%m-%d') }}</h4>
-                            <p class="text-sm text-gray-600 mt-1">{{ leave.reason[:80] }}{% if leave.reason|length > 80 %}...{% endif %}</p>
+                            <h4 class="font-semibold text-gray-900 text-sm sm:text-base">{{ leave.start_date.strftime('%Y-%m-%d') }} to {{ leave.end_date.strftime('%Y-%m-%d') }}</h4>
+                            <p class="text-xs sm:text-sm text-gray-600 mt-1">{{ leave.reason[:80] }}{% if leave.reason|length > 80 %}...{% endif %}</p>
                             <p class="text-xs text-gray-500 mt-2 flex items-center">
                                 <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
@@ -161,7 +162,7 @@
                                 {{ leave.created_at.strftime('%Y-%m-%d %H:%M') }}
                             </p>
                         </div>
-                        <span class="ml-4 px-2 py-1 text-xs font-medium rounded-full
+                        <span class="self-start sm:ml-4 px-2 py-1 text-xs font-medium rounded-full
                             {% if leave.status == 'approved' %}bg-green-100 text-green-800
                             {% elif leave.status == 'rejected' %}bg-red-100 text-red-800
                             {% else %}bg-yellow-100 text-yellow-800{% endif %}">
@@ -171,12 +172,12 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <div class="text-center py-8">
-                    <svg class="w-16 h-16 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="text-center py-6 sm:py-8">
+                    <svg class="w-12 h-12 sm:w-16 sm:h-16 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                     </svg>
-                    <p class="text-gray-500 mt-2">No leave requests yet</p>
-                    <a href="{{ url_for('request_leave') }}" class="mt-3 inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                    <p class="text-gray-500 mt-2 text-sm">No leave requests yet</p>
+                    <a href="{{ url_for('request_leave') }}" class="mt-3 inline-flex items-center px-3 py-2 border border-transparent text-xs sm:text-sm leading-4 font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
                         Request Leave
                     </a>
                 </div>
@@ -186,17 +187,17 @@
 </div>
 
 <!-- Quick Actions -->
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 mb-8">
-    <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-semibold text-gray-900 flex items-center">
-            <svg class="w-5 h-5 text-green-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 mb-6 sm:mb-8">
+    <div class="px-4 sm:px-6 py-4 border-b border-gray-200">
+        <h3 class="text-base sm:text-lg font-semibold text-gray-900 flex items-center">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5 text-green-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
             </svg>
             Quick Actions
         </h3>
     </div>
-    <div class="p-6">
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    <div class="p-4 sm:p-6">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
             {% if current_user.role in ['admin', 'hr', 'management'] %}
             <a href="{{ url_for('add_task') }}" class="flex flex-col items-center justify-center p-6 border-2 border-dashed border-blue-300 rounded-lg text-blue-600 hover:border-blue-400 hover:bg-blue-50 transition-colors group">
                 <svg class="w-12 h-12 mb-3 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">

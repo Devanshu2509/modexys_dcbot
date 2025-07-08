@@ -1,15 +1,19 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="flex justify-between flex-wrap md:flex-nowrap items-center pt-3 pb-2 mb-3 border-b border-gray-200">
-    <h1 class="text-3xl font-bold text-gray-900">Attendance Management</h1>
-    <div class="flex space-x-2 mb-2 md:mb-0">
+<div class="flex flex-col sm:flex-row sm:justify-between sm:items-center pt-3 pb-2 mb-6 border-b border-gray-200 space-y-4 sm:space-y-0">
+    <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
+        <span class="hidden sm:inline">Attendance Management</span>
+        <span class="sm:hidden">Attendance</span>
+    </h1>
+    <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
         {% if current_user.role in ['admin', 'hr', 'management'] %}
-        <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors" onclick="openModal('addAttendanceModal')">
+        <button class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center justify-center space-x-2 transition-colors" onclick="openModal('addAttendanceModal')">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
             </svg>
-            <span>Add Manual Record</span>
+            <span class="hidden sm:inline">Add Manual Record</span>
+            <span class="sm:hidden">Add Record</span>
         </button>
         {% endif %}
     </div>
@@ -17,14 +21,14 @@
 
 <!-- Employee Clock In/Out Section -->
 <div class="mb-6">
-    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h3 class="text-lg font-semibold text-gray-900 mb-4">Today's Attendance</h3>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+        <h3 class="text-base sm:text-lg font-semibold text-gray-900 mb-4">Today's Attendance</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <!-- Clock In -->
             <div class="text-center">
-                <div class="bg-green-50 border border-green-200 rounded-lg p-4">
-                    <div class="text-sm text-green-600 font-medium mb-2">Clock In</div>
-                    <div id="clockInStatus" class="text-lg font-semibold text-gray-900 mb-3">
+                <div class="bg-green-50 border border-green-200 rounded-lg p-3 sm:p-4">
+                    <div class="text-xs sm:text-sm text-green-600 font-medium mb-2">Clock In</div>
+                    <div id="clockInStatus" class="text-base sm:text-lg font-semibold text-gray-900 mb-3">
                         {% if today_attendance and today_attendance.check_in %}
                             {{ today_attendance.check_in.strftime('%H:%M') }}
                         {% else %}
@@ -32,10 +36,10 @@
                         {% endif %}
                     </div>
                     <button id="clockInBtn" 
-                            class="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center space-x-2"
+                            class="w-full px-3 sm:px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center space-x-2 text-sm"
                             {% if today_attendance and today_attendance.check_in %}disabled{% endif %}
                             onclick="clockIn()">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                         <span>Clock In</span>
@@ -45,9 +49,9 @@
             
             <!-- Clock Out -->
             <div class="text-center">
-                <div class="bg-red-50 border border-red-200 rounded-lg p-4">
-                    <div class="text-sm text-red-600 font-medium mb-2">Clock Out</div>
-                    <div id="clockOutStatus" class="text-lg font-semibold text-gray-900 mb-3">
+                <div class="bg-red-50 border border-red-200 rounded-lg p-3 sm:p-4">
+                    <div class="text-xs sm:text-sm text-red-600 font-medium mb-2">Clock Out</div>
+                    <div id="clockOutStatus" class="text-base sm:text-lg font-semibold text-gray-900 mb-3">
                         {% if today_attendance and today_attendance.check_out %}
                             {{ today_attendance.check_out.strftime('%H:%M') }}
                         {% else %}
@@ -55,10 +59,10 @@
                         {% endif %}
                     </div>
                     <button id="clockOutBtn" 
-                            class="w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors flex items-center justify-center space-x-2"
+                            class="w-full px-3 sm:px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors flex items-center justify-center space-x-2 text-sm"
                             {% if not today_attendance or not today_attendance.check_in or today_attendance.check_out %}disabled{% endif %}
                             onclick="clockOut()">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
                         </svg>
                         <span>Clock Out</span>
@@ -68,9 +72,9 @@
             
             <!-- Today's Hours -->
             <div class="text-center">
-                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                    <div class="text-sm text-blue-600 font-medium mb-2">Today's Hours</div>
-                    <div id="todayHours" class="text-lg font-semibold text-gray-900 mb-3">
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 sm:p-4">
+                    <div class="text-xs sm:text-sm text-blue-600 font-medium mb-2">Today's Hours</div>
+                    <div id="todayHours" class="text-base sm:text-lg font-semibold text-gray-900 mb-3">
                         {% if today_attendance and today_attendance.check_in and today_attendance.check_out %}
                             {{ "%.1f"|format(today_attendance.total_hours) }}h
                         {% elif today_attendance and today_attendance.check_in %}
@@ -79,7 +83,7 @@
                             0.0h
                         {% endif %}
                     </div>
-                    <div class="text-sm text-gray-500">
+                    <div class="text-xs sm:text-sm text-gray-500">
                         {% if today_attendance and today_attendance.check_in and not today_attendance.check_out %}
                             Since {{ today_attendance.check_in.strftime('%H:%M') }}
                         {% else %}
@@ -94,26 +98,31 @@
 
 <!-- Search and Filter -->
 <div class="mb-6">
-    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-                <input type="text" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                <label class="block text-sm font-medium text-gray-700 mb-2 sm:hidden">Search Employee</label>
+                <input type="text" class="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm sm:text-base" 
                        id="searchAttendance" placeholder="Search by employee name...">
             </div>
             <div>
-                <input type="date" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                <label class="block text-sm font-medium text-gray-700 mb-2 sm:hidden">From Date</label>
+                <input type="date" class="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm sm:text-base" 
                        id="dateFromFilter">
             </div>
             <div>
-                <input type="date" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
+                <label class="block text-sm font-medium text-gray-700 mb-2 sm:hidden">To Date</label>
+                <input type="date" class="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm sm:text-base" 
                        id="dateToFilter">
             </div>
             <div>
-                <button class="w-full px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center justify-center space-x-2 transition-colors" id="clearFilters">
+                <label class="block text-sm font-medium text-gray-700 mb-2 sm:hidden">Actions</label>
+                <button class="w-full px-3 sm:px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center justify-center space-x-2 transition-colors text-sm" id="clearFilters">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                     </svg>
-                    <span>Clear</span>
+                    <span class="hidden sm:inline">Clear Filters</span>
+                    <span class="sm:hidden">Clear</span>
                 </button>
             </div>
         </div>
@@ -122,12 +131,94 @@
 
 <!-- Attendance Records -->
 <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-    <div class="px-6 py-4 border-b border-gray-200">
-        <h3 class="text-lg font-semibold text-gray-900">Attendance Records</h3>
+    <div class="px-4 sm:px-6 py-4 border-b border-gray-200">
+        <h3 class="text-base sm:text-lg font-semibold text-gray-900">Attendance Records</h3>
     </div>
     
     {% if attendance_records %}
-    <div class="overflow-x-auto">
+    <!-- Mobile Cards (visible on small screens) -->
+    <div class="block lg:hidden">
+        <div class="divide-y divide-gray-200">
+            {% for record in attendance_records %}
+            <div class="p-4 space-y-3 attendance-row" 
+                 data-employee-name="{{ record.user_name.lower() if record.user_name else '' }}"
+                 data-date="{{ record.date.isoformat() if record.date else '' }}">
+                
+                <!-- Employee Info -->
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium">
+                        {% if record.user_name and record.user_name != 'Unknown User' %}
+                        {{ record.user_name.split()[0][0] }}{{ record.user_name.split()[-1][0] if record.user_name.split()|length > 1 else '' }}
+                        {% else %}
+                        ?
+                        {% endif %}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="text-sm font-medium text-gray-900 truncate">
+                            {{ record.user_name or 'Unknown User' }}
+                        </div>
+                        <div class="text-xs text-gray-500">
+                            ID: {{ record.user_id }}
+                        </div>
+                    </div>
+                    <div>
+                        {% if record.check_out %}
+                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                            Complete
+                        </span>
+                        {% elif record.check_in %}
+                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                            Clocked In
+                        </span>
+                        {% else %}
+                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                            Absent
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+                
+                <!-- Attendance Details -->
+                <div class="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                        <span class="text-gray-500 block">Date:</span>
+                        <span class="font-medium">{{ record.date.strftime('%Y-%m-%d') if record.date else 'N/A' }}</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 block">Hours:</span>
+                        <span class="font-medium">
+                            {% if record.total_hours %}{{ "%.1f"|format(record.total_hours) }}h{% else %}-{% endif %}
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 block">Clock In:</span>
+                        <span class="font-medium">{{ record.check_in.strftime('%H:%M') if record.check_in else '-' }}</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 block">Clock Out:</span>
+                        <span class="font-medium">{{ record.check_out.strftime('%H:%M') if record.check_out else '-' }}</span>
+                    </div>
+                </div>
+                
+                {% if current_user.role in ['admin', 'hr', 'management'] %}
+                <div class="flex flex-wrap gap-2 pt-2 border-t border-gray-100">
+                    <button class="flex-1 px-3 py-1 text-xs bg-blue-100 text-blue-800 rounded hover:bg-blue-200 transition-colors"
+                            onclick="editAttendance({{ record.id }})">
+                        Edit
+                    </button>
+                    <button class="flex-1 px-3 py-1 text-xs bg-red-100 text-red-800 rounded hover:bg-red-200 transition-colors"
+                            onclick="deleteAttendance({{ record.id }})">
+                        Delete
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    
+    <!-- Desktop Table (hidden on small screens) -->
+    <div class="hidden lg:block overflow-x-auto">
         <table class="min-w-full divide-y divide-gray-200">
             <thead class="bg-gray-50">
                 <tr>
@@ -211,12 +302,12 @@
         </table>
     </div>
     {% else %}
-    <div class="text-center py-12">
-        <svg class="w-24 h-24 mx-auto text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <div class="text-center py-8 sm:py-12">
+        <svg class="w-16 h-16 sm:w-24 sm:h-24 mx-auto text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
         </svg>
-        <h3 class="mt-6 text-lg font-medium text-gray-900">No attendance records found</h3>
-        <p class="mt-2 text-gray-500">
+        <h3 class="mt-4 sm:mt-6 text-base sm:text-lg font-medium text-gray-900">No attendance records found</h3>
+        <p class="mt-2 text-sm sm:text-base text-gray-500">
             {% if current_user.role in ['admin', 'hr', 'management'] %}
                 Start by adding the first attendance record.
             {% else %}
@@ -229,17 +320,17 @@
 
 <!-- Add/Edit Attendance Modal -->
 {% if current_user.role in ['admin', 'hr', 'management'] %}
-<div id="addAttendanceModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-50">
-    <div class="flex items-center justify-center min-h-screen p-4">
+<div id="addAttendanceModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-50 p-4">
+    <div class="flex items-center justify-center min-h-screen">
         <div class="bg-white rounded-lg shadow-xl max-w-md w-full">
-            <div class="px-6 py-4 border-b border-gray-200">
-                <h3 class="text-lg font-semibold text-gray-900" id="modalTitle">Add Manual Attendance Record</h3>
+            <div class="px-4 sm:px-6 py-4 border-b border-gray-200">
+                <h3 class="text-base sm:text-lg font-semibold text-gray-900" id="modalTitle">Add Manual Attendance Record</h3>
             </div>
-            <form id="attendanceForm" class="px-6 py-4">
+            <form id="attendanceForm" class="px-4 sm:px-6 py-4">
                 <div class="space-y-4">
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-2">Employee</label>
-                        <select id="employeeSelect" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" required>
+                        <select id="employeeSelect" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" required>
                             <option value="">Select Employee</option>
                             {% for user in all_users %}
                             <option value="{{ user.discord_id }}">{{ user.name }}</option>
@@ -248,23 +339,23 @@
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-2">Date</label>
-                        <input type="date" id="attendanceDate" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" required>
+                        <input type="date" id="attendanceDate" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm" required>
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-2">Clock In Time</label>
-                        <input type="time" id="clockInTime" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <input type="time" id="clockInTime" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-2">Clock Out Time</label>
-                        <input type="time" id="clockOutTime" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <input type="time" id="clockOutTime" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
                     </div>
                 </div>
             </form>
-            <div class="px-6 py-4 border-t border-gray-200 flex justify-end space-x-3">
-                <button class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors" onclick="closeModal('addAttendanceModal')">
+            <div class="px-4 sm:px-6 py-4 border-t border-gray-200 flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3">
+                <button class="w-full sm:w-auto px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors text-sm" onclick="closeModal('addAttendanceModal')">
                     Cancel
                 </button>
-                <button id="saveAttendanceBtn" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors" onclick="saveAttendance()">
+                <button id="saveAttendanceBtn" class="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm" onclick="saveAttendance()">
                     Save Record
                 </button>
             </div>
@@ -286,10 +377,13 @@ async function clockIn() {
         btn.disabled = true;
         btn.innerHTML = '<svg class="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg><span>Clocking In...</span>';
         
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+        
         const response = await fetch('/api/attendance/checkin', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
             }
         });
         
@@ -320,10 +414,13 @@ async function clockOut() {
         btn.disabled = true;
         btn.innerHTML = '<svg class="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg><span>Clocking Out...</span>';
         
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+        
         const response = await fetch('/api/attendance/checkout', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
             }
         });
         
@@ -376,10 +473,13 @@ async function saveAttendance() {
         btn.disabled = true;
         btn.textContent = 'Saving...';
         
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+        
         const response = await fetch('/api/attendance/manual', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
             },
             body: JSON.stringify(formData)
         });
@@ -398,6 +498,36 @@ async function saveAttendance() {
     } finally {
         btn.disabled = false;
         btn.textContent = originalText;
+    }
+}
+
+// Delete attendance record function
+async function deleteAttendance(attendanceId) {
+    if (!confirm('Are you sure you want to delete this attendance record? This action cannot be undone.')) {
+        return;
+    }
+    
+    try {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+        
+        const response = await fetch(`/api/attendance/${attendanceId}/delete`, {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showToast(data.message, 'success');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showToast(data.error, 'error');
+        }
+    } catch (error) {
+        showToast('Failed to delete attendance record', 'error');
     }
 }
 
@@ -497,7 +627,15 @@ document.addEventListener('DOMContentLoaded', function() {
 // Function to check current attendance status and update UI
 async function checkAttendanceStatus() {
     try {
-        const response = await fetch('/api/attendance/status');
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+        
+        const response = await fetch('/api/attendance/status', {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            }
+        });
         const data = await response.json();
         
         if (data.success) {

@@ -1,5 +1,6 @@
 from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_from_directory, make_response
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
+from flask_wtf.csrf import CSRFProtect
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, timedelta
 import os
@@ -9,15 +10,20 @@ from models.database import (get_db_session, Task, LeaveRequest, Attendance, Pro
     JobOpening, JobApplication, ReferenceCheck, BackgroundCheck, Interview,
     # NEW: Audit Trail models
           SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,
-      cleanup_old_audit_logs, get_audit_log_stats)
+      cleanup_old_audit_logs, get_audit_log_stats,
+    # NEW: Bug Reporting models
+    BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status, 
+    assign_bug, get_bug_statistics, notify_bug_assignment, notify_bug_status_change)
 from role_management import determine_user_role, can_access_hr_features, can_access_admin_panel
 from utils.timezone import get_ist_now, convert_to_ist, format_ist_time
 from utils.discord_messaging import send_leave_status_notification, send_task_assignment_notification
+from utils.permission_manager import require_permission, permission_manager
 import json
-import logging
+import logging  
 # Discord OAuth imports
 from authlib.integrations.flask_client import OAuth
 import requests
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, Boolean, ForeignKey, Float, Text, Date, Index, func, or_, and_, case
 
 load_dotenv()
 
@@ -25,6 +31,17 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 app.secret_key = os.getenv('FLASK_SECRET_KEY', 'your-secret-key-change-in-production')
+
+# Initialize CSRF protection
+csrf = CSRFProtect(app)
+
+# Template filters
+@app.template_filter('nl2br')
+def nl2br_filter(text):
+    """Convert newlines to HTML line breaks"""
+    if not text:
+        return text
+    return text.replace('\n', '<br>')
 
 # Discord OAuth Configuration
 app.config['DISCORD_CLIENT_ID'] = os.getenv('DISCORD_CLIENT_ID')
@@ -63,6 +80,13 @@ def get_user_display_name_template(user_id):
         return get_user_display_name(session, user_id)
     finally:
         session.close()
+
+# Make CSRF token available in templates
+@app.template_global()
+def csrf_token():
+    """Template function to get CSRF token"""
+    from flask_wtf.csrf import generate_csrf
+    return generate_csrf()
 
 @login_manager.user_loader
 def load_user(user_id):
@@ -405,6 +429,7 @@ def profile():
 # Dashboard routes
 @app.route('/dashboard')
 @login_required
+@require_permission('dashboard')
 def dashboard():
     session = get_db_session()
     try:
@@ -432,10 +457,8 @@ def dashboard():
 # Employee Management (Unified with User Management)
 @app.route('/employees')
 @login_required
+@require_permission('employees')
 def employees():
-    if not can_access_hr_features(current_user.role):
-        flash('You do not have permission to access this page.', 'error')
-        return redirect(url_for('dashboard'))
     
     session = get_db_session()
     try:
@@ -480,10 +503,8 @@ def employees():
 
 @app.route('/employees/add', methods=['GET', 'POST'])
 @login_required
+@require_permission('employees.add')
 def add_employee():
-    if current_user.role not in ['admin', 'hr']:
-        flash('You do not have permission to access this page.', 'error')
-        return redirect(url_for('dashboard'))
     
     if request.method == 'POST':
         session = get_db_session()
@@ -665,10 +686,9 @@ We're excited to have you on board! If you have any questions, feel free to reac
 
 @app.route('/api/check-employee-id', methods=['POST'])
 @login_required
+@require_permission('employees.check_id')
 def check_employee_id():
     """Check if employee ID is unique"""
-    if current_user.role not in ['admin', 'hr']:
-        return jsonify({'error': 'Unauthorized'}), 403
     
     employee_id = request.json.get('employee_id', '').strip()
     exclude_user_id = request.json.get('exclude_user_id')  # For edit mode
@@ -703,10 +723,8 @@ def check_employee_id():
 # NEW: CSV Export for Employees
 @app.route('/employees/export')
 @login_required
+@require_permission('employees.export')
 def export_employees_csv():
-    if not can_access_hr_features(current_user.role):
-        flash('You do not have permission to access this page.', 'error')
-        return redirect(url_for('dashboard'))
     
     session = get_db_session()
     try:
@@ -756,14 +774,11 @@ def export_employees_csv():
 
 @app.route('/employees/<int:employee_id>/export')
 @login_required
+@require_permission('employees.export')
 def export_individual_employee(employee_id):
     """Export individual employee data to CSV"""
     from io import StringIO
     import csv
-    
-    if current_user.role not in ['admin', 'hr']:
-        flash('You do not have permission to export employee data.', 'error')
-        return redirect(url_for('employees'))
     
     session = get_db_session()
     try:
@@ -812,10 +827,8 @@ def export_individual_employee(employee_id):
 
 @app.route('/employees/<int:employee_id>/edit', methods=['GET', 'POST'])
 @login_required
+@require_permission('employees.edit')
 def edit_employee(employee_id):
-    if current_user.role not in ['admin', 'hr']:
-        flash('You do not have permission to edit employees.', 'error')
-        return redirect(url_for('employees'))
     
     session = get_db_session()
     try:
@@ -969,13 +982,13 @@ def edit_employee(employee_id):
                     if target_user_level >= current_user_level:
                         flash('You cannot modify roles of admin or other management users.', 'error')
                         return redirect(url_for('edit_employee', employee_id=employee_id))
-                    
+                     
                     if new_role_level >= current_user_level:
                         flash('You cannot promote users to management or admin roles.', 'error')
                         return redirect(url_for('edit_employee', employee_id=employee_id))
                     
-                    if new_role not in ['employee', 'hr']:
-                        flash('You can only assign employee or HR roles.', 'error')
+                    if new_role not in ['employee', 'developer', 'designer', 'tester', 'content_writer']:
+                        flash('You can only assign employee and technical roles.', 'error')
                         return redirect(url_for('edit_employee', employee_id=employee_id))
                     
                     employee.role = new_role
@@ -990,8 +1003,8 @@ def edit_employee(employee_id):
                         flash('You cannot promote users to management or admin roles.', 'error')
                         return redirect(url_for('edit_employee', employee_id=employee_id))
                     
-                    if new_role not in ['employee']:
-                        flash('You can only assign employee roles.', 'error')
+                    if new_role not in ['employee', 'developer', 'designer', 'tester', 'content_writer']:
+                        flash('You can only assign employee and technical roles.', 'error')
                         return redirect(url_for('edit_employee', employee_id=employee_id))
                     
                     employee.role = new_role
@@ -1055,7 +1068,7 @@ def edit_employee(employee_id):
         
         # Get managers for reporting manager dropdown
         managers = session.query(User).filter(
-            User.role.in_(['admin', 'hr', 'manager']),
+            User.role.in_(['admin', 'hr', 'management']),
             User.is_active == True,
             User.id != employee_id  # Don't include the employee themselves
         ).all()
@@ -1071,10 +1084,8 @@ def edit_employee(employee_id):
 
 @app.route('/employees/<int:employee_id>/view')
 @login_required
+@require_permission('employees.view')
 def view_employee(employee_id):
-    if current_user.role not in ['admin', 'hr', 'management']:
-        flash('You do not have permission to view employee details.', 'error')
-        return redirect(url_for('employees'))
     
     session = get_db_session()
     try:
@@ -1125,9 +1136,8 @@ def view_employee(employee_id):
 
 @app.route('/employees/<int:employee_id>/delete', methods=['POST'])
 @login_required
+@require_permission('employees.delete')
 def delete_employee(employee_id):
-    if current_user.role not in ['admin', 'hr']:
-        return jsonify({'success': False, 'message': 'Permission denied'}), 403
     
     session = get_db_session()
     try:
@@ -1160,10 +1170,9 @@ def delete_employee(employee_id):
 
 @app.route('/api/employees/<int:employee_id>/toggle_status', methods=['POST'])
 @login_required
+@require_permission('employees.toggle_status')
 def toggle_employee_status(employee_id):
     """Toggle employee active/inactive status (Admin only)"""
-    if current_user.role != 'admin':
-        return jsonify({'success': False, 'message': 'Permission denied'}), 403
     
     session = get_db_session()
     try:
@@ -1218,15 +1227,14 @@ def toggle_employee_status(employee_id):
 
 @app.route('/api/employees/<int:employee_id>/change_role', methods=['POST'])
 @login_required
+@require_permission('employees.change_role')
 def change_employee_role(employee_id):
     """Change employee role (Admin only)"""
-    if current_user.role != 'admin':
-        return jsonify({'success': False, 'message': 'Permission denied'}), 403
     
     data = request.get_json()
     new_role = data.get('role')
     
-    if new_role not in ['employee', 'hr', 'management', 'admin']:
+    if new_role not in ['employee', 'developer', 'designer', 'tester', 'content_writer', 'hr', 'management', 'admin']:
         return jsonify({'success': False, 'message': 'Invalid role specified'}), 400
     
     session = get_db_session()
@@ -1284,6 +1292,7 @@ def change_employee_role(employee_id):
 # Task Management
 @app.route('/tasks')
 @login_required
+@require_permission('tasks')
 def tasks():
     session = get_db_session()
     try:
@@ -1338,10 +1347,8 @@ def tasks():
 
 @app.route('/tasks/add', methods=['GET', 'POST'])
 @login_required
+@require_permission('tasks.add')
 def add_task():
-    if current_user.role not in ['admin', 'hr', 'management']:
-        flash('You do not have permission to create tasks.', 'error')
-        return redirect(url_for('tasks'))
     
     if request.method == 'POST':
         session = get_db_session()
@@ -1421,28 +1428,121 @@ def add_task():
 # Leave Management
 @app.route('/leaves')
 @login_required
+@require_permission('leaves')
 def leaves():
     session = get_db_session()
     try:
-        if current_user.role in ['admin', 'hr', 'management']:
-            leaves = session.query(LeaveRequest).order_by(LeaveRequest.created_at.desc()).all()
-        else:
-            leaves = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id).order_by(LeaveRequest.created_at.desc()).all()
+        # Pagination parameters
+        page = request.args.get('page', 1, type=int)
+        per_page = 10  # Number of leaves per page
         
-        # Add user names to each leave request
+        # Get base query based on user role
+        if current_user.role in ['admin', 'hr', 'management']:
+            base_query = session.query(LeaveRequest)
+        else:
+            base_query = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id)
+        
+        # Apply ordering
+        base_query = base_query.order_by(LeaveRequest.created_at.desc())
+        
+        # Get total count for pagination
+        total = base_query.count()
+        
+        # Apply pagination
+        leaves = base_query.offset((page - 1) * per_page).limit(per_page).all()
+
+        # Add user names and employee data to each leave request
         for leave in leaves:
             leave.user_name = leave.get_user_name(session)
             if leave.approved_by:
                 leave.approved_by_name = leave.get_approved_by_name(session)
             else:
                 leave.approved_by_name = None
-        
-        return render_template('leaves.html', leaves=leaves)
+            
+            # Create a mock employee object for template compatibility
+            employee_user = session.query(User).filter_by(discord_id=leave.user_id).first()
+            if employee_user:
+                class MockEmployee:
+                    def __init__(self, user):
+                        self.name = user.name
+                        self.email = user.email
+                        self.id = user.id
+                # Use setattr to bypass property restrictions
+                setattr(leave, 'employee', MockEmployee(employee_user))
+            else:
+                class MockEmployee:
+                    def __init__(self):
+                        self.name = "Unknown Employee"
+                        self.email = "No email"
+                        self.id = None
+                # Use setattr to bypass property restrictions
+                setattr(leave, 'employee', MockEmployee())
+
+        # Create pagination object
+        class PaginationHelper:
+            def __init__(self, page, per_page, total, items):
+                self.page = page
+                self.per_page = per_page
+                self.total = total
+                self.items = items
+                self.pages = (total + per_page - 1) // per_page
+                self.has_prev = page > 1
+                self.has_next = page < self.pages
+                self.prev_num = page - 1 if self.has_prev else None
+                self.next_num = page + 1 if self.has_next else None
+            
+            def iter_pages(self, left_edge=2, left_current=2, right_current=3, right_edge=2):
+                last = self.pages
+                for num in range(1, last + 1):
+                    if num <= left_edge or \
+                       (self.page - left_current - 1 < num < self.page + right_current) or \
+                       num > last - right_edge:
+                        yield num
+
+        pagination = PaginationHelper(page, per_page, total, leaves)
+
+        # Calculate leave statistics for dashboard
+        if current_user.role in ['admin', 'hr', 'management']:
+            # Global statistics for admin/hr
+            total_requests = session.query(LeaveRequest).count()
+            pending_requests = session.query(LeaveRequest).filter_by(status='pending').count()
+            approved_requests = session.query(LeaveRequest).filter_by(status='approved').count()
+            rejected_requests = session.query(LeaveRequest).filter_by(status='rejected').count()
+        else:
+            # Personal statistics for employees
+            total_requests = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id).count()
+            pending_requests = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id, status='pending').count()
+            approved_requests = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id, status='approved').count()
+            rejected_requests = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id, status='rejected').count()
+
+        leave_statistics = {
+            'total_requests': total_requests,
+            'pending_requests': pending_requests,
+            'approved_requests': approved_requests,
+            'rejected_requests': rejected_requests
+        }
+
+        # Get all employees for filtering (admin/hr only)
+        employees = []
+        if current_user.role in ['admin', 'hr', 'management']:
+            employees = session.query(User).filter_by(is_active=True).order_by(User.name).all()
+
+        return render_template('leaves.html', 
+                             leaves=leaves,
+                             pagination=pagination,
+                             leave_statistics=leave_statistics,
+                             employees=employees)
+                             
+    except Exception as e:
+        logger.error(f"Error loading leaves page: {str(e)}", exc_info=True)
+        flash(f'Error loading leaves: {str(e)}', 'error')
+        return render_template('leaves.html', leaves=[], pagination=None, leave_statistics=None, employees=[])
     finally:
         session.close()
 
 @app.route('/leaves/request', methods=['GET', 'POST'])
 @login_required
+@require_permission('leaves.request')
 def request_leave():
     session = get_db_session()
     try:
@@ -1450,6 +1550,7 @@ def request_leave():
             user_id = current_user.discord_id or str(current_user.id)
             start_date = datetime.strptime(request.form['start_date'], '%Y-%m-%d')
             end_date = datetime.strptime(request.form['end_date'], '%Y-%m-%d')
+            leave_type = request.form.get('leave_type', 'annual')
             
             # Calculate duration
             duration_days = (end_date - start_date).days + 1
@@ -1465,7 +1566,8 @@ def request_leave():
                 user_id=user_id,
                 start_date=start_date,
                 end_date=end_date,
-                reason=request.form['reason']
+                reason=request.form['reason'],
+                leave_type=leave_type
             )
             session.add(leave_request)
             
@@ -1498,6 +1600,7 @@ def request_leave():
                             {'name': '👤 Employee', 'value': current_user.name, 'inline': True},
                             {'name': '📅 Duration', 'value': f'{duration} day{"s" if duration != 1 else ""}', 'inline': True},
                             {'name': '📊 Dates', 'value': f'{start_date.strftime("%b %d")} - {end_date.strftime("%b %d, %Y")}', 'inline': False},
+                            {'name': '🏷️ Type', 'value': leave_type.title(), 'inline': True},
                             {'name': '📝 Reason', 'value': leave_request.reason[:200] + ('...' if len(leave_request.reason) > 200 else ''), 'inline': False},
                             {'name': '🔗 Action Required', 'value': 'Please review and approve/reject this request in the HR Portal', 'inline': False}
                         ],
@@ -1529,7 +1632,7 @@ def request_leave():
                         session=session,
                         user_id=hr_user.discord_id,
                         title=f"New Leave Request: {current_user.name}",
-                        message=f"{current_user.name} submitted a {duration_days}-day leave request from {start_date.strftime('%b %d')} to {end_date.strftime('%b %d, %Y')}. Reason: {leave_request.reason[:100]}{'...' if len(leave_request.reason) > 100 else ''}",
+                        message=f"{current_user.name} submitted a {duration_days}-day {leave_type} leave request from {start_date.strftime('%b %d')} to {end_date.strftime('%b %d, %Y')}. Reason: {leave_request.reason[:100]}{'...' if len(leave_request.reason) > 100 else ''}",
                         notification_type='leave',
                         priority='high',
                         icon='📅',
@@ -1571,6 +1674,7 @@ def request_leave():
 # Attendance
 @app.route('/attendance')
 @login_required
+@require_permission('attendance')
 def attendance():
     session = get_db_session()
     try:
@@ -1605,6 +1709,7 @@ def attendance():
 
 @app.route('/api/attendance/checkin', methods=['POST'])
 @login_required
+@require_permission('attendance.checkin')
 def api_checkin():
     """API endpoint for employee clock in"""
     session = get_db_session()
@@ -1651,6 +1756,7 @@ def api_checkin():
 
 @app.route('/api/attendance/checkout', methods=['POST'])
 @login_required
+@require_permission('attendance.checkout')
 def api_checkout():
     """API endpoint for employee clock out"""
     session = get_db_session()
@@ -1706,10 +1812,9 @@ def api_checkout():
 
 @app.route('/api/attendance/manual', methods=['POST'])
 @login_required
+@require_permission('attendance.manual')
 def api_manual_attendance():
     """API endpoint for HR to manually add/edit attendance records"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     user_id = data.get('user_id')
@@ -1806,6 +1911,7 @@ def api_manual_attendance():
 
 @app.route('/api/attendance/status', methods=['GET'])
 @login_required
+@require_permission('attendance.status')
 def api_attendance_status():
     """API endpoint to get current user's attendance status for today"""
     session = get_db_session()
@@ -1835,10 +1941,8 @@ def api_attendance_status():
 # Payroll
 @app.route('/payroll')
 @login_required
+@require_permission('payroll')
 def payroll():
-    if current_user.role not in ['admin', 'hr', 'management']:
-        flash('You do not have permission to access payroll information.', 'error')
-        return redirect(url_for('dashboard'))
     
     session = get_db_session()
     try:
@@ -1942,10 +2046,9 @@ def payroll():
 
 @app.route('/api/employee-payroll-details/<user_id>')
 @login_required
+@require_permission('payroll.employee_details')
 def get_employee_payroll_details(user_id):
     """Get employee payroll details for editing"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -2013,10 +2116,9 @@ def get_employee_payroll_details(user_id):
 
 @app.route('/api/save-payroll', methods=['POST'])
 @login_required
+@require_permission('payroll.save')
 def save_payroll():
     """Save or update payroll record"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     user_id = data.get('user_id')
@@ -2096,10 +2198,9 @@ def save_payroll():
 
 @app.route('/api/payroll/<int:salary_slip_id>/status', methods=['POST'])
 @login_required
+@require_permission('payroll.update_status')
 def update_payroll_status(salary_slip_id):
     """Update salary slip status (which acts as payroll status)"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     new_status = data.get('status')
@@ -2159,6 +2260,7 @@ def update_payroll_status(salary_slip_id):
 
 @app.route('/salary-slip')
 @login_required
+@require_permission('salary_slip')
 def salary_slip():
     """Show user's salary slip history"""
     session = get_db_session()
@@ -2180,11 +2282,9 @@ def salary_slip():
 # Salary Slip Generator Routes
 @app.route('/salary-slip-generator')
 @login_required
+@require_permission('salary_slip.generator')
 def salary_slip_generator():
     """Main salary slip generator page for HR"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        flash('You do not have permission to access salary slip generator.', 'error')
-        return redirect(url_for('dashboard'))
     
     session = get_db_session()
     try:
@@ -2253,10 +2353,9 @@ def salary_slip_generator():
 
 @app.route('/api/employee-salary-details/<user_id>')
 @login_required
+@require_permission('salary_slip.employee_details')
 def get_employee_salary_details(user_id):
     """Get employee salary details for editing"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -2315,10 +2414,9 @@ def get_employee_salary_details(user_id):
 
 @app.route('/api/company-template')
 @login_required
+@require_permission('salary_slip.company_template')
 def get_company_template():
     """Get current company template data"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -2348,10 +2446,9 @@ def get_company_template():
 
 @app.route('/api/save-company-template', methods=['POST'])
 @login_required
+@require_permission('salary_slip.save_template')
 def save_company_template():
     """Save or update company template data"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     company_name = data.get('company_name', '').strip()
@@ -2392,10 +2489,9 @@ def save_company_template():
 
 @app.route('/api/save-employee-salary-details', methods=['POST'])
 @login_required
+@require_permission('salary_slip.save_details')
 def save_employee_salary_details():
     """Save employee salary details"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     user_id = data.get('user_id')
@@ -2470,10 +2566,9 @@ def save_employee_salary_details():
 
 @app.route('/api/generate-salary-slip', methods=['POST'])
 @login_required
+@require_permission('salary_slip.generate')
 def generate_salary_slip():
     """Generate salary slip from dynamic form data"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     user_id = data.get('user_id')
@@ -2700,10 +2795,9 @@ def generate_salary_slip():
 
 @app.route('/api/preview-salary-slip', methods=['POST'])
 @login_required
+@require_permission('salary_slip.preview')
 def preview_salary_slip():
     """Preview salary slip with current form data without saving"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     user_id = data.get('user_id')
@@ -2847,6 +2941,7 @@ def preview_salary_slip():
 
 @app.route('/salary-slip/view/<int:slip_id>')
 @login_required
+@require_permission('salary_slip.view')
 def view_salary_slip(slip_id):
     """View generated salary slip"""
     session = get_db_session()
@@ -2856,7 +2951,7 @@ def view_salary_slip(slip_id):
             flash('Salary slip not found.', 'error')
             return redirect(url_for('salary_slip_generator'))
         
-        # Check permissions
+        # Additional permission check: employees can only view their own salary slips
         if current_user.role not in ['admin', 'hr', 'management'] and salary_slip.user_id != current_user.discord_id:
             flash('You do not have permission to view this salary slip.', 'error')
             return redirect(url_for('dashboard'))
@@ -2878,6 +2973,7 @@ def view_salary_slip(slip_id):
 
 @app.route('/salary-slip/pdf/<int:slip_id>')
 @login_required
+@require_permission('salary_slip.pdf')
 def download_salary_slip_pdf(slip_id):
     """Generate and download salary slip as PDF"""
     session = get_db_session()
@@ -2984,6 +3080,7 @@ def download_salary_slip_pdf(slip_id):
 # Projects
 @app.route('/projects')
 @login_required
+@require_permission('projects')
 def projects():
     session = get_db_session()
     try:
@@ -3003,10 +3100,8 @@ def projects():
 
 @app.route('/projects/add', methods=['GET', 'POST'])
 @login_required
+@require_permission('projects.add')
 def add_project():
-    if current_user.role not in ['admin', 'management']:
-        flash('You do not have permission to create projects.', 'error')
-        return redirect(url_for('projects'))
     
     if request.method == 'POST':
         session = get_db_session()
@@ -3052,6 +3147,7 @@ def add_project():
 
 @app.route('/projects/<int:project_id>/view')
 @login_required
+@require_permission('projects.view')
 def view_project(project_id):
     session = get_db_session()
     try:
@@ -3084,6 +3180,7 @@ def view_project(project_id):
 
 @app.route('/api/projects', methods=['GET'])
 @login_required
+@require_permission('projects.api')
 def api_projects():
     session = get_db_session()
     try:
@@ -3108,9 +3205,8 @@ def api_projects():
 
 @app.route('/api/projects/<int:project_id>/status', methods=['POST'])
 @login_required
+@require_permission('projects.update_status')
 def update_project_status(project_id):
-    if current_user.role not in ['admin', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     new_status = data.get('status')
@@ -3212,6 +3308,7 @@ def update_project_status(project_id):
 # API endpoints for Discord bot integration
 @app.route('/api/tasks', methods=['GET'])
 @login_required
+@require_permission('tasks.api')
 def api_tasks():
     session = get_db_session()
     try:
@@ -3234,9 +3331,8 @@ def api_tasks():
 
 @app.route('/api/tasks/<int:task_id>/assign', methods=['POST'])
 @login_required
+@require_permission('tasks.assign')
 def assign_task(task_id):
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     assigned_to = data.get('assigned_to')
@@ -3296,6 +3392,7 @@ def assign_task(task_id):
 
 @app.route('/api/tasks/<int:task_id>/status', methods=['POST'])
 @login_required
+@require_permission('tasks.update_status')
 def update_task_status(task_id):
     data = request.get_json()
     new_status = data.get('status')
@@ -3480,9 +3577,8 @@ def update_task_status(task_id):
 
 @app.route('/api/tasks/<int:task_id>', methods=['DELETE'])
 @login_required
+@require_permission('tasks.delete')
 def delete_task(task_id):
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -3502,12 +3598,9 @@ def delete_task(task_id):
 
 @app.route('/api/leaves/<int:leave_id>/approve', methods=['POST'])
 @login_required
+@require_permission('leaves.approve')
 def approve_leave(leave_id):
     logger.info(f"Approve leave request {leave_id} by user {current_user.id} ({current_user.role})")
-    
-    if current_user.role not in ['admin', 'hr', 'management']:
-        logger.warning(f"Unauthorized approve attempt by user {current_user.id} with role {current_user.role}")
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -3565,12 +3658,9 @@ def approve_leave(leave_id):
 
 @app.route('/api/leaves/<int:leave_id>/reject', methods=['POST'])
 @login_required
+@require_permission('leaves.reject')
 def reject_leave(leave_id):
     logger.info(f"Reject leave request {leave_id} by user {current_user.id} ({current_user.role})")
-    
-    if current_user.role not in ['admin', 'hr', 'management']:
-        logger.warning(f"Unauthorized reject attempt by user {current_user.id} with role {current_user.role}")
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     try:
         data = request.get_json()
@@ -3640,8 +3730,143 @@ def reject_leave(leave_id):
     finally:
         session.close()
 
+@app.route('/api/leaves/<int:leave_id>/delete', methods=['DELETE'])
+@login_required
+@require_permission('leaves.delete')
+def delete_leave(leave_id):
+    logger.info(f"Delete leave request {leave_id} by user {current_user.id} ({current_user.role})")
+    
+    session = get_db_session()
+    try:
+        leave_request = session.query(LeaveRequest).filter_by(id=leave_id).first()
+        if not leave_request:
+            logger.warning(f"Leave request {leave_id} not found")
+            return jsonify({'success': False, 'error': 'Leave request not found'}), 404
+        
+        # Check if user can delete this leave request
+        if current_user.role not in ['admin', 'hr'] and leave_request.user_id != current_user.discord_id:
+            logger.warning(f"User {current_user.id} not authorized to delete leave {leave_id}")
+            return jsonify({'success': False, 'error': 'Not authorized to delete this leave request'}), 403
+        
+        # Only allow deletion of pending requests
+        if leave_request.status != 'pending':
+            logger.warning(f"Cannot delete leave {leave_id} with status {leave_request.status}")
+            return jsonify({'success': False, 'error': 'Only pending leave requests can be deleted'}), 400
+        
+        # Update leave balance - remove from pending
+        duration_days = leave_request.get_duration_days()
+        leave_year = leave_request.start_date.year
+        update_leave_balance_on_rejection(session, leave_request.user_id, duration_days, leave_year)
+        
+        session.delete(leave_request)
+        session.commit()
+        logger.info(f"Leave request {leave_id} deleted successfully")
+        
+        return jsonify({'success': True, 'message': 'Leave request deleted successfully'})
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error deleting leave {leave_id}: {str(e)}", exc_info=True)
+        return jsonify({'success': False, 'error': f'Failed to delete leave: {str(e)}'}), 500
+    finally:
+        session.close()
+
+@app.route('/api/leaves/<int:leave_id>/view', methods=['GET'])
+@login_required
+@require_permission('leaves.view')
+def view_leave_details(leave_id):
+    logger.info(f"View leave request {leave_id} by user {current_user.id} ({current_user.role})")
+    
+    session = get_db_session()
+    try:
+        leave_request = session.query(LeaveRequest).filter_by(id=leave_id).first()
+        if not leave_request:
+            logger.warning(f"Leave request {leave_id} not found")
+            return jsonify({'success': False, 'error': 'Leave request not found'}), 404
+        
+        # Check if user can view this leave request
+        if current_user.role not in ['admin', 'hr'] and leave_request.user_id != current_user.discord_id:
+            logger.warning(f"User {current_user.id} not authorized to view leave {leave_id}")
+            return jsonify({'success': False, 'error': 'Not authorized to view this leave request'}), 403
+        
+        # Get user details
+        user = session.query(User).filter_by(discord_id=leave_request.user_id).first()
+        user_name = user.name if user else 'Unknown User'
+        
+        # Get approver details
+        approver_name = None
+        if leave_request.approved_by:
+            approver = session.query(User).filter_by(discord_id=leave_request.approved_by).first()
+            approver_name = approver.name if approver else 'Unknown'
+        
+        leave_data = {
+            'id': leave_request.id,
+            'user_id': leave_request.user_id,
+            'user_name': user_name,
+            'start_date': leave_request.start_date.strftime('%Y-%m-%d') if leave_request.start_date else None,
+            'end_date': leave_request.end_date.strftime('%Y-%m-%d') if leave_request.end_date else None,
+            'duration_days': leave_request.get_duration_days(),
+            'leave_type': leave_request.leave_type,
+            'reason': leave_request.reason,
+            'status': leave_request.status,
+            'approved_by': leave_request.approved_by,
+            'approved_by_name': approver_name,
+            'rejection_reason': leave_request.rejection_reason,
+            'created_at': leave_request.created_at.strftime('%Y-%m-%d %H:%M:%S') if leave_request.created_at else None,
+            'updated_at': leave_request.updated_at.strftime('%Y-%m-%d %H:%M:%S') if leave_request.updated_at else None,
+        }
+        
+        return jsonify({'success': True, 'leave': leave_data})
+    except Exception as e:
+        logger.error(f"Error viewing leave {leave_id}: {str(e)}", exc_info=True)
+        return jsonify({'success': False, 'error': f'Failed to view leave: {str(e)}'}), 500
+    finally:
+        session.close()
+
+@app.route('/api/leaves/<int:leave_id>/cancel', methods=['POST'])
+@login_required
+@require_permission('leaves.cancel')
+def cancel_leave(leave_id):
+    logger.info(f"Cancel leave request {leave_id} by user {current_user.id} ({current_user.role})")
+    
+    session = get_db_session()
+    try:
+        leave_request = session.query(LeaveRequest).filter_by(id=leave_id).first()
+        if not leave_request:
+            logger.warning(f"Leave request {leave_id} not found")
+            return jsonify({'success': False, 'error': 'Leave request not found'}), 404
+        
+        # Only allow users to cancel their own requests
+        if leave_request.user_id != current_user.discord_id:
+            logger.warning(f"User {current_user.id} not authorized to cancel leave {leave_id}")
+            return jsonify({'success': False, 'error': 'Not authorized to cancel this leave request'}), 403
+        
+        # Only allow cancellation of pending requests
+        if leave_request.status != 'pending':
+            logger.warning(f"Cannot cancel leave {leave_id} with status {leave_request.status}")
+            return jsonify({'success': False, 'error': 'Only pending leave requests can be cancelled'}), 400
+        
+        leave_request.status = 'cancelled'
+        leave_request.updated_at = get_ist_now()
+        
+        # Update leave balance - remove from pending
+        duration_days = leave_request.get_duration_days()
+        leave_year = leave_request.start_date.year
+        update_leave_balance_on_rejection(session, leave_request.user_id, duration_days, leave_year)
+        
+        session.commit()
+        logger.info(f"Leave request {leave_id} cancelled successfully")
+        
+        return jsonify({'success': True, 'message': 'Leave request cancelled successfully'})
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error cancelling leave {leave_id}: {str(e)}", exc_info=True)
+        return jsonify({'success': False, 'error': f'Failed to cancel leave: {str(e)}'}), 500
+    finally:
+        session.close()
+
 @app.route('/api/projects/<int:project_id>/members', methods=['GET'])
 @login_required
+@require_permission('projects.members.view')
 def get_project_members(project_id):
     session = get_db_session()
     try:
@@ -3667,9 +3892,8 @@ def get_project_members(project_id):
 
 @app.route('/api/projects/<int:project_id>/members', methods=['POST'])
 @login_required
+@require_permission('projects.add_member')
 def add_project_member(project_id):
-    if current_user.role not in ['admin', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     user_id = data.get('user_id')
@@ -3717,9 +3941,8 @@ def add_project_member(project_id):
 
 @app.route('/api/projects/<int:project_id>/members/<int:member_id>', methods=['DELETE'])
 @login_required
+@require_permission('projects.remove_member')
 def remove_project_member(project_id, member_id):
-    if current_user.role not in ['admin', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -3747,9 +3970,8 @@ def remove_project_member(project_id, member_id):
 
 @app.route('/api/projects/<int:project_id>/progress', methods=['POST'])
 @login_required
+@require_permission('projects.update_progress')
 def update_project_progress(project_id):
-    if current_user.role not in ['admin', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     progress = data.get('progress')
@@ -3776,10 +3998,9 @@ def update_project_progress(project_id):
 
 @app.route('/api/projects/<int:project_id>/available-users', methods=['GET'])
 @login_required
+@require_permission('projects.manage_members')
 def get_available_users_for_project(project_id):
     """Get users that can be added to the project (not already members)"""
-    if current_user.role not in ['admin', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -3815,6 +4036,7 @@ def get_available_users_for_project(project_id):
 # Rewards Management
 @app.route('/rewards')
 @login_required
+@require_permission('rewards')
 def rewards():
     """Rewards page - different views for admins vs normal users"""
     session = get_db_session()
@@ -3911,6 +4133,22 @@ def rewards():
                 level_badge = "🌱 Beginner"
                 level_color = "gray"
             
+            # Get user's redemption history
+            from models.database import RewardRedemption
+            redemption_history = session.query(RewardRedemption).filter_by(
+                user_id=current_user.discord_id
+            ).order_by(RewardRedemption.redeemed_at.desc()).limit(10).all()
+            
+            # Calculate redemption statistics
+            total_redemptions = session.query(RewardRedemption).filter_by(
+                user_id=current_user.discord_id
+            ).count()
+            
+            total_points_spent = session.query(RewardRedemption).filter_by(
+                user_id=current_user.discord_id
+            ).with_entities(RewardRedemption.points_spent).all()
+            total_points_spent = sum(redemption.points_spent for redemption in total_points_spent)
+
             user_data = {
                 'points': user_points,
                 'level': user_level,
@@ -3920,23 +4158,24 @@ def rewards():
                 'level_progress': level_progress,
                 'rank': rank,
                 'total_users': total_users,
-                'leaderboard': leaderboard
+                'leaderboard': leaderboard,
+                'total_redemptions': total_redemptions,
+                'total_points_spent': total_points_spent
             }
             
             return render_template('rewards.html', 
                                  rewards=rewards,
                                  user_data=user_data,
+                                 redemption_history=redemption_history,
                                  is_admin=False)
     finally:
         session.close()
 
 @app.route('/rewards/add', methods=['GET', 'POST'])
 @login_required
+@require_permission('rewards.add')
 def add_reward():
     """Add new reward"""
-    if current_user.role not in ['admin', 'hr']:
-        flash('You do not have permission to access this page.', 'error')
-        return redirect(url_for('dashboard'))
     
     if request.method == 'POST':
         session = get_db_session()
@@ -3961,11 +4200,9 @@ def add_reward():
 
 @app.route('/rewards/<int:reward_id>/edit', methods=['GET', 'POST'])
 @login_required
+@require_permission('rewards.edit')
 def edit_reward(reward_id):
     """Edit existing reward"""
-    if current_user.role not in ['admin', 'hr']:
-        flash('You do not have permission to access this page.', 'error')
-        return redirect(url_for('dashboard'))
     
     session = get_db_session()
     try:
@@ -3994,11 +4231,9 @@ def edit_reward(reward_id):
 
 @app.route('/rewards/analytics')
 @login_required
+@require_permission('rewards.analytics')
 def rewards_analytics():
     """Rewards analytics page"""
-    if current_user.role not in ['admin', 'hr']:
-        flash('You do not have permission to access this page.', 'error')
-        return redirect(url_for('dashboard'))
     
     session = get_db_session()
     try:
@@ -4024,11 +4259,9 @@ def rewards_analytics():
 
 @app.route('/rewards/settings', methods=['GET', 'POST'])
 @login_required
+@require_permission('rewards.settings')
 def rewards_settings():
     """Rewards system settings"""
-    if current_user.role not in ['admin', 'hr']:
-        flash('You do not have permission to access this page.', 'error')
-        return redirect(url_for('dashboard'))
     
     if request.method == 'POST':
         try:
@@ -4127,10 +4360,9 @@ def rewards_settings():
 # API endpoints for reward management
 @app.route('/api/rewards/<int:reward_id>/toggle', methods=['POST'])
 @login_required
+@require_permission('rewards.toggle')
 def toggle_reward_status(reward_id):
     """Toggle reward active/inactive status"""
-    if current_user.role not in ['admin', 'hr']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -4168,10 +4400,9 @@ def toggle_reward_status(reward_id):
 
 @app.route('/api/rewards/<int:reward_id>', methods=['DELETE'])
 @login_required
+@require_permission('rewards.delete')
 def delete_reward(reward_id):
     """Delete a reward"""
-    if current_user.role not in ['admin', 'hr']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -4204,6 +4435,7 @@ def delete_reward(reward_id):
 
 @app.route('/api/rewards/<int:reward_id>/redeem', methods=['POST'])
 @login_required
+@require_permission('rewards.redeem')
 def redeem_reward(reward_id):
     """Redeem a reward with user points"""
     if not current_user.discord_id:
@@ -4223,6 +4455,16 @@ def redeem_reward(reward_id):
         
         # Deduct points
         user_points.points -= reward.points_required
+        
+        # Create redemption record for history tracking
+        from models.database import RewardRedemption
+        redemption = RewardRedemption(
+            user_id=current_user.discord_id,
+            reward_id=reward_id,
+            points_spent=reward.points_required,
+            redeemed_via='web'
+        )
+        session.add(redemption)
         session.commit()
         
         # Send Discord notification (queue for background processing)
@@ -4337,11 +4579,9 @@ def redeem_reward(reward_id):
 # Social Activities Management Routes
 @app.route('/social-activities')
 @login_required
+@require_permission('social_activities')
 def social_activities():
     """Social activities management page (admin only)"""
-    if current_user.role not in ['admin', 'hr']:
-        flash('You do not have permission to access this page.', 'error')
-        return redirect(url_for('dashboard'))
     
     session = get_db_session()
     try:
@@ -4383,10 +4623,9 @@ def social_activities():
 
 @app.route('/api/social-activities/<int:activity_id>/update', methods=['POST'])
 @login_required
+@require_permission('social_activities.update')
 def update_social_activity(activity_id):
     """Update social activity settings"""
-    if current_user.role not in ['admin', 'hr']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     data = request.get_json()
     
@@ -4431,10 +4670,9 @@ def update_social_activity(activity_id):
 
 @app.route('/api/social-activities/<int:activity_id>/toggle', methods=['POST'])
 @login_required
+@require_permission('social_activities.toggle')
 def toggle_social_activity(activity_id):
     """Toggle social activity active/inactive status"""
-    if current_user.role not in ['admin', 'hr']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -4461,10 +4699,9 @@ def toggle_social_activity(activity_id):
 
 @app.route('/api/user/<user_id>/social-stats')
 @login_required
+@require_permission('social_activities.view_stats')
 def get_user_social_stats_api(user_id):
     """Get social activity statistics for a specific user"""
-    if current_user.role not in ['admin', 'hr', 'management']:
-        return jsonify({'success': False, 'error': 'Unauthorized'}), 403
     
     session = get_db_session()
     try:
@@ -4488,6 +4725,7 @@ def get_user_social_stats_api(user_id):
 
 @app.route('/api/social-activities/leaderboard')
 @login_required
+@require_permission('social_activities.leaderboard')
 def social_activities_leaderboard():
     """Get social activities leaderboard"""
     session = get_db_session()
@@ -4540,6 +4778,7 @@ def social_activities_leaderboard():
 # Notification Routes
 @app.route('/notifications')
 @login_required
+@require_permission('notifications')
 def notifications():
     """Display user notifications"""
     session = get_db_session()
@@ -4572,6 +4811,7 @@ def notifications():
 
 @app.route('/api/notifications', methods=['GET'])
 @login_required
+@require_permission('notifications.api')
 def api_notifications():
     """Get notifications via API"""
     session = get_db_session()
@@ -4635,6 +4875,7 @@ def api_notifications():
 
 @app.route('/api/notifications/<int:notification_id>/read', methods=['POST'])
 @login_required
+@require_permission('notifications.read')
 def api_mark_notification_read(notification_id):
     """Mark a notification as read"""
     session = get_db_session()
@@ -4654,6 +4895,7 @@ def api_mark_notification_read(notification_id):
 
 @app.route('/api/notifications/<int:notification_id>/dismiss', methods=['POST'])
 @login_required
+@require_permission('notifications.dismiss')
 def api_dismiss_notification(notification_id):
     """Dismiss a notification"""
     session = get_db_session()
@@ -4673,6 +4915,7 @@ def api_dismiss_notification(notification_id):
 
 @app.route('/api/notifications/mark-all-read', methods=['POST'])
 @login_required
+@require_permission('notifications.mark_all_read')
 def api_mark_all_notifications_read():
     """Mark all notifications as read for the current user"""
     session = get_db_session()
@@ -4705,6 +4948,7 @@ def api_mark_all_notifications_read():
 
 @app.route('/api/notifications/unread-count', methods=['GET'])
 @login_required
+@require_permission('notifications.unread_count')
 def api_unread_notification_count():
     """Get count of unread notifications"""
     session = get_db_session()
@@ -4739,6 +4983,7 @@ def get_unread_notification_count_template():
 
 @app.route('/recruitment')
 @login_required
+@require_permission('recruitment')
 def recruitment():
     """ATS - Applicant Tracking System main page"""
     if not can_access_hr_features(current_user.role):
@@ -4835,6 +5080,7 @@ def recruitment():
 
 @app.route('/recruitment/opening/add', methods=['POST'])
 @login_required
+@require_permission('recruitment.opening.add')
 def add_job_opening():
     """Add new job opening (external posting)"""
     if not can_access_hr_features(current_user.role):
@@ -5401,11 +5647,9 @@ def add_interview_feedback(app_id):
 
 @app.route('/audit-logs')
 @login_required
+@require_permission('audit_logs')
 def audit_logs():
     """Audit logs page - Admin only"""
-    if current_user.role != 'admin':
-        flash('Access denied. Admin privileges required.', 'error')
-        return redirect(url_for('dashboard'))
     
     db_session = get_db_session()
     try:
@@ -5445,10 +5689,9 @@ def audit_logs():
 
 @app.route('/audit/log-details/<int:log_id>')
 @login_required
+@require_permission('audit_logs.details')
 def get_log_details(log_id):
     """Get detailed information about a specific audit log"""
-    if current_user.role != 'admin':
-        return jsonify({'success': False, 'error': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -5480,11 +5723,9 @@ def get_log_details(log_id):
 
 @app.route('/audit/export')
 @login_required
+@require_permission('audit_logs.export')
 def export_audit_logs():
     """Export audit logs to CSV"""
-    if current_user.role != 'admin':
-        flash('Access denied. Admin privileges required.', 'error')
-        return redirect(url_for('dashboard'))
     
     db_session = get_db_session()
     try:
@@ -5532,10 +5773,9 @@ def export_audit_logs():
 
 @app.route('/audit/cleanup', methods=['POST'])
 @login_required
+@require_permission('audit_logs.cleanup')
 def cleanup_audit_logs():
     """Clean up old audit logs to manage database size"""
-    if current_user.role != 'admin':
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -5591,19 +5831,490 @@ def cleanup_audit_logs():
 @app.route('/audit/stats')
 @login_required
 def audit_log_stats_api():
-    """Get audit log statistics for admin dashboard"""
-    if current_user.role != 'admin':
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
+    """Get audit log statistics"""
+    if not can_access_admin_panel(current_user.discord_id, current_user.email):
+        return jsonify({'error': 'Unauthorized'}), 403
     
-    db_session = get_db_session()
+    session = get_db_session()
     try:
-        stats = get_audit_log_stats(db_session)
-        if stats:
-            return jsonify({'success': True, 'stats': stats})
-        else:
-            return jsonify({'success': False, 'message': 'Failed to get stats'}), 500
+        stats = get_audit_log_stats(session)
+        return jsonify(stats)
+    except Exception as e:
+        logger.error(f"Error getting audit log stats: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500
     finally:
-        db_session.close()
+        session.close()
+
+# NEW: Bug Reporting Routes
+
+@app.route('/bugs')
+@login_required
+@require_permission('bugs')
+def bugs():
+    """Bug reporting dashboard - accessible to testers and developers"""
+    session = get_db_session()
+    try:
+        # Check if user has access to bug reporting
+        user_role = current_user.role
+        can_report_bugs = user_role in ['tester', 'admin', 'hr', 'developer', 'designer', 'content_writer', 'management']
+        can_manage_bugs = user_role in ['developer', 'admin', 'hr', 'management']
+        
+        if not can_report_bugs:
+            flash('You do not have permission to access bug reporting.', 'error')
+            return redirect(url_for('dashboard'))
+        
+        # Get filter parameters
+        status_filter = request.args.get('status', 'all')
+        severity_filter = request.args.get('severity', 'all')
+        category_filter = request.args.get('category', 'all')
+        assigned_filter = request.args.get('assigned', 'all')
+        page = int(request.args.get('page', 1))
+        per_page = 20
+        
+        # Build query based on user role and filters
+        query = session.query(BugReport)
+        
+        # Role-based filtering for proper synchronization
+        if user_role in ['admin', 'hr', 'management']:
+            # Admin, HR, and management can see all bugs
+            pass  # No filtering needed
+        elif user_role in ['developer']:
+            # Developers can see:
+            # 1. All bugs assigned to them personally
+            # 2. All bugs assigned to "developer" role (for role-based assignment)
+            # 3. All unassigned bugs they can work on
+            # 4. All open bugs that need attention
+            query = query.filter(or_(
+                BugReport.assigned_to == current_user.discord_id,  # Assigned to me personally
+                BugReport.assigned_to == 'developer',              # Assigned to developer role
+                BugReport.assigned_to.is_(None),                   # Unassigned bugs
+                BugReport.status.in_(['new', 'assigned', 'in_progress'])  # Open bugs
+            ))
+        elif user_role in ['designer', 'content_writer']:
+            # Technical roles can see:
+            # 1. Bugs assigned to them personally  
+            # 2. Bugs assigned to their role
+            # 3. Bugs they can help with (UI/UX related for designers, content for content writers)
+            query = query.filter(or_(
+                BugReport.assigned_to == current_user.discord_id,  # Assigned to me personally
+                BugReport.assigned_to == user_role,                # Assigned to my role
+                BugReport.bug_type.in_(['ui', 'ux', 'content']) if user_role in ['designer', 'content_writer'] else True
+            ))
+        elif user_role == 'tester':
+            # Testers can see:
+            # 1. Bugs they reported
+            # 2. Bugs assigned to them personally
+            # 3. Bugs assigned to "tester" role
+            # 4. Bugs in testing status
+            query = query.filter(or_(
+                BugReport.reported_by == current_user.discord_id,  # Bugs I reported
+                BugReport.assigned_to == current_user.discord_id,  # Assigned to me personally
+                BugReport.assigned_to == 'tester',                 # Assigned to tester role
+                BugReport.status == 'testing'                      # Bugs in testing
+            ))
+        else:
+            # Employee role can only see bugs they reported
+            query = query.filter(BugReport.reported_by == current_user.discord_id)
+        
+        # Apply filters
+        if status_filter != 'all':
+            query = query.filter(BugReport.status == status_filter)
+        if severity_filter != 'all':
+            query = query.filter(BugReport.severity == severity_filter)
+        if category_filter != 'all':
+            query = query.filter(BugReport.category == category_filter)
+        if assigned_filter != 'all':
+            if assigned_filter == 'unassigned':
+                query = query.filter(BugReport.assigned_to.is_(None))
+            elif assigned_filter == 'me':
+                query = query.filter(BugReport.assigned_to == current_user.discord_id)
+        
+        # Order by priority and creation date
+        query = query.order_by(
+            case(
+                (BugReport.priority == 'urgent', 1),
+                (BugReport.priority == 'high', 2),
+                (BugReport.priority == 'medium', 3),
+                (BugReport.priority == 'low', 4),
+                else_=5
+            ),
+            BugReport.created_at.desc()
+        )
+        
+        # Pagination
+        total = query.count()
+        bugs = query.offset((page - 1) * per_page).limit(per_page).all()
+        
+        # Get statistics
+        bug_stats = get_bug_statistics(session)
+        
+        # Get dropdown options
+        categories = session.query(BugReport.category).filter(BugReport.category.isnot(None)).distinct().all()
+        categories = [cat[0] for cat in categories]
+        
+        # Get users and roles for assignment dropdown
+        developers = []
+        if can_manage_bugs:
+            # Get individual users who can work on bugs
+            developers = session.query(User).filter(
+                User.role.in_(['developer', 'designer', 'tester', 'content_writer', 'admin', 'hr', 'management']),
+                User.is_active == True
+            ).order_by(User.name.asc()).all()
+            
+            # Add role-based assignments as pseudo-users at the beginning
+            role_assignments = [
+                {'discord_id': 'developer', 'name': '🧑‍💻 Assign to All Developers', 'role': 'role'},
+                {'discord_id': 'tester', 'name': '🧪 Assign to All Testers', 'role': 'role'},
+                {'discord_id': 'designer', 'name': '🎨 Assign to All Designers', 'role': 'role'},
+                {'discord_id': 'content_writer', 'name': '✍️ Assign to All Content Writers', 'role': 'role'}
+            ]
+            
+            # Convert to a format that includes both role assignments and individual users
+            assignment_options = role_assignments + [{'discord_id': dev.discord_id, 'name': dev.name, 'role': dev.role} for dev in developers]
+        
+        return render_template('bugs.html',
+                               bugs=bugs,
+                               bug_stats=bug_stats,
+                               categories=categories,
+                               developers=developers,
+                               assignment_options=assignment_options if can_manage_bugs else [],
+                               can_report_bugs=can_report_bugs,
+                               can_manage_bugs=can_manage_bugs,
+                               status_filter=status_filter,
+                               severity_filter=severity_filter,
+                               category_filter=category_filter,
+                               assigned_filter=assigned_filter,
+                               page=page,
+                               total=total,
+                               per_page=per_page,
+                               has_prev=page > 1,
+                               has_next=page * per_page < total,
+                               prev_num=page - 1 if page > 1 else None,
+                               next_num=page + 1 if page * per_page < total else None,
+                               db_session=session)  # Pass session for template use
+        
+    except Exception as e:
+        logger.error(f"Error loading bugs page: {str(e)}")
+        flash('Error loading bugs. Please try again.', 'error')
+        return redirect(url_for('dashboard'))
+    finally:
+        session.close()
+
+@app.route('/bugs/report', methods=['GET', 'POST'])
+@login_required
+@require_permission('bugs.report')
+def report_bug():
+    """Report a new bug - accessible to testers"""
+    user_role = current_user.role
+    can_report_bugs = user_role in ['tester', 'admin', 'hr', 'developer', 'designer', 'content_writer', 'management']
+    
+    if not can_report_bugs:
+        flash('You do not have permission to report bugs.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    if request.method == 'POST':
+        session = get_db_session()
+        try:
+            # Get form data
+            title = request.form.get('title', '').strip()
+            description = request.form.get('description', '').strip()
+            steps_to_reproduce = request.form.get('steps_to_reproduce', '').strip()
+            expected_behavior = request.form.get('expected_behavior', '').strip()
+            actual_behavior = request.form.get('actual_behavior', '').strip()
+            severity = request.form.get('severity', 'medium')
+            priority = request.form.get('priority', 'medium')
+            bug_type = request.form.get('bug_type', 'functional')
+            category = request.form.get('category', '').strip()
+            browser = request.form.get('browser', '').strip()
+            operating_system = request.form.get('operating_system', '').strip()
+            device_type = request.form.get('device_type', '').strip()
+            screen_resolution = request.form.get('screen_resolution', '').strip()
+            
+            # Validation
+            if not title or not description:
+                flash('Title and description are required.', 'error')
+                return redirect(url_for('report_bug'))
+            
+            # Create bug report
+            bug = create_bug_report(
+                session=session,
+                title=title,
+                description=description,
+                reported_by=current_user.discord_id,
+                severity=severity,
+                priority=priority,
+                bug_type=bug_type,
+                category=category if category else None,
+                steps_to_reproduce=steps_to_reproduce if steps_to_reproduce else None,
+                expected_behavior=expected_behavior if expected_behavior else None,
+                actual_behavior=actual_behavior if actual_behavior else None,
+                browser=browser if browser else None,
+                operating_system=operating_system if operating_system else None,
+                device_type=device_type if device_type else None,
+                screen_resolution=screen_resolution if screen_resolution else None
+            )
+            
+            if bug:
+                # Create audit log
+                create_smart_audit_log(
+                    session=session,
+                    user_id=current_user.discord_id,
+                    action_type='create',
+                    resource_type='bug',
+                    resource_id=str(bug.id),
+                    changes_summary=f"Bug reported: {title}",
+                    ip_address=request.remote_addr,
+                    user_agent=request.headers.get('User-Agent'),
+                    request_method=request.method,
+                    request_url=request.url
+                )
+                
+                flash(f'Bug #{bug.id} reported successfully!', 'success')
+                return redirect(url_for('view_bug', bug_id=bug.id))
+            else:
+                flash('Error creating bug report. Please try again.', 'error')
+                
+        except Exception as e:
+            logger.error(f"Error creating bug report: {str(e)}")
+            flash('Error creating bug report. Please try again.', 'error')
+        finally:
+            session.close()
+    
+    return render_template('report_bug.html')
+
+@app.route('/bugs/<int:bug_id>')
+@login_required
+@require_permission('bugs.view')
+def view_bug(bug_id):
+    """View bug details"""
+    session = get_db_session()
+    try:
+        bug = session.get(BugReport, bug_id)
+        if not bug:
+            flash('Bug not found.', 'error')
+            return redirect(url_for('bugs'))
+        
+        # Check access permissions - More permissive for admin/management
+        user_role = current_user.role
+        can_view = False
+        
+        if user_role in ['admin', 'hr', 'management']:
+            # Admin, HR, and management can view all bugs
+            can_view = True
+        elif user_role in ['developer', 'designer', 'content_writer']:
+            # Developers and technical roles can view all bugs to help with fixes
+            can_view = True
+        elif user_role == 'tester':
+            # Testers can view bugs they reported OR any bug assigned to them
+            can_view = (bug.reported_by == current_user.discord_id or 
+                       bug.assigned_to == current_user.discord_id)
+        else:
+            # Employee role can view bugs they reported
+            can_view = bug.reported_by == current_user.discord_id
+        
+        if not can_view:
+            flash('You do not have permission to view this bug.', 'error')
+            return redirect(url_for('bugs'))
+        
+        # Get comments
+        comments = session.query(BugComment).filter_by(bug_report_id=bug_id).order_by(BugComment.created_at.asc()).all()
+        
+        # Get attachments
+        attachments = session.query(BugAttachment).filter_by(bug_report_id=bug_id).order_by(BugAttachment.uploaded_at.desc()).all()
+        
+        # Permission checks - Admin can always manage bugs
+        can_manage_bugs = user_role in ['admin', 'hr', 'management', 'developer']
+        can_comment = user_role in ['tester', 'developer', 'designer', 'content_writer', 'admin', 'hr', 'management']
+        
+        # Get users and roles for assignment dropdown  
+        developers = []
+        assignment_options = []
+        if can_manage_bugs:
+            # Get individual users who can work on bugs
+            developers = session.query(User).filter(
+                User.role.in_(['developer', 'designer', 'tester', 'content_writer', 'admin', 'hr', 'management']),
+                User.is_active == True
+            ).order_by(User.name.asc()).all()
+            
+            # Add role-based assignments as pseudo-users at the beginning
+            role_assignments = [
+                {'discord_id': 'developer', 'name': '🧑‍💻 Assign to All Developers', 'role': 'role'},
+                {'discord_id': 'tester', 'name': '🧪 Assign to All Testers', 'role': 'role'},
+                {'discord_id': 'designer', 'name': '🎨 Assign to All Designers', 'role': 'role'},
+                {'discord_id': 'content_writer', 'name': '✍️ Assign to All Content Writers', 'role': 'role'}
+            ]
+            
+            # Convert to a format that includes both role assignments and individual users
+            assignment_options = role_assignments + [{'discord_id': dev.discord_id, 'name': dev.name, 'role': dev.role} for dev in developers]
+        
+        return render_template('view_bug.html',
+                               bug=bug,
+                               comments=comments,
+                               attachments=attachments,
+                               developers=developers,
+                               assignment_options=assignment_options,
+                               can_manage_bugs=can_manage_bugs,
+                               can_comment=can_comment,
+                               db_session=session)  # Pass session for template use
+        
+    except Exception as e:
+        logger.error(f"Error viewing bug {bug_id}: {str(e)}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
+        flash('Error loading bug details. Please try again.', 'error')
+        return redirect(url_for('bugs'))
+    finally:
+        session.close()
+
+@app.route('/api/bugs/<int:bug_id>/status', methods=['POST'])
+@login_required
+@require_permission('bugs.status.update')
+def update_bug_status_api(bug_id):
+    """Update bug status"""
+    user_role = current_user.role
+    if user_role not in ['developer', 'admin', 'hr', 'management']:
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    session = get_db_session()
+    try:
+        new_status = request.json.get('status')
+        comment = request.json.get('comment', '')
+        
+        if not new_status:
+            return jsonify({'error': 'Status is required'}), 400
+        
+        # Update status
+        success = update_bug_status(session, bug_id, new_status, current_user.discord_id, comment)
+        
+        if success:
+            # Create audit log
+            create_smart_audit_log(
+                session=session,
+                user_id=current_user.discord_id,
+                action_type='update',
+                resource_type='bug',
+                resource_id=str(bug_id),
+                changes_summary=f"Bug status changed to {new_status}",
+                ip_address=request.remote_addr,
+                user_agent=request.headers.get('User-Agent'),
+                request_method=request.method,
+                request_url=request.url
+            )
+            
+            return jsonify({'success': True, 'message': 'Bug status updated successfully'})
+        else:
+            return jsonify({'error': 'Failed to update bug status'}), 500
+            
+    except Exception as e:
+        logger.error(f"Error updating bug status: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500
+    finally:
+        session.close()
+
+@app.route('/api/bugs/<int:bug_id>/assign', methods=['POST'])
+@login_required
+@require_permission('bugs.assign')
+def assign_bug_api(bug_id):
+    """Assign bug to developer"""
+    user_role = current_user.role
+    if user_role not in ['developer', 'admin', 'hr', 'management']:
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    session = get_db_session()
+    try:
+        assigned_to = request.json.get('assigned_to')
+        comment = request.json.get('comment', '')
+        
+        if not assigned_to:
+            return jsonify({'error': 'Assignee is required'}), 400
+        
+        # Assign bug
+        success = assign_bug(session, bug_id, assigned_to, current_user.discord_id, comment)
+        
+        if success:
+            # Send notification
+            notify_bug_assignment(session, bug_id, assigned_to)
+            
+            # Create audit log
+            create_smart_audit_log(
+                session=session,
+                user_id=current_user.discord_id,
+                action_type='update',
+                resource_type='bug',
+                resource_id=str(bug_id),
+                changes_summary=f"Bug assigned to {get_user_display_name(session, assigned_to)}",
+                ip_address=request.remote_addr,
+                user_agent=request.headers.get('User-Agent'),
+                request_method=request.method,
+                request_url=request.url
+            )
+            
+            return jsonify({'success': True, 'message': 'Bug assigned successfully'})
+        else:
+            return jsonify({'error': 'Failed to assign bug'}), 500
+            
+    except Exception as e:
+        logger.error(f"Error assigning bug: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500
+    finally:
+        session.close()
+
+@app.route('/api/bugs/<int:bug_id>/comment', methods=['POST'])
+@login_required
+@require_permission('bugs.comment')
+def add_bug_comment_api(bug_id):
+    """Add comment to bug"""
+    user_role = current_user.role
+    if user_role not in ['tester', 'developer', 'admin', 'hr', 'management']:
+        return jsonify({'error': 'Unauthorized'}), 403
+    
+    session = get_db_session()
+    try:
+        comment_text = request.json.get('comment', '').strip()
+        
+        if not comment_text:
+            return jsonify({'error': 'Comment is required'}), 400
+        
+        # Check if user can comment on this bug
+        bug = session.get(BugReport, bug_id)
+        if not bug:
+            return jsonify({'error': 'Bug not found'}), 404
+        
+        can_comment = False
+        if user_role in ['admin', 'hr', 'management']:
+            can_comment = True
+        elif user_role == 'developer':
+            can_comment = (bug.assigned_to == current_user.discord_id or 
+                          bug.status in ['new', 'assigned', 'in_progress'])
+        elif user_role == 'tester':
+            can_comment = bug.reported_by == current_user.discord_id
+        
+        if not can_comment:
+            return jsonify({'error': 'You cannot comment on this bug'}), 403
+        
+        # Create comment
+        comment = create_bug_comment(session, bug_id, current_user.discord_id, comment_text)
+        
+        if comment:
+            return jsonify({
+                'success': True, 
+                'message': 'Comment added successfully',
+                'comment': {
+                    'id': comment.id,
+                    'comment': comment.comment,
+                    'user_name': comment.get_user_name(session),
+                    'created_at': comment.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+                    'is_system_comment': comment.is_system_comment()
+                }
+            })
+        else:
+            return jsonify({'error': 'Failed to add comment'}), 500
+            
+    except Exception as e:
+        logger.error(f"Error adding bug comment: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500
+    finally:
+        session.close()
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000) 
+    app.run(host='0.0.0.0', port=5000, debug=True) 

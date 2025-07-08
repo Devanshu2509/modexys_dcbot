@@ -214,6 +214,7 @@ class LeaveRequest(Base):
     start_date = Column(DateTime, nullable=False)
     end_date = Column(DateTime, nullable=False)
     reason = Column(Text)
+    leave_type = Column(String(50), default='annual')  # annual, sick, personal, emergency, other
     status = Column(String(50), default='pending')
     approved_by = Column(String(100))  # Discord User ID
     rejection_reason = Column(Text)
@@ -232,12 +233,18 @@ class LeaveRequest(Base):
         """Calculate duration in days"""
         return (self.end_date - self.start_date).days + 1
     
+    @property 
+    def days(self):
+        """Property to get duration in days for template access"""
+        return self.get_duration_days()
+    
     # Database indexes for performance
     __table_args__ = (
         Index('idx_leave_user_id', 'user_id'),
         Index('idx_leave_status', 'status'),
-        Index('idx_leave_created_at', 'created_at'),
         Index('idx_leave_start_date', 'start_date'),
+        Index('idx_leave_end_date', 'end_date'),
+        Index('idx_leave_user_status', 'user_id', 'status'),  # Composite index
     )
 
 class UserLeaveBalance(Base):
@@ -347,9 +354,76 @@ class Reward(Base):
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=get_ist_now)
     updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    # Relationships
+    redemptions = relationship("RewardRedemption", back_populates="reward", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<Reward(id={self.id}, name='{self.name}', points={self.points_required})>"
+
+class RewardRedemption(Base):
+    """Model to track individual reward redemptions for history tracking"""
+    __tablename__ = 'reward_redemptions'
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String(100), nullable=False)  # Discord User ID
+    reward_id = Column(Integer, ForeignKey('rewards.id'), nullable=False)
+    points_spent = Column(Integer, nullable=False)
+    
+    # Redemption details
+    status = Column(String(50), default='redeemed')  # redeemed, fulfilled, cancelled
+    redeemed_via = Column(String(50), default='web')  # web, discord_bot
+    
+    # Fulfillment tracking
+    fulfilled_by = Column(String(100), nullable=True)  # Admin who fulfilled the reward
+    fulfillment_notes = Column(Text, nullable=True)
+    fulfilled_at = Column(DateTime, nullable=True)
+    
+    # Timestamps
+    redeemed_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    # Relationships
+    reward = relationship("Reward", back_populates="redemptions")
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_redemption_user_id', 'user_id'),
+        Index('idx_redemption_reward_id', 'reward_id'),
+        Index('idx_redemption_redeemed_at', 'redeemed_at'),
+        Index('idx_redemption_user_reward', 'user_id', 'reward_id'),  # Composite index
+    )
+    
+    def get_user_name(self, session):
+        """Get display name for user who redeemed"""
+        return get_user_display_name(session, self.user_id)
+    
+    def get_fulfilled_by_name(self, session):
+        """Get display name for admin who fulfilled"""
+        if self.fulfilled_by:
+            return get_user_display_name(session, self.fulfilled_by)
+        return None
+    
+    def get_status_display(self):
+        """Get human-readable status"""
+        status_mapping = {
+            'redeemed': 'Redeemed',
+            'fulfilled': 'Fulfilled',
+            'cancelled': 'Cancelled'
+        }
+        return status_mapping.get(self.status, self.status.title())
+    
+    def get_status_color(self):
+        """Get color for status display"""
+        color_mapping = {
+            'redeemed': 'blue',
+            'fulfilled': 'green',
+            'cancelled': 'red'
+        }
+        return color_mapping.get(self.status, 'gray')
+    
+    def __repr__(self):
+        return f"<RewardRedemption(id={self.id}, user_id='{self.user_id}', reward_id={self.reward_id}, points={self.points_spent})>"
 
 # Social Activity Models for Fun Interactions
 class SocialActivity(Base):
@@ -436,7 +510,8 @@ class User(Base):
     real_name = Column(String(200), nullable=True)  # Full legal name (used by bot commands)
     
     # Role and permissions
-    role = Column(String(50), nullable=False, default='employee')  # System role (admin, hr, manager, employee)
+    role = Column(String(50), nullable=False, default='employee')  # Legacy role field (admin, hr, manager, employee)
+    # NEW: Multi-role system (roles are now managed via UserRole table)
     
     # Work information (now available for bot)
     department = Column(String(100), nullable=True)  # Employee department
@@ -674,6 +749,86 @@ class User(Base):
         if self.reporting_manager_id:
             return get_user_display_name(session, self.reporting_manager_id)
         return None
+    
+    # Role management methods using simplified role system
+    def get_role_display_name(self):
+        """Get the display name for user's role"""
+        try:
+            from role_management import get_role_display_name
+            return get_role_display_name(self.role)
+        except ImportError:
+            return self.role.replace('_', ' ').title()
+    
+    def is_management(self):
+        """Check if user has management role"""
+        return self.role in ['admin', 'management']
+    
+    def is_hr(self):
+        """Check if user has HR permissions"""
+        return self.role in ['admin', 'hr']
+    
+    def is_admin(self):
+        """Check if user has admin permissions"""
+        return self.role == 'admin'
+    
+    def can_access_feature(self, feature):
+        """Check if user can access a specific feature"""
+        try:
+            from role_management import (can_access_hr_features, can_access_admin_panel, 
+                                       can_manage_projects, can_manage_bug_reports, 
+                                       can_view_reports, can_assign_tasks)
+            
+            feature_checks = {
+                'hr_features': can_access_hr_features,
+                'admin_panel': can_access_admin_panel,
+                'manage_projects': can_manage_projects,
+                'manage_bug_reports': can_manage_bug_reports,
+                'view_reports': can_view_reports,
+                'assign_tasks': can_assign_tasks,
+            }
+            
+            check_function = feature_checks.get(feature)
+            if check_function:
+                return check_function(self.role)
+            
+            return False
+        except ImportError:
+            # Fallback to simple role checks
+            if feature == 'hr_features':
+                return self.role in ['admin', 'hr']
+            elif feature == 'admin_panel':
+                return self.role == 'admin'
+            elif feature == 'manage_projects':
+                return self.role in ['admin', 'management']
+            elif feature == 'manage_bug_reports':
+                return self.role in ['admin', 'management', 'developer', 'tester']
+            elif feature == 'view_reports':
+                return self.role in ['admin', 'management', 'hr']
+            elif feature == 'assign_tasks':
+                return self.role in ['admin', 'management']
+            return False
+    
+    def get_assignable_roles(self):
+        """Get list of roles this user can assign to others"""
+        try:
+            from role_management import get_available_roles_for_assignment
+            return get_available_roles_for_assignment(self.role)
+        except ImportError:
+            if self.role == 'admin':
+                return ['management', 'hr', 'developer', 'designer', 'tester', 'content_writer', 'employee']
+            elif self.role == 'hr':
+                return ['developer', 'designer', 'tester', 'content_writer', 'employee']
+            elif self.role == 'management':
+                return ['developer', 'designer', 'tester', 'content_writer', 'employee']
+            return []
+    
+    def can_assign_role(self, target_role):
+        """Check if user can assign a specific role"""
+        try:
+            from role_management import validate_role_assignment
+            return validate_role_assignment(self.role, target_role)
+        except ImportError:
+            return target_role in self.get_assignable_roles()
     
     def to_csv_dict(self):
         """Convert user data to CSV-friendly dictionary"""
@@ -1544,10 +1699,79 @@ def create_tables():
         initialize_default_social_activities(session)
         print("Default social activities initialized!")
         
+        # Update existing users with role display names (migration)
+        migrate_legacy_roles(session)
+        print("Legacy roles migrated!")
+        
     except Exception as e:
         print(f"Error initializing default data: {e}")
     finally:
         session.close()
+
+def migrate_legacy_roles(session):
+    """
+    Migration function to update existing users with the new role system
+    Maps old roles to new ones
+    """
+    try:
+        # Legacy role mapping to new simplified roles
+        legacy_role_mapping = {
+            'admin': 'founders',
+            'management': 'management',
+            'manager': 'management',
+            'engineering_manager': 'management',
+            'product_manager': 'management',
+            'qa_manager': 'management',
+            'senior_developer': 'developer',
+            'junior_developer': 'developer',
+            'frontend_developer': 'developer',
+            'backend_developer': 'developer',
+            'fullstack_developer': 'developer',
+            'senior_tester': 'tester',
+            'automation_tester': 'tester',
+            'senior_designer': 'designer',
+            'ui_designer': 'designer',
+            'ux_designer': 'designer',
+            'graphic_designer': 'designer',
+            # Keep existing roles that match new system
+            'founders': 'founders',
+            'hr': 'hr',
+            'developer': 'developer',
+            'designer': 'designer',
+            'tester': 'tester',
+            'content_writer': 'content_writer',
+            'employee': 'employee'
+        }
+        
+        users = session.query(User).all()
+        updated_count = 0
+        
+        for user in users:
+            old_role = user.role
+            
+            # Map legacy roles to new roles
+            if old_role in legacy_role_mapping:
+                new_role = legacy_role_mapping[old_role]
+                if new_role != old_role:
+                    print(f"Updating user {user.name} role from '{old_role}' to '{new_role}'")
+                    user.role = new_role
+                    updated_count += 1
+            
+            # If role doesn't exist in new system, default to 'employee'
+            elif old_role not in SOFTWARE_COMPANY_ROLES:
+                print(f"Unknown role '{old_role}' for user {user.name}, defaulting to 'employee'")
+                user.role = 'employee'
+                updated_count += 1
+        
+        if updated_count > 0:
+            session.commit()
+            print(f"Updated {updated_count} user roles")
+        else:
+            print("No role updates needed")
+            
+    except Exception as e:
+        session.rollback()
+        print(f"Error during role migration: {e}")
 
 def send_social_activity(session, activity_name, sender_id, recipient_id, custom_message=None):
     """
@@ -2910,3 +3134,484 @@ def get_employee_statistics(session):
         }
 
 # Add the new initialization functions to create_tables function 
+
+# NEW: Bug Reporting Models
+class BugReport(Base):
+    """Model for bug reports submitted by testers"""
+    __tablename__ = 'bug_reports'
+    
+    id = Column(Integer, primary_key=True)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    steps_to_reproduce = Column(Text, nullable=True)
+    expected_behavior = Column(Text, nullable=True)
+    actual_behavior = Column(Text, nullable=True)
+    
+    # Classification
+    severity = Column(String(50), default='medium')  # low, medium, high, critical
+    priority = Column(String(50), default='medium')  # low, medium, high, urgent
+    bug_type = Column(String(100), default='functional')  # functional, ui, performance, security, etc.
+    category = Column(String(100), nullable=True)  # web_app, discord_bot, api, database, etc.
+    
+    # Environment details
+    browser = Column(String(100), nullable=True)
+    operating_system = Column(String(100), nullable=True)
+    device_type = Column(String(50), nullable=True)  # desktop, mobile, tablet
+    screen_resolution = Column(String(50), nullable=True)
+    
+    # Status and assignment
+    status = Column(String(50), default='new')  # new, assigned, in_progress, testing, closed, rejected
+    assigned_to = Column(String(100), nullable=True)  # Discord User ID of assigned developer
+    reported_by = Column(String(100), nullable=False)  # Discord User ID of tester
+    
+    # Metadata
+    reproduced_by = Column(String(100), nullable=True)  # Who confirmed the bug
+    closed_by = Column(String(100), nullable=True)  # Who closed the bug
+    duplicate_of = Column(Integer, ForeignKey('bug_reports.id'), nullable=True)  # If bug is duplicate
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    assigned_at = Column(DateTime, nullable=True)
+    closed_at = Column(DateTime, nullable=True)
+    
+    # Relationships
+    comments = relationship("BugComment", back_populates="bug_report", cascade="all, delete-orphan")
+    attachments = relationship("BugAttachment", back_populates="bug_report", cascade="all, delete-orphan")
+    duplicates = relationship("BugReport", backref="original_bug", remote_side=[id])
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_bug_status', 'status'),
+        Index('idx_bug_assigned_to', 'assigned_to'),
+        Index('idx_bug_reported_by', 'reported_by'),
+        Index('idx_bug_severity', 'severity'),
+        Index('idx_bug_priority', 'priority'),
+        Index('idx_bug_created_at', 'created_at'),
+        Index('idx_bug_category', 'category'),
+        Index('idx_bug_status_assigned', 'status', 'assigned_to'),  # Composite index
+    )
+    
+    def get_reported_by_name(self, session):
+        """Get display name for bug reporter"""
+        return get_user_display_name(session, self.reported_by)
+    
+    def get_assigned_to_name(self, session):
+        """Get display name for assigned developer"""
+        if self.assigned_to:
+            # Handle role-based assignments
+            if self.assigned_to in ['developer', 'tester', 'designer', 'content_writer']:
+                return f"{self.assigned_to.title()} Team"
+            # Handle individual user assignments
+            return get_user_display_name(session, self.assigned_to)
+        return None
+    
+    def get_closed_by_name(self, session):
+        """Get display name for who closed the bug"""
+        if self.closed_by:
+            return get_user_display_name(session, self.closed_by)
+        return None
+    
+    def get_severity_color(self):
+        """Get color for severity level"""
+        colors = {
+            'low': 'green',
+            'medium': 'yellow',
+            'high': 'orange',
+            'critical': 'red'
+        }
+        return colors.get(self.severity, 'gray')
+    
+    def get_priority_color(self):
+        """Get color for priority level"""
+        colors = {
+            'low': 'blue',
+            'medium': 'yellow',
+            'high': 'orange',
+            'urgent': 'red'
+        }
+        return colors.get(self.priority, 'gray')
+    
+    def get_status_color(self):
+        """Get color for status"""
+        colors = {
+            'new': 'blue',
+            'assigned': 'yellow',
+            'in_progress': 'orange',
+            'testing': 'purple',
+            'closed': 'green',
+            'rejected': 'red'
+        }
+        return colors.get(self.status, 'gray')
+    
+    def get_age_days(self):
+        """Get age of bug report in days"""
+        from utils.timezone import convert_to_ist
+        
+        # Ensure both datetimes are timezone-aware for proper comparison
+        now = get_ist_now()
+        created_at = self.created_at
+        
+        # If created_at is timezone-naive, convert it to IST
+        if created_at.tzinfo is None:
+            import pytz
+            created_at = pytz.timezone('Asia/Kolkata').localize(created_at)
+        else:
+            # If it's already timezone-aware, convert to IST
+            created_at = convert_to_ist(created_at)
+        
+        return (now - created_at).days
+    
+    def is_overdue(self):
+        """Check if bug is overdue based on priority"""
+        days_old = self.get_age_days()
+        if self.priority == 'urgent':
+            return days_old > 1
+        elif self.priority == 'high':
+            return days_old > 3
+        elif self.priority == 'medium':
+            return days_old > 7
+        else:  # low
+            return days_old > 14
+    
+    def get_summary_dict(self):
+        """Get bug summary for API responses"""
+        return {
+            'id': self.id,
+            'title': self.title,
+            'status': self.status,
+            'severity': self.severity,
+            'priority': self.priority,
+            'category': self.category,
+            'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+            'age_days': self.get_age_days(),
+            'is_overdue': self.is_overdue()
+        }
+
+class BugComment(Base):
+    """Model for comments on bug reports"""
+    __tablename__ = 'bug_comments'
+    
+    id = Column(Integer, primary_key=True)
+    bug_report_id = Column(Integer, ForeignKey('bug_reports.id'), nullable=False)
+    user_id = Column(String(100), nullable=False)  # Discord User ID
+    comment = Column(Text, nullable=False)
+    comment_type = Column(String(50), default='comment')  # comment, status_change, assignment, resolution
+    
+    # For status changes and assignments
+    old_value = Column(String(200), nullable=True)
+    new_value = Column(String(200), nullable=True)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    # Relationships
+    bug_report = relationship("BugReport", back_populates="comments")
+    
+    def get_user_name(self, session):
+        """Get display name for comment author"""
+        return get_user_display_name(session, self.user_id)
+    
+    def is_system_comment(self):
+        """Check if this is a system-generated comment"""
+        return self.comment_type != 'comment'
+
+class BugAttachment(Base):
+    """Model for file attachments on bug reports"""
+    __tablename__ = 'bug_attachments'
+    
+    id = Column(Integer, primary_key=True)
+    bug_report_id = Column(Integer, ForeignKey('bug_reports.id'), nullable=False)
+    filename = Column(String(200), nullable=False)
+    original_filename = Column(String(200), nullable=False)
+    file_path = Column(String(500), nullable=False)
+    file_size = Column(Integer, nullable=True)  # Size in bytes
+    mime_type = Column(String(100), nullable=True)
+    uploaded_by = Column(String(100), nullable=False)  # Discord User ID
+    
+    # Timestamps
+    uploaded_at = Column(DateTime, default=get_ist_now)
+    
+    # Relationships
+    bug_report = relationship("BugReport", back_populates="attachments")
+    
+    def get_uploaded_by_name(self, session):
+        """Get display name for uploader"""
+        return get_user_display_name(session, self.uploaded_by)
+    
+    def get_file_size_formatted(self):
+        """Get formatted file size"""
+        if not self.file_size:
+            return "Unknown"
+        
+        if self.file_size < 1024:
+            return f"{self.file_size} B"
+        elif self.file_size < 1024 * 1024:
+            return f"{self.file_size / 1024:.1f} KB"
+        else:
+            return f"{self.file_size / (1024 * 1024):.1f} MB"
+    
+    def is_image(self):
+        """Check if attachment is an image"""
+        if self.mime_type:
+            return self.mime_type.startswith('image/')
+        return self.filename.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))
+
+# NEW: Bug Reporting Helper Functions
+
+def create_bug_report(session, title, description, reported_by, severity='medium', priority='medium', 
+                     bug_type='functional', category=None, steps_to_reproduce=None, expected_behavior=None, 
+                     actual_behavior=None, browser=None, operating_system=None, device_type=None, 
+                     screen_resolution=None):
+    """Create a new bug report"""
+    try:
+        bug = BugReport(
+            title=title,
+            description=description,
+            reported_by=reported_by,
+            severity=severity,
+            priority=priority,
+            bug_type=bug_type,
+            category=category,
+            steps_to_reproduce=steps_to_reproduce,
+            expected_behavior=expected_behavior,
+            actual_behavior=actual_behavior,
+            browser=browser,
+            operating_system=operating_system,
+            device_type=device_type,
+            screen_resolution=screen_resolution
+        )
+        
+        session.add(bug)
+        session.commit()
+        
+        # Create initial comment for bug creation
+        create_bug_comment(session, bug.id, reported_by, f"Bug reported by {get_user_display_name(session, reported_by)}", 'status_change', '', 'new')
+        
+        logger.info(f"Bug report created: {title} by {reported_by}")
+        return bug
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error creating bug report: {str(e)}")
+        return None
+
+def create_bug_comment(session, bug_report_id, user_id, comment, comment_type='comment', old_value=None, new_value=None):
+    """Add a comment to a bug report"""
+    try:
+        bug_comment = BugComment(
+            bug_report_id=bug_report_id,
+            user_id=user_id,
+            comment=comment,
+            comment_type=comment_type,
+            old_value=old_value,
+            new_value=new_value
+        )
+        
+        session.add(bug_comment)
+        session.commit()
+        
+        return bug_comment
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error creating bug comment: {str(e)}")
+        return None
+
+def update_bug_status(session, bug_id, new_status, user_id, comment=None):
+    """Update bug status and create a status change comment"""
+    try:
+        bug = session.get(BugReport, bug_id)
+        if not bug:
+            return False
+        
+        old_status = bug.status
+        bug.status = new_status
+        bug.updated_at = get_ist_now()
+        
+        # Set timestamps for specific status changes
+        if new_status == 'assigned' and old_status != 'assigned':
+            bug.assigned_at = get_ist_now()
+        elif new_status == 'closed':
+            bug.closed_at = get_ist_now()
+            bug.closed_by = user_id
+        
+        session.commit()
+        
+        # Create status change comment
+        status_comment = comment or f"Status changed from '{old_status}' to '{new_status}'"
+        create_bug_comment(session, bug_id, user_id, status_comment, 'status_change', old_status, new_status)
+        
+        logger.info(f"Bug {bug_id} status changed from {old_status} to {new_status} by {user_id}")
+        return True
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error updating bug status: {str(e)}")
+        return False
+
+def assign_bug(session, bug_id, assigned_to, assigned_by, comment=None):
+    """Assign a bug to a developer"""
+    try:
+        bug = session.get(BugReport, bug_id)
+        if not bug:
+            return False
+        
+        old_assignee = bug.assigned_to
+        bug.assigned_to = assigned_to
+        bug.updated_at = get_ist_now()
+        
+        # If assigning for the first time or reassigning, update status
+        if bug.status == 'new':
+            bug.status = 'assigned'
+            bug.assigned_at = get_ist_now()
+        
+        session.commit()
+        
+        # Create assignment comment
+        if old_assignee:
+            assignment_comment = comment or f"Bug reassigned from {get_user_display_name(session, old_assignee)} to {get_user_display_name(session, assigned_to)}"
+        else:
+            assignment_comment = comment or f"Bug assigned to {get_user_display_name(session, assigned_to)}"
+        
+        create_bug_comment(session, bug_id, assigned_by, assignment_comment, 'assignment', old_assignee, assigned_to)
+        
+        logger.info(f"Bug {bug_id} assigned to {assigned_to} by {assigned_by}")
+        return True
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error assigning bug: {str(e)}")
+        return False
+
+def get_bug_statistics(session):
+    """Get bug reporting statistics"""
+    try:
+        total_bugs = session.query(BugReport).count()
+        
+        # Bugs by status
+        status_stats = {}
+        statuses = session.query(BugReport.status, func.count(BugReport.id)).group_by(BugReport.status).all()
+        for status, count in statuses:
+            status_stats[status] = count
+        
+        # Bugs by severity
+        severity_stats = {}
+        severities = session.query(BugReport.severity, func.count(BugReport.id)).group_by(BugReport.severity).all()
+        for severity, count in severities:
+            severity_stats[severity] = count
+        
+        # Bugs by priority
+        priority_stats = {}
+        priorities = session.query(BugReport.priority, func.count(BugReport.id)).group_by(BugReport.priority).all()
+        for priority, count in priorities:
+            priority_stats[priority] = count
+        
+        # Recent bugs (last 7 days)
+        week_ago = get_ist_now() - timedelta(days=7)
+        recent_bugs = session.query(BugReport).filter(BugReport.created_at >= week_ago).count()
+        
+        # Overdue bugs
+        overdue_bugs = session.query(BugReport).filter(
+            BugReport.status.in_(['new', 'assigned', 'in_progress']),
+            or_(
+                and_(BugReport.priority == 'urgent', BugReport.created_at < get_ist_now() - timedelta(days=1)),
+                and_(BugReport.priority == 'high', BugReport.created_at < get_ist_now() - timedelta(days=3)),
+                and_(BugReport.priority == 'medium', BugReport.created_at < get_ist_now() - timedelta(days=7)),
+                and_(BugReport.priority == 'low', BugReport.created_at < get_ist_now() - timedelta(days=14))
+            )
+        ).count()
+        
+        return {
+            'total_bugs': total_bugs,
+            'by_status': status_stats,
+            'by_severity': severity_stats,
+            'by_priority': priority_stats,
+            'recent_bugs': recent_bugs,
+            'overdue_bugs': overdue_bugs
+        }
+        
+    except Exception as e:
+        logger.error(f"Error getting bug statistics: {str(e)}")
+        return {
+            'total_bugs': 0,
+            'by_status': {},
+            'by_severity': {},
+            'by_priority': {},
+            'recent_bugs': 0,
+            'overdue_bugs': 0
+        }
+
+def notify_bug_assignment(session, bug_id, developer_id):
+    """Create notification for bug assignment"""
+    try:
+        bug = session.get(BugReport, bug_id)
+        if not bug:
+            return False
+        
+        create_web_notification(
+            session=session,
+            user_id=developer_id,
+            title=f"Bug Assigned: {bug.title}",
+            message=f"You have been assigned bug #{bug.id} with {bug.severity} severity.",
+            notification_type='bug',
+            priority=bug.priority,
+            icon='bug',
+            color=bug.get_severity_color(),
+            action_url=f"/bugs/{bug.id}",
+            action_text="View Bug",
+            related_id=str(bug.id)
+        )
+        
+        return True
+        
+    except Exception as e:
+        logger.error(f"Error creating bug assignment notification: {str(e)}")
+        return False
+
+def notify_bug_status_change(session, bug_id, user_id, old_status, new_status):
+    """Create notification for bug status change"""
+    try:
+        bug = session.get(BugReport, bug_id)
+        if not bug:
+            return False
+        
+        # Notify reporter
+        if bug.reported_by != user_id:
+            create_web_notification(
+                session=session,
+                user_id=bug.reported_by,
+                title=f"Bug Updated: {bug.title}",
+                message=f"Bug #{bug.id} status changed from '{old_status}' to '{new_status}'.",
+                notification_type='bug',
+                priority='normal',
+                icon='info',
+                color=bug.get_status_color(),
+                action_url=f"/bugs/{bug.id}",
+                action_text="View Bug",
+                related_id=str(bug.id)
+            )
+        
+        # Notify assigned developer if different from the user making the change
+        if bug.assigned_to and bug.assigned_to != user_id:
+            create_web_notification(
+                session=session,
+                user_id=bug.assigned_to,
+                title=f"Bug Updated: {bug.title}",
+                message=f"Bug #{bug.id} status changed from '{old_status}' to '{new_status}'.",
+                notification_type='bug',
+                priority='normal',
+                icon='info',
+                color=bug.get_status_color(),
+                action_url=f"/bugs/{bug.id}",
+                action_text="View Bug",
+                related_id=str(bug.id)
+            )
+        
+        return True
+        
+    except Exception as e:
+        logger.error(f"Error creating bug status change notification: {str(e)}")
+        return False
+

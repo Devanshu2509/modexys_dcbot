@@ -1,0 +1,536 @@
+{% extends "base.html" %}
+
+{% block title %}Bug #{{ bug.id }} - {{ super() }}{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="mb-8">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Bug #{{ bug.id }}</h1>
+                    <p class="mt-1 text-sm text-gray-600">{{ bug.title }}</p>
+                </div>
+                <div class="mt-4 sm:mt-0 flex space-x-3">
+                    {% if can_manage_bugs %}
+                    <button onclick="openAssignmentModal()" 
+                            class="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700">
+                        <svg class="-ml-1 mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                        </svg>
+                        Assign Bug
+                    </button>
+                    <button onclick="openStatusModal()" 
+                            class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+                        <svg class="-ml-1 mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                        </svg>
+                        Update Status
+                    </button>
+                    {% endif %}
+                    <a href="{{ url_for('bugs') }}" 
+                       class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+                        <svg class="-ml-1 mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                        </svg>
+                        Back to Bugs
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Main Content -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Bug Details -->
+                <div class="bg-white shadow rounded-lg">
+                    <div class="px-6 py-4 border-b border-gray-200">
+                        <h3 class="text-lg font-medium text-gray-900">Bug Details</h3>
+                    </div>
+                    <div class="px-6 py-4 space-y-6">
+                        <!-- Description -->
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-900 mb-2">Description</h4>
+                            <div class="prose max-w-none text-sm text-gray-700">
+                                {{ bug.description | safe | nl2br }}
+                            </div>
+                        </div>
+
+                        <!-- Steps to Reproduce -->
+                        {% if bug.steps_to_reproduce %}
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-900 mb-2">Steps to Reproduce</h4>
+                            <div class="prose max-w-none text-sm text-gray-700">
+                                {{ bug.steps_to_reproduce | safe | nl2br }}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- Expected vs Actual Behavior -->
+                        {% if bug.expected_behavior or bug.actual_behavior %}
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {% if bug.expected_behavior %}
+                            <div>
+                                <h4 class="text-sm font-medium text-gray-900 mb-2">Expected Behavior</h4>
+                                <div class="prose max-w-none text-sm text-gray-700">
+                                    {{ bug.expected_behavior | safe | nl2br }}
+                                </div>
+                            </div>
+                            {% endif %}
+                            {% if bug.actual_behavior %}
+                            <div>
+                                <h4 class="text-sm font-medium text-gray-900 mb-2">Actual Behavior</h4>
+                                <div class="prose max-w-none text-sm text-gray-700">
+                                    {{ bug.actual_behavior | safe | nl2br }}
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+
+                        <!-- Environment Details -->
+                        {% if bug.browser or bug.operating_system or bug.device_type or bug.screen_resolution %}
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-900 mb-2">Environment Details</h4>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                                {% if bug.browser %}
+                                <div>
+                                    <span class="text-gray-500">Browser:</span>
+                                    <div class="font-medium">{{ bug.browser }}</div>
+                                </div>
+                                {% endif %}
+                                {% if bug.operating_system %}
+                                <div>
+                                    <span class="text-gray-500">OS:</span>
+                                    <div class="font-medium">{{ bug.operating_system }}</div>
+                                </div>
+                                {% endif %}
+                                {% if bug.device_type %}
+                                <div>
+                                    <span class="text-gray-500">Device:</span>
+                                    <div class="font-medium">{{ bug.device_type|title }}</div>
+                                </div>
+                                {% endif %}
+                                {% if bug.screen_resolution %}
+                                <div>
+                                    <span class="text-gray-500">Resolution:</span>
+                                    <div class="font-medium">{{ bug.screen_resolution }}</div>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- Attachments -->
+                        {% if attachments %}
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-900 mb-2">Attachments</h4>
+                            <div class="space-y-2">
+                                {% for attachment in attachments %}
+                                <div class="flex items-center justify-between p-3 border border-gray-200 rounded-lg">
+                                    <div class="flex items-center space-x-3">
+                                        {% if attachment.is_image() %}
+                                        <svg class="h-5 w-5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        </svg>
+                                        {% else %}
+                                        <svg class="h-5 w-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                        </svg>
+                                        {% endif %}
+                                        <div>
+                                            <div class="text-sm font-medium text-gray-900">{{ attachment.original_filename }}</div>
+                                            <div class="text-xs text-gray-500">{{ attachment.get_file_size_formatted() }} • Uploaded by {{ attachment.get_uploaded_by_name(db_session) }}</div>
+                                        </div>
+                                    </div>
+                                    <a href="/uploads/bugs/{{ attachment.filename }}" target="_blank" 
+                                       class="text-indigo-600 hover:text-indigo-500 text-sm font-medium">View</a>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Comments Section -->
+                <div class="bg-white shadow rounded-lg">
+                    <div class="px-6 py-4 border-b border-gray-200">
+                        <h3 class="text-lg font-medium text-gray-900">Comments & Updates</h3>
+                    </div>
+                    <div class="px-6 py-4">
+                        <!-- Add Comment Form -->
+                        {% if can_comment %}
+                        <form id="commentForm" class="mb-6">
+                            <div class="mb-3">
+                                <label for="comment" class="block text-sm font-medium text-gray-700 mb-2">Add Comment</label>
+                                <textarea id="comment" name="comment" rows="3" 
+                                          class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                                          placeholder="Add your comment here..."></textarea>
+                            </div>
+                            <button type="submit" 
+                                    class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700">
+                                <svg class="-ml-1 mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                                </svg>
+                                Add Comment
+                            </button>
+                        </form>
+                        {% endif %}
+
+                        <!-- Comments List -->
+                        <div id="commentsList" class="space-y-4">
+                            {% for comment in comments %}
+                            <div class="border-l-4 {% if comment.is_system_comment() %}border-blue-400 bg-blue-50{% else %}border-gray-300 bg-white{% endif %} pl-4 py-3">
+                                <div class="flex items-center justify-between mb-2">
+                                                                    <div class="flex items-center space-x-2">
+                                    <span class="text-sm font-medium text-gray-900">{{ comment.get_user_name(db_session) }}</span>
+                                    {% if comment.is_system_comment() %}
+                                    <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">System</span>
+                                    {% endif %}
+                                </div>
+                                    <span class="text-xs text-gray-500">{{ comment.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+                                </div>
+                                <div class="text-sm text-gray-700">{{ comment.comment | safe | nl2br }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sidebar -->
+            <div class="space-y-6">
+                <!-- Status & Classification -->
+                <div class="bg-white shadow rounded-lg">
+                    <div class="px-6 py-4 border-b border-gray-200">
+                        <h3 class="text-lg font-medium text-gray-900">Bug Information</h3>
+                    </div>
+                    <div class="px-6 py-4 space-y-4">
+                        <div>
+                            <span class="text-sm font-medium text-gray-500">Status</span>
+                            <div class="mt-1">
+                                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-{{ bug.get_status_color() }}-100 text-{{ bug.get_status_color() }}-800">
+                                    {{ bug.status|title }}
+                                </span>
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm font-medium text-gray-500">Severity</span>
+                            <div class="mt-1">
+                                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-{{ bug.get_severity_color() }}-100 text-{{ bug.get_severity_color() }}-800">
+                                    {{ bug.severity|title }}
+                                </span>
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm font-medium text-gray-500">Priority</span>
+                            <div class="mt-1">
+                                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-{{ bug.get_priority_color() }}-100 text-{{ bug.get_priority_color() }}-800">
+                                    {{ bug.priority|title }}
+                                </span>
+                            </div>
+                        </div>
+                        {% if bug.bug_type %}
+                        <div>
+                            <span class="text-sm font-medium text-gray-500">Type</span>
+                            <div class="mt-1 text-sm text-gray-900">{{ bug.bug_type|title }}</div>
+                        </div>
+                        {% endif %}
+                        {% if bug.category %}
+                        <div>
+                            <span class="text-sm font-medium text-gray-500">Category</span>
+                            <div class="mt-1 text-sm text-gray-900">{{ bug.category|title }}</div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Assignment & People -->
+                <div class="bg-white shadow rounded-lg">
+                    <div class="px-6 py-4 border-b border-gray-200">
+                        <h3 class="text-lg font-medium text-gray-900">People</h3>
+                    </div>
+                    <div class="px-6 py-4 space-y-4">
+                        <div>
+                            <span class="text-sm font-medium text-gray-500">Reported By</span>
+                            <div class="mt-1 text-sm text-gray-900">{{ bug.get_reported_by_name(db_session) }}</div>
+                        </div>
+                        <div>
+                            <span class="text-sm font-medium text-gray-500">Assigned To</span>
+                            <div class="mt-1 text-sm text-gray-900">
+                                {% if bug.assigned_to %}
+                                    {{ bug.get_assigned_to_name(db_session) }}
+                                {% else %}
+                                    <span class="text-gray-400">Unassigned</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% if bug.closed_by %}
+                        <div>
+                            <span class="text-sm font-medium text-gray-500">Closed By</span>
+                            <div class="mt-1 text-sm text-gray-900">{{ bug.get_closed_by_name(db_session) }}</div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Timeline -->
+                <div class="bg-white shadow rounded-lg">
+                    <div class="px-6 py-4 border-b border-gray-200">
+                        <h3 class="text-lg font-medium text-gray-900">Timeline</h3>
+                    </div>
+                    <div class="px-6 py-4 space-y-3 text-sm">
+                        <div>
+                            <span class="text-gray-500">Created:</span>
+                            <div class="font-medium">{{ bug.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+                        </div>
+                        {% if bug.assigned_at %}
+                        <div>
+                            <span class="text-gray-500">Assigned:</span>
+                            <div class="font-medium">{{ bug.assigned_at.strftime('%Y-%m-%d %H:%M') }}</div>
+                        </div>
+                        {% endif %}
+                        {% if bug.closed_at %}
+                        <div>
+                            <span class="text-gray-500">Closed:</span>
+                            <div class="font-medium">{{ bug.closed_at.strftime('%Y-%m-%d %H:%M') }}</div>
+                        </div>
+                        {% endif %}
+                        <div>
+                            <span class="text-gray-500">Last Updated:</span>
+                            <div class="font-medium">{{ bug.updated_at.strftime('%Y-%m-%d %H:%M') }}</div>
+                        </div>
+                        <div>
+                            <span class="text-gray-500">Age:</span>
+                            <div class="font-medium">{{ bug.get_age_days() }} days</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Assignment Modal -->
+{% if can_manage_bugs %}
+<div id="assignmentModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <h3 class="text-lg font-medium text-gray-900 mb-4">Assign Bug</h3>
+            <form id="assignmentForm">
+                <div class="mb-4">
+                    <label for="assigneeSelect" class="block text-sm font-medium text-gray-700 mb-2">Assign to Developer</label>
+                    <select id="assigneeSelect" name="assigned_to" 
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                        <option value="">Select Assignee...</option>
+                        {% for option in assignment_options %}
+                        {% if option.role == 'role' %}
+                        <option value="{{ option.discord_id }}" class="font-semibold text-blue-600" {% if bug.assigned_to == option.discord_id %}selected{% endif %}>
+                            {{ option.name }}
+                        </option>
+                        {% else %}
+                        <option value="{{ option.discord_id }}" {% if bug.assigned_to == option.discord_id %}selected{% endif %}>
+                            👤 {{ option.name }} ({{ option.role|title }})
+                        </option>
+                        {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <label for="assignmentComment" class="block text-sm font-medium text-gray-700 mb-2">Comment (Optional)</label>
+                    <textarea id="assignmentComment" name="comment" rows="2" 
+                              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                              placeholder="Assignment notes..."></textarea>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button type="button" onclick="closeAssignmentModal()" 
+                            class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+                    <button type="submit" 
+                            class="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700">
+                        Assign Bug
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Status Update Modal -->
+<div id="statusModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <h3 class="text-lg font-medium text-gray-900 mb-4">Update Status</h3>
+            <form id="statusForm">
+                <div class="mb-4">
+                    <label for="statusSelect" class="block text-sm font-medium text-gray-700 mb-2">New Status</label>
+                    <select id="statusSelect" name="status" 
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500">
+                        <option value="new" {% if bug.status == 'new' %}selected{% endif %}>New</option>
+                        <option value="assigned" {% if bug.status == 'assigned' %}selected{% endif %}>Assigned</option>
+                        <option value="in_progress" {% if bug.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+                        <option value="testing" {% if bug.status == 'testing' %}selected{% endif %}>Testing</option>
+                        <option value="closed" {% if bug.status == 'closed' %}selected{% endif %}>Closed</option>
+                        <option value="rejected" {% if bug.status == 'rejected' %}selected{% endif %}>Rejected</option>
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <label for="statusComment" class="block text-sm font-medium text-gray-700 mb-2">Comment (Optional)</label>
+                    <textarea id="statusComment" name="comment" rows="2" 
+                              class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                              placeholder="Status update notes..."></textarea>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button type="button" onclick="closeStatusModal()" 
+                            class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+                    <button type="submit" 
+                            class="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700">
+                        Update Status
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+// Assignment Modal Functions
+function openAssignmentModal() {
+    document.getElementById('assignmentModal').classList.remove('hidden');
+}
+
+function closeAssignmentModal() {
+    document.getElementById('assignmentModal').classList.add('hidden');
+}
+
+// Status Modal Functions
+function openStatusModal() {
+    document.getElementById('statusModal').classList.remove('hidden');
+}
+
+function closeStatusModal() {
+    document.getElementById('statusModal').classList.add('hidden');
+}
+
+// Comment Form Handler
+document.getElementById('commentForm')?.addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const comment = document.getElementById('comment').value.trim();
+    if (!comment) {
+        alert('Please enter a comment');
+        return;
+    }
+    
+    fetch(`/api/bugs/{{ bug.id }}/comment`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token() }}'
+        },
+        body: JSON.stringify({ comment: comment })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('Error adding comment: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        alert('Error adding comment');
+        console.error(error);
+    });
+});
+
+// Assignment Form Handler
+document.getElementById('assignmentForm')?.addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const assignedTo = document.getElementById('assigneeSelect').value;
+    const comment = document.getElementById('assignmentComment').value.trim();
+    
+    if (!assignedTo) {
+        alert('Please select a developer');
+        return;
+    }
+    
+    fetch(`/api/bugs/{{ bug.id }}/assign`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token() }}'
+        },
+        body: JSON.stringify({ 
+            assigned_to: assignedTo,
+            comment: comment 
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('Error assigning bug: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        alert('Error assigning bug');
+        console.error(error);
+    });
+});
+
+// Status Form Handler
+document.getElementById('statusForm')?.addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const status = document.getElementById('statusSelect').value;
+    const comment = document.getElementById('statusComment').value.trim();
+    
+    if (!status) {
+        alert('Please select a status');
+        return;
+    }
+    
+    fetch(`/api/bugs/{{ bug.id }}/status`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token() }}'
+        },
+        body: JSON.stringify({ 
+            status: status,
+            comment: comment 
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('Error updating status: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        alert('Error updating status');
+        console.error(error);
+    });
+});
+
+// Close modals when clicking outside
+window.addEventListener('click', function(event) {
+    const assignmentModal = document.getElementById('assignmentModal');
+    const statusModal = document.getElementById('statusModal');
+    
+    if (event.target === assignmentModal) {
+        closeAssignmentModal();
+    }
+    if (event.target === statusModal) {
+        closeStatusModal();
+    }
+});
+</script>
+{% endblock %}
