@@ -74,6 +74,17 @@
                     {% if current_user.role in ['admin', 'hr'] %}
                     {{ number_field('salary', 'Salary', '', 'Enter monthly salary', min='0', step='0.01') }}
                     {% endif %}
+                    
+                    {{ text_field('previous_organisation', 'Previous Organisation', '', 'Name of previous employer (optional)') }}
+                    
+                    {{ select_field('background_verification_status', 'Background Verification Status', [
+                        {'value': '', 'text': 'Not specified'},
+                        {'value': 'Pending', 'text': 'Pending'},
+                        {'value': 'In Progress', 'text': 'In Progress'},
+                        {'value': 'Completed', 'text': 'Completed'},
+                        {'value': 'Failed', 'text': 'Failed'},
+                        {'value': 'Not Required', 'text': 'Not Required'}
+                    ], '') }}
                 </div>
             </div>
             

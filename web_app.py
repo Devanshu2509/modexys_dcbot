@@ -2,12 +2,12 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 import os
 from dotenv import load_dotenv
 from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name, get_user_by_discord_id, User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog, send_social_activity, get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,
     # NEW: Recruitment and ATS models
-    JobOpening, JobApplication, ReferenceCheck, BackgroundCheck, Interview,
+    JobOpening, JobApplication,Interview,
     # NEW: Audit Trail models
           SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,
       cleanup_old_audit_logs, get_audit_log_stats,
@@ -219,11 +219,35 @@ def auth_callback():
                 print("User is active, logging in...")
                 # Get remember me preference from Flask session
                 remember_me = session.pop('remember_me', False)
+                
+                # Log successful login
+                create_login_log(
+                    session=db_session,
+                    user_id=user.discord_id,
+                    login_type='discord',
+                    success=True,
+                    ip_address=request.remote_addr,
+                    user_agent=request.headers.get('User-Agent'),
+                    session_id=session.get('session_id')
+                )
+                
                 login_user(user, remember=remember_me)
                 print(f"Login successful (remember={remember_me}), redirecting to dashboard")
                 return redirect(url_for('dashboard'))
             else:
                 print("User is not active")
+                
+                # Log failed login (account disabled)
+                create_login_log(
+                    session=db_session,
+                    user_id=user.discord_id,
+                    login_type='discord',
+                    success=False,
+                    ip_address=request.remote_addr,
+                    user_agent=request.headers.get('User-Agent'),
+                    failure_reason='Account disabled'
+                )
+                
                 flash('Your account is disabled. Please contact an administrator.', 'error')
                 return redirect(url_for('login'))
                 
@@ -238,6 +262,24 @@ def auth_callback():
         print(f"OAuth callback error: {str(e)}")
         import traceback
         traceback.print_exc()
+        
+        # Log authentication failure
+        try:
+            failure_session = get_db_session()
+            try:
+                create_login_log(
+                    session=failure_session,
+                    user_id=None,  # No user ID available during failure
+                    login_type='discord',
+                    success=False,
+                    ip_address=request.remote_addr,
+                    user_agent=request.headers.get('User-Agent'),
+                    failure_reason=f'OAuth error: {str(e)}'
+                )
+            finally:
+                failure_session.close()
+        except Exception as log_error:
+            print(f"Failed to log authentication failure: {log_error}")
         
         # Handle rate limiting specifically
         if "rate limited" in str(e).lower():
@@ -261,11 +303,39 @@ def fallback_login():
             user = db_session.query(User).filter_by(email=email).first()
             
             if user and user.password_hash and check_password_hash(user.password_hash, password) and user.is_active:
+                # Log successful login
+                create_login_log(
+                    session=db_session,
+                    user_id=user.discord_id or str(user.id),
+                    login_type='web',
+                    success=True,
+                    ip_address=request.remote_addr,
+                    user_agent=request.headers.get('User-Agent'),
+                    session_id=session.get('session_id')
+                )
+                
                 login_user(user, remember=remember_me)
                 flash(f'Logged in successfully!{"  You will be remembered for 30 days." if remember_me else ""}', 'success')
                 next_page = request.args.get('next')
                 return redirect(next_page) if next_page else redirect(url_for('dashboard'))
             else:
+                # Log failed login attempt
+                failure_reason = 'Invalid credentials'
+                if user and not user.is_active:
+                    failure_reason = 'Account disabled'
+                elif not user:
+                    failure_reason = 'User not found'
+                
+                create_login_log(
+                    session=db_session,
+                    user_id=user.discord_id or str(user.id) if user else None,
+                    login_type='web',
+                    success=False,
+                    ip_address=request.remote_addr,
+                    user_agent=request.headers.get('User-Agent'),
+                    failure_reason=failure_reason
+                )
+                
                 flash('Invalid email or password', 'error')
         finally:
             db_session.close()
@@ -275,15 +345,32 @@ def fallback_login():
 @app.route('/logout')
 @login_required
 def logout():
+    # Log the logout before actually logging out (to capture user info)
+    try:
+        logout_session = get_db_session()
+        try:
+            # Create logout log entry
+            create_audit_log(
+                session=logout_session,
+                user_id=current_user.discord_id or str(current_user.id),
+                action_type='logout',
+                resource_type='user',
+                resource_id=current_user.discord_id or str(current_user.id),
+                changes_summary=f"User logged out: {current_user.name}",
+                ip_address=request.remote_addr,
+                user_agent=request.headers.get('User-Agent'),
+                request_method=request.method,
+                request_url=request.url,
+                platform='web'
+            )
+        finally:
+            logout_session.close()
+    except Exception as e:
+        print(f"Failed to log logout: {e}")
+    
     logout_user()
     flash('You have been logged out.', 'info')
     return redirect(url_for('index'))
-
-@app.route('/settings')
-@login_required
-def settings():
-    """User settings page"""
-    return render_template('settings.html')
 
 @app.route('/profile')
 @login_required
@@ -433,7 +520,7 @@ def profile():
 def dashboard():
     session = get_db_session()
     try:
-        # Get dashboard statistics
+        # Get dashboard statistics for admin/hr/management
         stats = {}
         
         if current_user.role in ['admin', 'hr', 'management']:
@@ -441,6 +528,9 @@ def dashboard():
             stats['pending_leaves'] = session.query(LeaveRequest).filter_by(status='pending').count()
             stats['active_tasks'] = session.query(Task).filter(Task.status.in_(['pending', 'in_progress'])).count()
             stats['total_projects'] = session.query(Project).count()
+            stats['active_employees'] = session.query(User).filter_by(is_active=True).count()
+            stats['urgent_leaves'] = session.query(LeaveRequest).filter_by(status='pending').count()
+            stats['overdue_tasks'] = session.query(Task).filter(Task.deadline < datetime.now(), Task.status.in_(['pending', 'in_progress'])).count()
         
         # Get user-specific data
         user_tasks = []
@@ -450,7 +540,187 @@ def dashboard():
             user_tasks = session.query(Task).filter_by(assigned_to=current_user.discord_id).limit(5).all()
             user_leaves = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id).order_by(LeaveRequest.created_at.desc()).limit(5).all()
         
-        return render_template('dashboard.html', stats=stats, user_tasks=user_tasks, user_leaves=user_leaves)
+        # Get user task statistics
+        user_task_stats = {
+            'total': 0,
+            'pending': 0,
+            'in_progress': 0,
+            'completed': 0,
+            'overdue': 0
+        }
+        
+        if current_user.discord_id:
+            user_task_stats['total'] = session.query(Task).filter_by(assigned_to=current_user.discord_id).count()
+            user_task_stats['pending'] = session.query(Task).filter_by(assigned_to=current_user.discord_id, status='pending').count()
+            user_task_stats['in_progress'] = session.query(Task).filter_by(assigned_to=current_user.discord_id, status='in_progress').count()
+            user_task_stats['completed'] = session.query(Task).filter_by(assigned_to=current_user.discord_id, status='completed').count()
+            user_task_stats['overdue'] = session.query(Task).filter(
+                Task.assigned_to == current_user.discord_id,
+                Task.deadline < datetime.now(),
+                Task.status.in_(['pending', 'in_progress'])
+            ).count()
+        
+        # Get attendance statistics
+        attendance_stats = {
+            'days_present': 0,
+            'this_month': 0,
+            'total_days': 0,
+            'percentage': 0
+        }
+        
+        if current_user.discord_id:
+            current_month = date.today().month
+            current_year = date.today().year
+            
+            # Count attendance for current month
+            attendance_count = session.query(Attendance).filter(
+                Attendance.user_id == current_user.discord_id,
+                Attendance.date.between(
+                    date(current_year, current_month, 1),
+                    date.today()
+                )
+            ).count()
+            
+            # Calculate working days in current month up to today
+            import calendar
+            working_days = len([d for d in range(1, date.today().day + 1) 
+                              if date(current_year, current_month, d).weekday() < 5])
+            
+            attendance_stats['days_present'] = attendance_count
+            attendance_stats['this_month'] = attendance_count
+            attendance_stats['total_days'] = working_days
+            attendance_stats['percentage'] = round((attendance_count / working_days * 100) if working_days > 0 else 0)
+        
+        # Get leave balance
+        leave_balance = {
+            'annual_leave': 30,
+            'sick_leave': 10,
+            'used_annual': 0,
+            'used_sick': 0,
+            'remaining_annual': 30,
+            'remaining_sick': 10,
+            # Template compatibility fields
+            'total': 30,
+            'used': 0,
+            'remaining': 30
+        }
+        
+        if current_user.discord_id:
+            # Calculate used leave days for current year
+            current_year = date.today().year
+            used_annual = session.query(LeaveRequest).filter(
+                LeaveRequest.user_id == current_user.discord_id,
+                LeaveRequest.status == 'approved',
+                LeaveRequest.leave_type == 'annual',
+                LeaveRequest.start_date.between(
+                    date(current_year, 1, 1),
+                    date(current_year, 12, 31)
+                )
+            ).count()
+            
+            used_sick = session.query(LeaveRequest).filter(
+                LeaveRequest.user_id == current_user.discord_id,
+                LeaveRequest.status == 'approved',
+                LeaveRequest.leave_type == 'sick',
+                LeaveRequest.start_date.between(
+                    date(current_year, 1, 1),
+                    date(current_year, 12, 31)
+                )
+            ).count()
+            
+            leave_balance['used_annual'] = used_annual
+            leave_balance['used_sick'] = used_sick
+            leave_balance['remaining_annual'] = max(0, 30 - used_annual)
+            leave_balance['remaining_sick'] = max(0, 10 - used_sick)
+            # Template compatibility fields
+            leave_balance['used'] = used_annual
+            leave_balance['remaining'] = max(0, 30 - used_annual)
+        
+        # Get reward points
+        reward_points = {
+            'total': 0,
+            'earned_today': 0,
+            'next_milestone': 1000
+        }
+        
+        if current_user.discord_id:
+            user_points = session.query(UserPoints).filter_by(user_id=current_user.discord_id).first()
+            if user_points:
+                reward_points['total'] = user_points.points
+                
+                # Calculate today's points (simplified)
+                today_points = session.query(UserPoints).filter(
+                    UserPoints.user_id == current_user.discord_id,
+                    UserPoints.updated_at >= date.today()
+                ).first()
+                
+                if today_points:
+                    reward_points['earned_today'] = min(50, user_points.points)  # Simplified calculation
+                
+                # Calculate next milestone
+                milestones = [100, 250, 500, 1000, 2500, 5000, 10000]
+                for milestone in milestones:
+                    if user_points.points < milestone:
+                        reward_points['next_milestone'] = milestone
+                        break
+        
+        # Get upcoming deadlines
+        upcoming_deadlines = []
+        if current_user.discord_id:
+            upcoming_tasks = session.query(Task).filter(
+                Task.assigned_to == current_user.discord_id,
+                Task.deadline.isnot(None),
+                Task.status.in_(['pending', 'in_progress']),
+                Task.deadline > datetime.now()
+            ).order_by(Task.deadline.asc()).limit(5).all()
+            
+            # Create deadline objects with calculated fields
+            for task in upcoming_tasks:
+                if task.deadline:
+                    # Calculate days left
+                    time_left = task.deadline - datetime.now()
+                    days_left = time_left.days
+                    
+                    # Get project name
+                    project_name = task.project.name if task.project else 'No Project'
+                    
+                    # Create deadline object with all required fields
+                    deadline = type('Deadline', (), {
+                        'task_title': task.title,
+                        'project_name': project_name,
+                        'deadline_date': task.deadline,
+                        'days_left': days_left,
+                        'is_overdue': task.deadline < datetime.now()
+                    })()
+                    
+                    upcoming_deadlines.append(deadline)
+        
+        # Get recent notifications
+        recent_notifications = []
+        if current_user.discord_id:
+            notifications = session.query(WebNotification).filter_by(
+                user_id=current_user.discord_id
+            ).order_by(WebNotification.created_at.desc()).limit(5).all()
+            
+            recent_notifications = notifications
+        
+        # Check if user can use check-in/checkout functionality
+        can_checkin_checkout = False
+        if current_user.discord_id:
+            from models.database import can_user_checkin_checkout
+            can_checkin_checkout = can_user_checkin_checkout(session, current_user.discord_id)
+        
+        return render_template('dashboard.html', 
+                             stats=stats, 
+                             user_tasks=user_tasks, 
+                             user_leaves=user_leaves,
+                             user_task_stats=user_task_stats,
+                             attendance_stats=attendance_stats,
+                             leave_balance=leave_balance,
+                             reward_points=reward_points,
+                             upcoming_deadlines=upcoming_deadlines,
+                             recent_notifications=recent_notifications,
+                             can_checkin_checkout=can_checkin_checkout)
     finally:
         session.close()
 
@@ -462,11 +732,14 @@ def employees():
     
     session = get_db_session()
     try:
-        # Get all users (both active and inactive for admin view)
-        if current_user.role == 'admin':
-            employees = session.query(User).all()  # Admin sees all users
+        # Get all users (both active and inactive for admin and HR)
+        if current_user.role in ['admin','hr','management']:
+            employees = session.query(User).all()  # Admin, HR, and management see all users
         else:
-            employees = session.query(User).filter_by(is_active=True).all()  # HR sees only active
+            employees = session.query(User).filter_by(is_active=True).all()  # Others see only active
+        
+        # Sort employees: active first, then inactive
+        employees = sorted(employees, key=lambda x: (not x.is_active, x.name.lower()))
         
         # Calculate statistics
         total_employees = len(employees)
@@ -532,7 +805,7 @@ def add_employee():
                 return render_template('add_employee.html')
             
             employee = User(
-                discord_id=discord_id if discord_id else None,
+                discord_id=discord_id if discord_id and discord_id.strip() else None,
                 discord_username=request.form.get('discord_username', ''),
                 name=request.form['name'],
                 real_name=request.form['name'],
@@ -544,6 +817,8 @@ def add_employee():
                 join_date=datetime.strptime(request.form['join_date'], '%Y-%m-%d').date() if request.form.get('join_date') else None,
                 birth_date=datetime.strptime(request.form['birth_date'], '%Y-%m-%d').date() if request.form.get('birth_date') else None,
                 salary=float(request.form['salary']) if request.form.get('salary') else None,
+                previous_organisation=request.form.get('previous_organisation'),
+                background_verification_status=request.form.get('background_verification_status'),
                 is_active=True
             )
             session.add(employee)
@@ -720,6 +995,533 @@ def check_employee_id():
     finally:
         session.close()
 
+@app.route('/employees/bulk-upload', methods=['GET', 'POST'])
+@login_required
+@require_permission('employees.bulk_upload')
+def bulk_upload_employees():
+    """Bulk upload employees from Excel file"""
+    
+    if request.method == 'POST':
+        if 'excel_file' not in request.files:
+            flash('No file uploaded.', 'error')
+            return redirect(request.url)
+        
+        file = request.files['excel_file']
+        if file.filename == '':
+            flash('No file selected.', 'error')
+            return redirect(request.url)
+        
+        if not file.filename.lower().endswith(('.xlsx', '.xls')):
+            flash('Please upload an Excel file (.xlsx or .xls).', 'error')
+            return redirect(request.url)
+        
+        try:
+            import openpyxl
+            from io import BytesIO
+            import uuid
+            
+            # Read Excel file
+            file_content = file.read()
+            workbook = openpyxl.load_workbook(BytesIO(file_content))
+            sheet = workbook.active
+            
+            # Validate headers
+            expected_headers = [
+                'Employee ID', 'Full Name', 'Email', 'Phone Number', 'Department', 
+                'Designation', 'Role', 'Employee Type', 'Reporting Manager', 'Joining Date', 'Birth Date',
+                'Gender', 'Marital Status', 'Nationality', 'Blood Group',
+                'Current Address Line 1', 'Current Address Line 2', 'Current City',
+                'Current State', 'Current Country', 'Current Postal Code',
+                'Permanent Address Line 1', 'Permanent Address Line 2', 'Permanent City',
+                'Permanent State', 'Permanent Country', 'Permanent Postal Code',
+                'Same As Current Address', 'Bank Name', 'Bank Account Number',
+                'Account Holder Name', 'IFSC Code', 'Branch Name', 'Aadhar Number',
+                'PAN Number', 'Passport Number', 'Voter ID',
+                'Emergency Contact Name', 'Emergency Contact Phone', 'Emergency Contact Relation',
+                'Highest Qualification', 'University/College', 'Graduation Year',
+                'Specialization', 'Previous Experience (Years)', 'Previous Organisation', 'Background Verification Status', 'Skills', 'Certifications',
+                'Work Location', 'Probation Period (Months)', 'Confirmation Date',
+                'Salary', 'Medical Conditions', 'Discord ID'
+            ]
+            
+            # Get headers from first row
+            headers = []
+            for cell in sheet[1]:
+                headers.append(cell.value if cell.value else '')
+            
+            # Check if required headers are present
+            required_headers = ['Employee ID', 'Full Name', 'Email', 'Department', 'Role']
+            missing_headers = [h for h in required_headers if h not in headers]
+            if missing_headers:
+                flash(f'Missing required columns: {", ".join(missing_headers)}', 'error')
+                return redirect(request.url)
+            
+            session = get_db_session()
+            try:
+                employees_added = []
+                employees_failed = []
+                
+                # Process each row (skip header)
+                for row_num, row in enumerate(sheet.iter_rows(min_row=2, values_only=True), start=2):
+                    if not any(row):  # Skip empty rows
+                        continue
+                    
+                    # Create dictionary from row data
+                    row_data = {}
+                    for i, header in enumerate(headers):
+                        if i < len(row):
+                            row_data[header] = row[i]
+                    
+                    try:
+                        # Validate required fields
+                        employee_id = str(row_data.get('Employee ID', '')).strip()
+                        full_name = str(row_data.get('Full Name', '')).strip()
+                        email = str(row_data.get('Email', '')).strip()
+                        department = str(row_data.get('Department', '')).strip()
+                        role = str(row_data.get('Role', '')).strip().lower()
+                        
+                        if not all([employee_id, full_name, email, department, role]):
+                            employees_failed.append(f'Row {row_num}: Missing required fields')
+                            continue
+                        
+                        # Validate role
+                        valid_roles = ['employee', 'developer', 'designer', 'tester', 'content_writer', 'hr', 'management', 'admin']
+                        if role not in valid_roles:
+                            employees_failed.append(f'Row {row_num}: Invalid role "{role}"')
+                            continue
+                        
+                        # Validate department - get from database
+                        from models.database import get_department_names
+                        valid_departments = get_department_names(session)
+                        if valid_departments and department not in valid_departments:
+                            employees_failed.append(f'Row {row_num}: Invalid department "{department}". Valid departments: {", ".join(valid_departments)}')
+                            continue
+                        
+                        # Check for duplicates
+                        existing_employee = session.query(User).filter(
+                            or_(
+                                User.employee_id == employee_id,
+                                User.email == email
+                            )
+                        ).first()
+                        
+                        if existing_employee:
+                            employees_failed.append(f'Row {row_num}: Employee ID or email already exists')
+                            continue
+                        
+                        # Create employee
+                        employee = User()
+                        
+                        # Basic information
+                        employee.employee_id = employee_id
+                        employee.name = full_name
+                        employee.real_name = full_name
+                        employee.email = email
+                        employee.department = department
+                        employee.role = role
+                        employee.password_hash = 'BULK_UPLOAD_USER'
+                        employee.is_active = True
+                        
+                        # Optional fields with type conversion
+                        employee.phone_number = str(row_data.get('Phone Number', '')).strip() or None
+                        employee.designation = str(row_data.get('Designation', '')).strip() or None
+                        employee.employee_type = str(row_data.get('Employee Type', '')).strip() or 'full_time'
+                        employee.reporting_manager_id = str(row_data.get('Reporting Manager', '')).strip() or None
+                        employee.gender = str(row_data.get('Gender', '')).strip() or None
+                        employee.marital_status = str(row_data.get('Marital Status', '')).strip() or None
+                        employee.nationality = str(row_data.get('Nationality', '')).strip() or None
+                        employee.blood_group = str(row_data.get('Blood Group', '')).strip() or None
+                        employee.previous_organisation = str(row_data.get('Previous Organisation', '')).strip() or None
+                        employee.background_verification_status = str(row_data.get('Background Verification Status', '')).strip() or None
+                        employee.discord_id = str(row_data.get('Discord ID', '')).strip() or None
+                        
+                        # Date fields - handle both "Join Date" and "Joining Date"
+                        join_date_value = row_data.get('Join Date') or row_data.get('Joining Date')
+                        if join_date_value:
+                            try:
+                                if isinstance(join_date_value, datetime):
+                                    employee.join_date = join_date_value.date()
+                                else:
+                                    employee.join_date = datetime.strptime(str(join_date_value), '%Y-%m-%d').date()
+                            except:
+                                pass
+                        
+                        if row_data.get('Birth Date'):
+                            try:
+                                if isinstance(row_data['Birth Date'], datetime):
+                                    employee.birth_date = row_data['Birth Date'].date()
+                                else:
+                                    employee.birth_date = datetime.strptime(str(row_data['Birth Date']), '%Y-%m-%d').date()
+                            except:
+                                pass
+                        
+                        if row_data.get('Confirmation Date'):
+                            try:
+                                if isinstance(row_data['Confirmation Date'], datetime):
+                                    employee.confirmation_date = row_data['Confirmation Date'].date()
+                                else:
+                                    employee.confirmation_date = datetime.strptime(str(row_data['Confirmation Date']), '%Y-%m-%d').date()
+                            except:
+                                pass
+                        
+                        # Address information
+                        employee.current_address_line1 = str(row_data.get('Current Address Line 1', '')).strip() or None
+                        employee.current_address_line2 = str(row_data.get('Current Address Line 2', '')).strip() or None
+                        employee.current_city = str(row_data.get('Current City', '')).strip() or None
+                        employee.current_state = str(row_data.get('Current State', '')).strip() or None
+                        employee.current_country = str(row_data.get('Current Country', '')).strip() or None
+                        employee.current_postal_code = str(row_data.get('Current Postal Code', '')).strip() or None
+                        
+                        # Check if permanent address is same as current
+                        same_as_current = str(row_data.get('Same As Current Address', '')).strip().lower() in ['yes', 'true', '1']
+                        employee.same_as_current_address = same_as_current
+                        
+                        if same_as_current:
+                            employee.permanent_address_line1 = employee.current_address_line1
+                            employee.permanent_address_line2 = employee.current_address_line2
+                            employee.permanent_city = employee.current_city
+                            employee.permanent_state = employee.current_state
+                            employee.permanent_country = employee.current_country
+                            employee.permanent_postal_code = employee.current_postal_code
+                        else:
+                            employee.permanent_address_line1 = str(row_data.get('Permanent Address Line 1', '')).strip() or None
+                            employee.permanent_address_line2 = str(row_data.get('Permanent Address Line 2', '')).strip() or None
+                            employee.permanent_city = str(row_data.get('Permanent City', '')).strip() or None
+                            employee.permanent_state = str(row_data.get('Permanent State', '')).strip() or None
+                            employee.permanent_country = str(row_data.get('Permanent Country', '')).strip() or None
+                            employee.permanent_postal_code = str(row_data.get('Permanent Postal Code', '')).strip() or None
+                        
+                        # Banking information
+                        employee.bank_name = str(row_data.get('Bank Name', '')).strip() or None
+                        employee.bank_account_number = str(row_data.get('Bank Account Number', '')).strip() or None
+                        employee.bank_account_holder_name = str(row_data.get('Account Holder Name', '')).strip() or None
+                        employee.ifsc_code = str(row_data.get('IFSC Code', '')).strip() or None
+                        employee.branch_name = str(row_data.get('Branch Name', '')).strip() or None
+                        
+                        # Government IDs
+                        employee.aadhar_number = str(row_data.get('Aadhar Number', '')).strip() or None
+                        employee.pan_number = str(row_data.get('PAN Number', '')).strip() or None
+                        employee.passport_number = str(row_data.get('Passport Number', '')).strip() or None
+                        employee.voter_id_number = str(row_data.get('Voter ID', '')).strip() or None
+                        
+                        # Emergency contact
+                        employee.emergency_contact_name = str(row_data.get('Emergency Contact Name', '')).strip() or None
+                        employee.emergency_contact_phone = str(row_data.get('Emergency Contact Phone', '')).strip() or None
+                        employee.emergency_contact_relation = str(row_data.get('Emergency Contact Relation', '')).strip() or None
+                        
+                        # Educational information
+                        employee.highest_qualification = str(row_data.get('Highest Qualification', '')).strip() or None
+                        employee.university_college = str(row_data.get('University/College', '')).strip() or None
+                        employee.specialization = str(row_data.get('Specialization', '')).strip() or None
+                        
+                        # Numeric fields
+                        if row_data.get('Graduation Year'):
+                            try:
+                                employee.graduation_year = int(float(str(row_data['Graduation Year'])))
+                            except:
+                                pass
+                        
+                        if row_data.get('Previous Experience (Years)'):
+                            try:
+                                employee.previous_experience_years = float(str(row_data['Previous Experience (Years)']))
+                            except:
+                                pass
+                        
+                        if row_data.get('Probation Period (Months)'):
+                            try:
+                                employee.probation_period_months = int(float(str(row_data['Probation Period (Months)'])))
+                            except:
+                                pass
+                        
+                        if row_data.get('Salary'):
+                            try:
+                                employee.salary = float(str(row_data['Salary']))
+                            except:
+                                pass
+                        
+                        # Skills and certifications
+                        skills_text = str(row_data.get('Skills', '')).strip()
+                        if skills_text:
+                            skills_list = [skill.strip() for skill in skills_text.split(',') if skill.strip()]
+                            employee.set_skills_list(skills_list)
+                        
+                        certifications_text = str(row_data.get('Certifications', '')).strip()
+                        if certifications_text:
+                            cert_list = [cert.strip() for cert in certifications_text.split(',') if cert.strip()]
+                            employee.set_certifications_list(cert_list)
+                        
+                        # Additional fields
+                        employee.work_location = str(row_data.get('Work Location', '')).strip() or None
+                        employee.medical_conditions = str(row_data.get('Medical Conditions', '')).strip() or None
+                        
+                        # Calculate profile completion
+                        employee.calculate_profile_completion()
+                        
+                        session.add(employee)
+                        employees_added.append(f'{full_name} ({employee_id})')
+                        
+                    except Exception as e:
+                        employees_failed.append(f'Row {row_num}: {str(e)}')
+                        continue
+                
+                # Commit all successful additions
+                session.commit()
+                
+                # Create audit log for bulk upload
+                if employees_added:
+                    create_smart_audit_log(
+                        session=session,
+                        user_id=current_user.discord_id or str(current_user.id),
+                        action_type='bulk_create',
+                        resource_type='employee',
+                        resource_id='bulk_upload',
+                        changes_summary=f"Bulk uploaded {len(employees_added)} employees: {', '.join(employees_added[:5])}{'...' if len(employees_added) > 5 else ''}",
+                        ip_address=request.remote_addr,
+                        user_agent=request.headers.get('User-Agent', 'Unknown')
+                    )
+                
+                # Prepare success/error messages
+                messages = []
+                if employees_added:
+                    messages.append(f'Successfully added {len(employees_added)} employees.')
+                if employees_failed:
+                    messages.append(f'{len(employees_failed)} rows failed. Please check the errors below.')
+                
+                for message in messages:
+                    flash(message, 'success' if 'Successfully' in message else 'warning')
+                
+                # Store failed rows in flash messages for display
+                if employees_failed:
+                    # Display first few errors in flash messages
+                    for error in employees_failed[:5]:  # Show first 5 errors
+                        flash(error, 'error')
+                    if len(employees_failed) > 5:
+                        flash(f'... and {len(employees_failed) - 5} more errors.', 'error')
+                
+                return redirect(url_for('employees'))
+                
+            except Exception as e:
+                session.rollback()
+                flash(f'Error processing file: {str(e)}', 'error')
+                return redirect(request.url)
+            finally:
+                session.close()
+                
+        except Exception as e:
+            flash(f'Error reading Excel file: {str(e)}', 'error')
+            return redirect(request.url)
+    
+    # GET request - show upload form
+    return render_template('bulk_upload_employees.html')
+
+@app.route('/employees/download-template')
+@login_required
+@require_permission('employees.download_template')
+def download_employee_template():
+    """Download Excel template for bulk employee upload"""
+    try:
+        import openpyxl
+        from openpyxl.styles import Font, Alignment, PatternFill
+        from openpyxl.worksheet.datavalidation import DataValidation
+        from io import BytesIO
+        
+        # Create workbook and worksheet
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet.title = "Employee Data"
+    
+        # Define headers with all employee fields
+        headers = [
+            'Employee ID', 'Full Name', 'Email', 'Phone Number', 'Department', 
+            'Designation', 'Role', 'Employee Type', 'Reporting Manager', 'Joining Date', 'Birth Date',
+            'Gender', 'Marital Status', 'Nationality', 'Blood Group',
+            'Current Address Line 1', 'Current Address Line 2', 'Current City',
+            'Current State', 'Current Country', 'Current Postal Code',
+            'Permanent Address Line 1', 'Permanent Address Line 2', 'Permanent City',
+            'Permanent State', 'Permanent Country', 'Permanent Postal Code',
+            'Same As Current Address', 'Bank Name', 'Bank Account Number',
+            'Account Holder Name', 'IFSC Code', 'Branch Name', 'Aadhar Number',
+            'PAN Number', 'Passport Number', 'Voter ID',
+            'Emergency Contact Name', 'Emergency Contact Phone', 'Emergency Contact Relation',
+            'Highest Qualification', 'University/College', 'Graduation Year',
+            'Specialization', 'Previous Experience (Years)', 'Previous Organisation', 'Background Verification Status', 'Skills', 'Certifications',
+            'Work Location', 'Probation Period (Months)', 'Confirmation Date',
+            'Salary', 'Medical Conditions', 'Discord ID'
+        ]
+        
+        # Style for headers
+        header_font = Font(bold=True, color="FFFFFF")
+        header_fill = PatternFill(start_color="4F81BD", end_color="4F81BD", fill_type="solid")
+        header_alignment = Alignment(horizontal="center", vertical="center")
+        
+        # Add headers to first row
+        for col, header in enumerate(headers, 1):
+            cell = sheet.cell(row=1, column=col, value=header)
+            cell.font = header_font
+            cell.fill = header_fill
+            cell.alignment = header_alignment
+        
+        # Add sample data in second row
+        sample_data = [
+            'MM001', 'John Doe', 'john.doe@company.com', '+91-9876543210', 'IT',
+            'Software Developer', 'developer', 'full_time', 'MM999', '2024-01-15', '1990-05-20',
+            'Male', 'Single', 'Indian', 'O+',
+            '123 Main Street', 'Apartment 2B', 'Mumbai', 'Maharashtra', 'India', '400001',
+            '456 Home Lane', 'Villa 5C', 'Pune', 'Maharashtra', 'India', '411001',
+            'No', 'State Bank of India', '123456789012', 'John Doe', 'SBIN0001234', 'Mumbai Central',
+            '123456789012', 'ABCDE1234F', 'P1234567', 'ABC1234567',
+            'Jane Doe', '+91-9876543211', 'Sister',
+            'Bachelor of Engineering', 'University of Mumbai', '2012',
+            'Computer Science', '3.5', 'TechCorp Limited', 'Completed', 'Python, JavaScript, React', 'AWS Certified',
+            'Mumbai Office', '6', '2024-07-15',
+            '75000', 'None', '123456789012345678'
+        ]
+        
+        for col, value in enumerate(sample_data, 1):
+            sheet.cell(row=2, column=col, value=value)
+        
+        # Add dropdown data validation for specific columns
+        # Get dynamic department names from database
+        from models.database import get_department_names
+        department_names = get_department_names(session)
+        
+        dropdown_configs = {
+            'Department': department_names if department_names else ['IT', 'HR', 'Finance', 'Marketing', 'Operations', 'Sales', 'Support', 'Management'],
+            'Role': ['employee', 'developer', 'designer', 'tester', 'content_writer', 'hr', 'management', 'admin'],
+            'Employee Type': ['full_time', 'part_time', 'contract', 'intern'],
+            'Gender': ['Male', 'Female', 'Other'],
+            'Marital Status': ['Single', 'Married', 'Divorced', 'Widowed'],
+            'Blood Group': ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'],
+            'Same As Current Address': ['Yes', 'No'],
+            'Background Verification Status': ['Pending', 'In Progress', 'Completed', 'Failed', 'Not Required']
+        }
+        
+        # Apply dropdowns to columns that have predefined values
+        for col_num, header in enumerate(headers, 1):
+            if header in dropdown_configs:
+                # Create dropdown list as comma-separated string
+                dropdown_list = ','.join(dropdown_configs[header])
+                
+                # Create data validation
+                data_validation = DataValidation(
+                    type="list",
+                    formula1=f'"{dropdown_list}"',
+                    allow_blank=True,
+                    showDropDown=True,
+                    showErrorMessage=True,
+                    errorTitle="Invalid Entry",
+                    error=f"Please select a value from the dropdown list: {', '.join(dropdown_configs[header])}"
+                )
+                
+                # Apply validation to the entire column (starting from row 2, excluding header)
+                column_letter = openpyxl.utils.get_column_letter(col_num)
+                data_validation.add(f"{column_letter}2:{column_letter}1000")  # Apply to first 1000 rows
+                sheet.add_data_validation(data_validation)
+        
+        # Auto-adjust column widths
+        for column in sheet.columns:
+            max_length = 0
+            column_letter = column[0].column_letter
+            for cell in column:
+                try:
+                    if len(str(cell.value)) > max_length:
+                        max_length = len(str(cell.value))
+                except:
+                    pass
+            adjusted_width = min(max_length + 2, 30)  # Cap at 30 characters
+            sheet.column_dimensions[column_letter].width = adjusted_width
+        
+        # Add instructions sheet
+        instructions_sheet = workbook.create_sheet(title="Instructions")
+        
+        instructions = [
+            ["BULK EMPLOYEE UPLOAD INSTRUCTIONS", ""],
+            ["", ""],
+            ["Required Fields (must be filled):", ""],
+            ["• Employee ID", "Unique identifier (e.g., MM001, MM002)"],
+            ["• Full Name", "Employee's complete name"],
+            ["• Email", "Unique email address"],
+            ["• Department", "IT, HR, Finance, Marketing, Operations, Sales, Support, Management"],
+            ["• Role", "employee, developer, designer, tester, content_writer, hr, management, admin"],
+            ["", ""],
+            ["Optional Fields:", ""],
+            ["• Phone Number", "Contact number with country code"],
+            ["• Designation", "Job title"],
+            ["• Employee Type", "Dropdown: full_time, part_time, contract, intern"],
+            ["• Reporting Manager", "Employee ID of the reporting manager"],
+            ["• Joining Date", "Format: YYYY-MM-DD (e.g., 2024-01-15)"],
+            ["• Birth Date", "Format: YYYY-MM-DD (e.g., 1990-05-20)"],
+            ["• Gender", "Dropdown: Male, Female, Other"],
+            ["• Marital Status", "Dropdown: Single, Married, Divorced, Widowed"],
+            ["• Blood Group", "Dropdown: A+, A-, B+, B-, O+, O-, AB+, AB-"],
+            ["• Same As Current Address", "Dropdown: Yes/No"],
+            ["• Previous Organisation", "Name of previous company/employer"],
+            ["• Background Verification Status", "Dropdown: Pending, In Progress, Completed, Failed, Not Required"],
+            ["• Skills", "Comma-separated (e.g., Python, JavaScript, React)"],
+            ["• Certifications", "Comma-separated (e.g., AWS Certified, PMP)"],
+            ["• Salary", "Monthly salary amount"],
+            ["• Discord ID", "For Discord bot integration"],
+            ["", ""],
+            ["Important Notes:", ""],
+            ["• Employee ID must be unique and follow MM### format", ""],
+            ["• Email addresses must be unique", ""],
+            ["• Date format should be YYYY-MM-DD", ""],
+            ["• Remove the sample data row before uploading", ""],
+            ["• All text fields are case-sensitive", ""],
+            ["• Blank optional fields will be left empty", ""],
+            ["• Skills and certifications should be comma-separated", ""],
+            ["• File should be saved as .xlsx format", ""]
+        ]
+        
+        for row_num, instruction_row in enumerate(instructions, 1):
+            if len(instruction_row) >= 2:
+                instruction = instruction_row[0]
+                note = instruction_row[1]
+            else:
+                instruction = instruction_row[0] if len(instruction_row) > 0 else ""
+                note = ""
+            
+            instructions_sheet.cell(row=row_num, column=1, value=instruction)
+            instructions_sheet.cell(row=row_num, column=2, value=note)
+            
+            if "INSTRUCTIONS" in instruction:
+                instructions_sheet.cell(row=row_num, column=1).font = Font(bold=True, size=14)
+            elif instruction.endswith(":") and instruction not in ["", " "]:
+                instructions_sheet.cell(row=row_num, column=1).font = Font(bold=True)
+        
+        # Auto-adjust column widths for instructions
+        for column in instructions_sheet.columns:
+            max_length = 0
+            column_letter = column[0].column_letter
+            for cell in column:
+                try:
+                    if len(str(cell.value)) > max_length:
+                        max_length = len(str(cell.value))
+                except:
+                    pass
+            adjusted_width = min(max_length + 2, 50)
+            instructions_sheet.column_dimensions[column_letter].width = adjusted_width
+        
+        # Save to BytesIO
+        output = BytesIO()
+        workbook.save(output)
+        output.seek(0)
+        
+        # Generate filename
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        filename = f"employee_bulk_upload_template_{timestamp}.xlsx"
+        
+        # Create response
+        response = make_response(output.read())
+        response.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        response.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+        
+        return response
+        
+    except Exception as e:
+        flash(f'Error generating template: {str(e)}', 'error')
+        return redirect(url_for('employees'))
+
 # NEW: CSV Export for Employees
 @app.route('/employees/export')
 @login_required
@@ -845,7 +1647,8 @@ def edit_employee(employee_id):
             print(f"Employee ID: {employee_id}")
             
             # Update basic employee information
-            employee.discord_id = request.form.get('discord_id')
+            discord_id_value = request.form.get('discord_id')
+            employee.discord_id = discord_id_value if discord_id_value and discord_id_value.strip() else None
             employee.real_name = request.form['name']
             employee.name = request.form['name']
             employee.email = request.form.get('email')
@@ -922,6 +1725,8 @@ def edit_employee(employee_id):
             employee.graduation_year = int(request.form.get('graduation_year')) if request.form.get('graduation_year') else None
             employee.specialization = request.form.get('specialization')
             employee.previous_experience_years = float(request.form.get('previous_experience_years')) if request.form.get('previous_experience_years') else None
+            employee.previous_organisation = request.form.get('previous_organisation')
+            employee.background_verification_status = request.form.get('background_verification_status')
             
             # Skills and certifications (handle as comma-separated values)
             skills_text = request.form.get('skills', '')
@@ -1013,9 +1818,9 @@ def edit_employee(employee_id):
                     flash('You do not have permission to change user roles.', 'error')
                     return redirect(url_for('edit_employee', employee_id=employee_id))
             
-            # Admin can change active status
+            # Admin and HR can change active status
             old_status = employee.is_active
-            if current_user.role == 'admin':
+            if current_user.role in ['admin', 'hr']:
                 employee.is_active = request.form.get('is_active') == 'on'
             
             # Prepare audit log details
@@ -1508,18 +2313,21 @@ def leaves():
             pending_requests = session.query(LeaveRequest).filter_by(status='pending').count()
             approved_requests = session.query(LeaveRequest).filter_by(status='approved').count()
             rejected_requests = session.query(LeaveRequest).filter_by(status='rejected').count()
+            cancelled_requests = session.query(LeaveRequest).filter_by(status='cancelled').count()
         else:
             # Personal statistics for employees
             total_requests = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id).count()
             pending_requests = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id, status='pending').count()
             approved_requests = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id, status='approved').count()
             rejected_requests = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id, status='rejected').count()
+            cancelled_requests = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id, status='cancelled').count()
 
         leave_statistics = {
             'total_requests': total_requests,
             'pending_requests': pending_requests,
             'approved_requests': approved_requests,
-            'rejected_requests': rejected_requests
+            'rejected_requests': rejected_requests,
+            'cancelled_requests': cancelled_requests
         }
 
         # Get all employees for filtering (admin/hr only)
@@ -1689,11 +2497,17 @@ def attendance():
         
         # Get today's attendance record for current user
         today_attendance = None
+        can_checkin_checkout = False
+        
         if current_user.discord_id:
             today_attendance = session.query(Attendance).filter_by(
                 user_id=current_user.discord_id,
                 date=get_ist_now().date()
             ).first()
+            
+            # Check if user can use check-in/checkout functionality
+            from models.database import can_user_checkin_checkout
+            can_checkin_checkout = can_user_checkin_checkout(session, current_user.discord_id)
         
         # Get all users for HR manual attendance management
         all_users = []
@@ -1703,7 +2517,8 @@ def attendance():
         return render_template('attendance.html', 
                              attendance_records=attendance_records,
                              today_attendance=today_attendance,
-                             all_users=all_users)
+                             all_users=all_users,
+                             can_checkin_checkout=can_checkin_checkout)
     finally:
         session.close()
 
@@ -1714,6 +2529,14 @@ def api_checkin():
     """API endpoint for employee clock in"""
     session = get_db_session()
     try:
+        # Check if user has permission to check-in
+        from models.database import can_user_checkin_checkout
+        if not can_user_checkin_checkout(session, current_user.discord_id):
+            return jsonify({
+                'success': False,
+                'error': 'You do not have permission to check-in. Check-in is only available for WFH-approved employees or through ZKTeco machine at office.'
+            }), 403
+        
         current_time = get_ist_now()
         today = current_time.date()
         
@@ -1741,10 +2564,20 @@ def api_checkin():
         
         session.commit()
         
+        # Get updated status to return
+        updated_status = {
+            'has_checked_in': True,
+            'has_checked_out': False,
+            'check_in_time': format_ist_time(current_time),
+            'check_out_time': None,
+            'total_hours': '0.0h'
+        }
+        
         return jsonify({
             'success': True,
             'message': f'Successfully checked in at {format_ist_time(current_time)}',
-            'check_in_time': format_ist_time(current_time)
+            'check_in_time': format_ist_time(current_time),
+            'status': updated_status
         })
         
     except Exception as e:
@@ -1761,6 +2594,14 @@ def api_checkout():
     """API endpoint for employee clock out"""
     session = get_db_session()
     try:
+        # Check if user has permission to check-out
+        from models.database import can_user_checkin_checkout
+        if not can_user_checkin_checkout(session, current_user.discord_id):
+            return jsonify({
+                'success': False,
+                'error': 'You do not have permission to check-out. Check-out is only available for WFH-approved employees or through ZKTeco machine at office.'
+            }), 403
+        
         current_time = get_ist_now()
         today = current_time.date()
         
@@ -1796,11 +2637,21 @@ def api_checkout():
         
         session.commit()
         
+        # Get updated status to return
+        updated_status = {
+            'has_checked_in': True,
+            'has_checked_out': True,
+            'check_in_time': format_ist_time(attendance.check_in),
+            'check_out_time': format_ist_time(current_time),
+            'total_hours': f'{attendance.total_hours:.1f}h'
+        }
+        
         return jsonify({
             'success': True,
             'message': f'Successfully checked out at {format_ist_time(current_time)}',
             'check_out_time': format_ist_time(current_time),
-            'total_hours': f'{attendance.total_hours:.1f}h'
+            'total_hours': f'{attendance.total_hours:.1f}h',
+            'status': updated_status
         })
         
     except Exception as e:
@@ -1956,7 +2807,16 @@ def payroll():
         
         # Build query for salary slips as payroll records
         from models.database import SalarySlip
-        query = session.query(SalarySlip).join(User, SalarySlip.user_id == User.discord_id)
+        from sqlalchemy import or_
+        
+        # Join with User table handling both discord_id and regular user_id
+        query = session.query(SalarySlip).join(
+            User,
+            or_(
+                and_(SalarySlip.user_id == User.discord_id, SalarySlip.is_discord_id == True),
+                and_(SalarySlip.user_id == User.id.cast(String), SalarySlip.is_discord_id == False)
+            )
+        )
         
         # Apply search filter
         if search:
@@ -1988,32 +2848,32 @@ def payroll():
         # Get paginated results
         salary_slips = query.offset(offset).limit(per_page).all()
         
+        # Define PayrollRecord class outside the loop to avoid UnboundLocalError
+        class PayrollRecord:
+            def __init__(self, salary_slip):
+                self.id = salary_slip.id
+                self.user = salary_slip.user
+                self.user_id = salary_slip.user_id
+                self.month = salary_slip.pay_period_month
+                self.year = salary_slip.pay_period_year
+                self.net_salary = salary_slip.net_salary
+                self.status = salary_slip.status or 'generated'
+                self.created_at = salary_slip.created_at
+                self.salary_slip = salary_slip
+                
+            @property
+            def pay_period(self):
+                from datetime import datetime
+                return datetime(self.year, self.month, 1)
+            
+            @property
+            def payment_date(self):
+                """Get actual pay date from salary slip"""
+                return self.salary_slip.pay_date if self.salary_slip else None
+        
         # Convert salary slips to payroll-like objects for template compatibility
         payroll_records = []
         for slip in salary_slips:
-            # Create a simple object that mimics payroll structure
-            class PayrollRecord:
-                def __init__(self, salary_slip):
-                    self.id = salary_slip.id
-                    self.user = salary_slip.user
-                    self.user_id = salary_slip.user_id
-                    self.month = salary_slip.pay_period_month
-                    self.year = salary_slip.pay_period_year
-                    self.net_salary = salary_slip.net_salary
-                    self.status = salary_slip.status or 'generated'
-                    self.created_at = salary_slip.created_at
-                    self.salary_slip = salary_slip
-                    
-                @property
-                def pay_period(self):
-                    from datetime import datetime
-                    return datetime(self.year, self.month, 1)
-                
-                @property
-                def payment_date(self):
-                    """Get actual pay date from salary slip"""
-                    return self.salary_slip.pay_date if self.salary_slip else None
-            
             payroll_records.append(PayrollRecord(slip))
         
         # Create pagination info
@@ -2266,8 +3126,12 @@ def salary_slip():
     session = get_db_session()
     try:
         # Get all salary slips for the current user
+        lookup_id = current_user.discord_id if current_user.discord_id else str(current_user.id)
+        is_discord_id = current_user.discord_id is not None
+        
         user_salary_slips = session.query(SalarySlip).filter_by(
-            user_id=current_user.discord_id
+            user_id=lookup_id,
+            is_discord_id=is_discord_id
         ).order_by(SalarySlip.pay_period_year.desc(), SalarySlip.pay_period_month.desc()).all()
         
         # If user has no salary slips, show a message
@@ -2359,18 +3223,30 @@ def get_employee_salary_details(user_id):
     
     session = get_db_session()
     try:
-        # Get or create employee salary details
-        salary_details = get_or_create_employee_salary_details(session, user_id)
-        
-        # Get user details
+        # First, try to find user by discord_id, then by actual user_id
         user = session.query(User).filter_by(discord_id=user_id).first()
         if not user:
+            # Try to find by actual user ID if discord_id lookup failed
+            try:
+                user_id_int = int(user_id)
+                user = session.query(User).filter_by(id=user_id_int).first()
+            except ValueError:
+                user = None
+        
+        if not user:
+            logger.warning(f"User not found for identifier: {user_id}")
             return jsonify({'success': False, 'error': 'Employee not found'}), 404
         
+        # For salary details lookup, use the appropriate identifier
+        # Check if user has discord_id, otherwise use user.id
+        lookup_id = user.discord_id if user.discord_id else str(user.id)
+        
+        # Try to get existing employee salary details, don't create if doesn't exist
+        salary_details = session.query(EmployeeSalaryDetails).filter_by(user_id=lookup_id).first()
+        
         # Get the last entered attendance values for this employee
-        # Check if there's a recent salary slip with attendance data
         from datetime import datetime
-        latest_slip = session.query(SalarySlip).filter_by(user_id=str(user_id)).order_by(SalarySlip.created_at.desc()).first()
+        latest_slip = session.query(SalarySlip).filter_by(user_id=lookup_id).order_by(SalarySlip.created_at.desc()).first()
         
         # Use last entered values or defaults
         if latest_slip:
@@ -2381,25 +3257,84 @@ def get_employee_salary_details(user_id):
             paid_days = 30
             lop_days = 0
         
+        # Prepare employee data - fallback to users table data
+        employee_data = {
+            'name': user.name or '',
+            'employee_id': user.employee_id or f'MM{user.id:04d}',
+            'email': user.email or '',
+            'department': user.department or '',
+            'designation': user.designation if hasattr(user, 'designation') else '',
+            'join_date': user.join_date.isoformat() if user.join_date else None,
+            'pan_number': user.pan_number if hasattr(user, 'pan_number') else ''
+        }
+        
+        # If salary details exist, override with specific data
+        if salary_details:
+            if salary_details.employee_id:
+                employee_data['employee_id'] = salary_details.employee_id
+            if salary_details.designation:
+                employee_data['designation'] = salary_details.designation
+        
+        # Prepare bank details - from salary_details if available, otherwise from users table
+        bank_details = {
+            'bank_name': '',
+            'bank_account_number': '',
+            'ifsc_code': '',
+            'micr_code': ''
+        }
+        
+        if salary_details:
+            bank_details = {
+                'bank_name': salary_details.bank_name or '',
+                'bank_account_number': salary_details.bank_account_number or '',
+                'ifsc_code': salary_details.ifsc_code or '',
+                'micr_code': salary_details.micr_code or ''
+            }
+        else:
+            # Fallback to users table bank details if available
+            if hasattr(user, 'bank_name'):
+                bank_details['bank_name'] = user.bank_name or ''
+            if hasattr(user, 'bank_account_number'):
+                bank_details['bank_account_number'] = user.bank_account_number or ''
+            if hasattr(user, 'ifsc_code'):
+                bank_details['ifsc_code'] = user.ifsc_code or ''
+            if hasattr(user, 'micr_code'):
+                bank_details['micr_code'] = user.micr_code or ''
+        
+        # Prepare earnings and deductions data
+        if salary_details:
+            earnings_data = salary_details.get_earnings_data()
+            deductions_data = salary_details.get_deductions_data()
+        else:
+            # Default structure if no salary details exist
+            earnings_data = {
+                'basic_salary': 0.0,
+                'house_rent_allowance': 0.0,
+                'conveyance_allowance': 0.0,
+                'medical_allowance': 0.0,
+                'special_allowance': 0.0,
+                'other_allowances': 0.0,
+                'bonus': 0.0,
+                'arrear': 0.0,
+                'incentive': 0.0
+            }
+            deductions_data = {
+                'provident_fund': 0.0,
+                'esi': 0.0,
+                'income_tax': 0.0,
+                'tds': 0.0,
+                'professional_tax': 0.0,
+                'loan_deduction': 0.0,
+                'other_deductions': 0.0
+            }
+        
         # Return comprehensive employee data
         return jsonify({
             'success': True,
-            'employee': {
-                'name': user.name,
-                'employee_id': salary_details.employee_id or f'EMP{user.id:04d}',
-                'email': user.email,
-                'department': user.department,
-                'designation': salary_details.designation,
-                'join_date': user.join_date.isoformat() if user.join_date else None
-            },
-            'bank_details': {
-                'bank_name': salary_details.bank_name,
-                'bank_account_number': salary_details.bank_account_number,
-                'ifsc_code': salary_details.ifsc_code,
-                'micr_code': salary_details.micr_code
-            },
-            'earnings': salary_details.get_earnings_data(),
-            'deductions': salary_details.get_deductions_data(),
+            'employee': employee_data,
+            'bank_details': bank_details,
+            'earnings': earnings_data,
+            'deductions': deductions_data,
             'attendance': {
                 'paid_days': paid_days,
                 'lop_days': lop_days
@@ -2407,7 +3342,9 @@ def get_employee_salary_details(user_id):
         })
         
     except Exception as e:
-        logger.error(f"Error fetching employee salary details: {e}")
+        logger.error(f"Error fetching employee salary details for user {user_id}: {str(e)}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
         return jsonify({'success': False, 'error': 'Failed to fetch employee details'}), 500
     finally:
         session.close()
@@ -2582,13 +3519,33 @@ def generate_salary_slip():
     try:
         from datetime import datetime, date
         
+        # First, try to find user by discord_id, then by actual user_id
+        user = session.query(User).filter_by(discord_id=str(user_id)).first()
+        is_discord_id = True
+        
+        if user is None:
+            # Try to find by actual user ID if discord_id lookup failed
+            try:
+                user_id_int = int(user_id)
+                user = session.query(User).filter_by(id=user_id_int).first()
+                is_discord_id = False
+            except ValueError:
+                user = None
+        
+        if user and user.discord_id:
+            is_discord_id = True
+        elif user and not user.discord_id:
+            is_discord_id = False
+        
+        
+        if user is None:
+            return jsonify({'success': False, 'message': 'User not found'}), 404
+        
+        # For salary details lookup, use the appropriate identifier
+        lookup_id = user.discord_id if user.discord_id else str(user.id)
+        
         # Get or create employee salary details first
         salary_details = get_or_create_employee_salary_details(session, user_id)
-        
-        # Get user for department updates
-        user = session.query(User).filter_by(discord_id=str(user_id)).first()
-        if not user:
-            return jsonify({'success': False, 'message': 'User not found'}), 404
         
         # Update employee details from form data
         salary_details.employee_id = data.get('employee_id', salary_details.employee_id)
@@ -2664,7 +3621,8 @@ def generate_salary_slip():
         
         # Check if salary slip already exists for this period
         existing_slip = session.query(SalarySlip).filter_by(
-            user_id=str(user_id),
+            user_id=lookup_id,
+            is_discord_id=is_discord_id,
             pay_period_month=pay_period_month,
             pay_period_year=pay_period_year
         ).first()
@@ -2676,12 +3634,13 @@ def generate_salary_slip():
         else:
             # Create new salary slip
             salary_slip = SalarySlip(
-                user_id=str(user_id),
+                user_id=lookup_id,
                 employee_salary_details_id=salary_details.id,
                 pay_period_month=pay_period_month,
                 pay_period_year=pay_period_year,
                 pay_date=date.today(),
-                generated_by=current_user.discord_id or str(current_user.id)
+                generated_by=current_user.discord_id or str(current_user.id),
+                is_discord_id=is_discord_id
             )
             session.add(salary_slip)
         
@@ -2691,8 +3650,19 @@ def generate_salary_slip():
         
         # Store salary data as JSON snapshots (flexible and future-proof)
         import json
-        salary_slip.earnings_snapshot = json.dumps(earnings_data)
-        salary_slip.deductions_snapshot = json.dumps(deductions_data)
+        
+        # Include order information in the snapshots
+        earnings_with_order = {
+            'data': earnings_data,
+            'order': data.get('earnings_order', [])
+        }
+        deductions_with_order = {
+            'data': deductions_data,
+            'order': data.get('deductions_order', [])
+        }
+        
+        salary_slip.earnings_snapshot = json.dumps(earnings_with_order)
+        salary_slip.deductions_snapshot = json.dumps(deductions_with_order)
         
         # Copy calculated totals
         salary_slip.gross_earnings = salary_details.gross_earnings
@@ -2704,13 +3674,12 @@ def generate_salary_slip():
         # Create notifications for salary slip generation
         try:
             # Get employee name for notification
-            employee = session.query(User).filter_by(discord_id=str(user_id)).first()
-            employee_name = employee.name if employee else f"Employee {user_id}"
+            employee_name = user.name if user else f"Employee {user_id}"
             
             # Notify the employee about their salary slip
             create_web_notification(
                 session=session,
-                user_id=str(user_id),
+                user_id=lookup_id,
                 title=f"Salary Slip Generated",
                 message=f"Your salary slip for {pay_period_month}/{pay_period_year} has been generated. Net Salary: ₹{salary_slip.net_salary:,.2f}",
                 notification_type='payroll',
@@ -2730,10 +3699,11 @@ def generate_salary_slip():
             
             for hr_admin in hr_admins:
                 # Skip if HR admin generated their own salary slip
-                if hr_admin.discord_id != str(user_id):
+                hr_admin_id = hr_admin.discord_id if hr_admin.discord_id else str(hr_admin.id)
+                if hr_admin_id != lookup_id:
                     create_web_notification(
                         session=session,
-                        user_id=hr_admin.discord_id,
+                        user_id=hr_admin_id,
                         title=f"Salary Slip Generated: {employee_name}",
                         message=f"Salary slip for {employee_name} ({pay_period_month}/{pay_period_year}) has been generated by {current_user.name}. Net Salary: ₹{salary_slip.net_salary:,.2f}",
                         notification_type='payroll',
@@ -2809,18 +3779,32 @@ def preview_salary_slip():
     try:
         from datetime import datetime, date
         
-        # Get user details
+        # First, try to find user by discord_id, then by actual user_id
         user = session.query(User).filter_by(discord_id=str(user_id)).first()
-        if not user:
+        is_discord_id = True
+        
+        if user is None:
+            # Try to find by actual user ID if discord_id lookup failed
+            try:
+                user_id_int = int(user_id)
+                user = session.query(User).filter_by(id=user_id_int).first()
+                is_discord_id = False
+            except ValueError:
+                user = None
+        
+        if user is None:
             return jsonify({'success': False, 'error': 'User not found'}), 404
         
+        # For salary details lookup, use the appropriate identifier
+        lookup_id = user.discord_id if user.discord_id else str(user.id)
+        
         # Get or create employee salary details
-        salary_details = get_or_create_employee_salary_details(session, user_id)
+        salary_details = get_or_create_employee_salary_details(session, lookup_id)
         
         # Process form data for preview (don't save to database)
         preview_data = {
             'employee': {
-                'name': user.display_name,
+                'name': user.name,
                 'employee_id': data.get('employee_id', f'EMP{user.id:04d}'),
                 'email': user.email or '',
                 'department': data.get('department', user.department),
@@ -2901,16 +3885,37 @@ def preview_salary_slip():
         total_deductions = sum(deductions_data.values())
         net_salary = gross_earnings - total_deductions
         
-        # Format earnings and deductions for display (include all values, even zeros)
+        # Format earnings and deductions for display with order preservation
+        earnings_order = data.get('earnings_order', [])
+        deductions_order = data.get('deductions_order', [])
+        
+        # Create ordered earnings breakdown
         earnings_breakdown = {}
+        for order_item in earnings_order:
+            field_name = order_item.get('field')
+            if field_name in earnings_data:
+                display_name = field_name.replace('_', ' ').title()
+                earnings_breakdown[display_name] = earnings_data[field_name]
+        
+        # Add any remaining earnings items not in order
         for key, value in earnings_data.items():
             display_name = key.replace('_', ' ').title()
-            earnings_breakdown[display_name] = value
+            if display_name not in earnings_breakdown:
+                earnings_breakdown[display_name] = value
         
+        # Create ordered deductions breakdown
         deductions_breakdown = {}
+        for order_item in deductions_order:
+            field_name = order_item.get('field')
+            if field_name in deductions_data:
+                display_name = field_name.replace('_', ' ').title()
+                deductions_breakdown[display_name] = deductions_data[field_name]
+        
+        # Add any remaining deductions items not in order
         for key, value in deductions_data.items():
             display_name = key.replace('_', ' ').title()
-            deductions_breakdown[display_name] = value
+            if display_name not in deductions_breakdown:
+                deductions_breakdown[display_name] = value
         
         # Get company template
         template = session.query(SalarySlipTemplate).filter_by(is_default=True).first()
@@ -2925,7 +3930,8 @@ def preview_salary_slip():
                 'net_salary': net_salary
             },
             'company_name': company_name,
-            'amount_in_words': number_to_words(net_salary)
+            'amount_in_words': number_to_words(net_salary),
+            'user_type': 'discord' if is_discord_id else 'regular'
         })
         
         return jsonify({
@@ -2952,12 +3958,26 @@ def view_salary_slip(slip_id):
             return redirect(url_for('salary_slip_generator'))
         
         # Additional permission check: employees can only view their own salary slips
-        if current_user.role not in ['admin', 'hr', 'management'] and salary_slip.user_id != current_user.discord_id:
+        current_user_id = current_user.discord_id if current_user.discord_id else str(current_user.id)
+        current_user_is_discord = current_user.discord_id is not None
+        
+        if current_user.role not in ['admin', 'hr', 'management'] and (
+            salary_slip.user_id != current_user_id or 
+            salary_slip.is_discord_id != current_user_is_discord
+        ):
             flash('You do not have permission to view this salary slip.', 'error')
             return redirect(url_for('dashboard'))
         
-        # Get employee details
-        user = session.query(User).filter_by(discord_id=salary_slip.user_id).first()
+        # Get employee details based on is_discord_id flag
+        if salary_slip.is_discord_id:
+            user = session.query(User).filter_by(discord_id=salary_slip.user_id).first()
+        else:
+            try:
+                user_id_int = int(salary_slip.user_id)
+                user = session.query(User).filter_by(id=user_id_int).first()
+            except ValueError:
+                user = None
+        
         employee_details = session.query(EmployeeSalaryDetails).filter_by(id=salary_slip.employee_salary_details_id).first()
         
         # Get company template
@@ -2984,12 +4004,21 @@ def download_salary_slip_pdf(slip_id):
             return redirect(url_for('salary_slip_generator'))
         
         # Check permissions
-        if current_user.role not in ['admin', 'hr', 'management'] and salary_slip.user_id != current_user.discord_id:
+        current_user_id = current_user.discord_id if current_user.discord_id else str(current_user.id)
+        if current_user.role not in ['admin', 'hr', 'management'] and salary_slip.user_id != current_user_id:
             flash('You do not have permission to download this salary slip.', 'error')
             return redirect(url_for('dashboard'))
         
-        # Get employee details
+        # Get employee details - handle both discord_id and regular user_id
         user = session.query(User).filter_by(discord_id=salary_slip.user_id).first()
+        if not user:
+            # Try to find by actual user ID if discord_id lookup failed
+            try:
+                user_id_int = int(salary_slip.user_id)
+                user = session.query(User).filter_by(id=user_id_int).first()
+            except ValueError:
+                user = None
+        
         employee_details = session.query(EmployeeSalaryDetails).filter_by(id=salary_slip.employee_salary_details_id).first()
         
         # Get company template
@@ -4783,31 +5812,80 @@ def notifications():
     """Display user notifications"""
     session = get_db_session()
     try:
-        # Get user notifications
-        notifications = get_user_notifications(session, current_user.discord_id, limit=50)
+        # Get pagination parameters
+        page = request.args.get('page', 1, type=int)
+        per_page = 15  # Show 15 notifications per page
+        filter_type = request.args.get('filter', 'all', type=str)
+        unread_only = request.args.get('unread_only', 'false', type=str).lower() == 'true'
         
-        # Get statistics
-        total_notifications = len(notifications)
+        # Build base query
+        query = session.query(WebNotification).filter_by(user_id=current_user.discord_id, is_dismissed=False)
+        
+        # Apply filters
+        if unread_only:
+            query = query.filter_by(is_read=False)
+        
+        if filter_type != 'all':
+            query = query.filter_by(notification_type=filter_type)
+        
+        # Filter out expired notifications
+        current_time = get_ist_now()
+        query = query.filter(
+            (WebNotification.expires_at.is_(None)) | 
+            (WebNotification.expires_at > current_time)
+        )
+        
+        # Order by creation date (most recent first)
+        query = query.order_by(WebNotification.created_at.desc())
+        
+        # Calculate pagination
+        total_notifications = query.count()
+        total_pages = (total_notifications + per_page - 1) // per_page  # Ceiling division
+        offset = (page - 1) * per_page
+        
+        # Get paginated notifications
+        notifications = query.offset(offset).limit(per_page).all()
+        
+        # Get statistics for all notifications (not just current page)
+        all_notifications_query = session.query(WebNotification).filter_by(user_id=current_user.discord_id, is_dismissed=False)
+        all_notifications_query = all_notifications_query.filter(
+            (WebNotification.expires_at.is_(None)) | 
+            (WebNotification.expires_at > current_time)
+        )
+        all_notifications = all_notifications_query.all()
+        
+        # Calculate statistics
         unread_notifications = get_unread_notification_count(session, current_user.discord_id)
-        
-        # Count high priority notifications
-        high_priority_notifications = len([n for n in notifications if n.priority in ['high', 'urgent']])
+        high_priority_notifications = len([n for n in all_notifications if n.priority in ['high', 'urgent']])
         
         # Count notifications read today
         from datetime import date
         today = date.today()
-        read_today_notifications = len([n for n in notifications if n.is_read and n.read_at and n.read_at.date() == today])
+        read_today_notifications = len([n for n in all_notifications if n.is_read and n.read_at and n.read_at.date() == today])
+        
+        # Create pagination info
+        pagination = {
+            'page': page,
+            'per_page': per_page,
+            'total': total_notifications,
+            'total_pages': total_pages,
+            'has_prev': page > 1,
+            'has_next': page < total_pages,
+            'prev_num': page - 1 if page > 1 else None,
+            'next_num': page + 1 if page < total_pages else None
+        }
         
         return render_template('notifications.html',
                              notifications=notifications,
                              total_notifications=total_notifications,
                              unread_notifications=unread_notifications,
                              high_priority_notifications=high_priority_notifications,
-                             read_today_notifications=read_today_notifications)
+                             read_today_notifications=read_today_notifications,
+                             pagination=pagination,
+                             current_filter=filter_type,
+                             current_unread_only=unread_only)
     finally:
         session.close()
-
-
 
 @app.route('/api/notifications', methods=['GET'])
 @login_required
@@ -4880,16 +5958,25 @@ def api_mark_notification_read(notification_id):
     """Mark a notification as read"""
     session = get_db_session()
     try:
-        success = mark_notification_as_read(session, notification_id, current_user.discord_id)
+        # Get the notification
+        notification = session.query(WebNotification).filter_by(
+            id=notification_id, 
+            user_id=str(current_user.discord_id)
+        ).first()
         
-        if success:
-            return jsonify({'success': True, 'message': 'Notification marked as read'})
-        else:
+        if not notification:
             return jsonify({'success': False, 'error': 'Notification not found'}), 404
-            
+        
+        # Mark as read
+        notification.mark_as_read()
+        session.commit()
+        
+        return jsonify({'success': True, 'message': 'Notification marked as read'})
+        
     except Exception as e:
+        session.rollback()
         logger.error(f"Error marking notification as read: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+        return jsonify({'success': False, 'error': 'Failed to mark notification as read'}), 500
     finally:
         session.close()
 
@@ -4900,16 +5987,25 @@ def api_dismiss_notification(notification_id):
     """Dismiss a notification"""
     session = get_db_session()
     try:
-        success = dismiss_notification(session, notification_id, current_user.discord_id)
+        # Get the notification
+        notification = session.query(WebNotification).filter_by(
+            id=notification_id, 
+            user_id=str(current_user.discord_id)
+        ).first()
         
-        if success:
-            return jsonify({'success': True, 'message': 'Notification dismissed'})
-        else:
+        if not notification:
             return jsonify({'success': False, 'error': 'Notification not found'}), 404
-            
+        
+        # Dismiss the notification
+        notification.dismiss()
+        session.commit()
+        
+        return jsonify({'success': True, 'message': 'Notification dismissed'})
+        
     except Exception as e:
+        session.rollback()
         logger.error(f"Error dismissing notification: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+        return jsonify({'success': False, 'error': 'Failed to dismiss notification'}), 500
     finally:
         session.close()
 
@@ -4922,7 +6018,7 @@ def api_mark_all_notifications_read():
     try:
         # Get all unread notifications for the user
         unread_notifications = session.query(WebNotification).filter_by(
-            user_id=current_user.discord_id,
+            user_id=str(current_user.discord_id),
             is_read=False,
             is_dismissed=False
         ).all()
@@ -4942,7 +6038,7 @@ def api_mark_all_notifications_read():
     except Exception as e:
         session.rollback()
         logger.error(f"Error marking all notifications as read: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+        return jsonify({'success': False, 'error': 'Failed to mark all notifications as read'}), 500
     finally:
         session.close()
 
@@ -4979,6 +6075,203 @@ def get_unread_notification_count_template():
     finally:
         session.close()
 
+# Department Management Routes
+@app.route('/departments')
+@login_required
+@require_permission('departments')
+def departments():
+    """Department management page"""
+    session = get_db_session()
+    try:
+        from models.database import Department
+        # Fetch all departments, not just active
+        departments = session.query(Department).order_by(Department.name).all()
+        
+        # Get employee counts for each department
+        for dept in departments:
+            dept.employee_count = dept.get_employee_count(session)
+        
+        return render_template('departments.html', departments=departments)
+    except Exception as e:
+        flash(f'Error loading departments: {str(e)}', 'error')
+        return redirect(url_for('dashboard'))
+    finally:
+        session.close()
+
+@app.route('/api/departments', methods=['POST'])
+@login_required
+@require_permission('departments.add')
+def add_department():
+    """Add new department"""
+    session = get_db_session()
+    try:
+        from models.database import Department
+        
+        data = request.get_json()
+        name = data.get('name', '').strip()
+        description = data.get('description', '').strip()
+        color = data.get('color', '#0066cc').strip()
+        
+        if not name:
+            return jsonify({'error': 'Department name is required'}), 400
+        
+        # Check if department already exists
+        existing = session.query(Department).filter_by(name=name).first()
+        if existing:
+            return jsonify({'error': 'Department name already exists'}), 400
+        
+        # Create new department
+        department = Department(
+            name=name,
+            description=description,
+            color=color,
+            is_active=True
+        )
+        
+        session.add(department)
+        session.commit()
+        
+        return jsonify({
+            'success': True,
+            'department': {
+                'id': department.id,
+                'name': department.name,
+                'description': department.description,
+                'color': department.color,
+                'employee_count': 0
+            }
+        })
+        
+    except Exception as e:
+        session.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/departments/<int:dept_id>', methods=['PUT'])
+@login_required
+@require_permission('departments.edit')
+def edit_department(dept_id):
+    """Edit department details"""
+    session = get_db_session()
+    try:
+        from models.database import Department
+        
+        data = request.get_json()
+        name = data.get('name', '').strip()
+        description = data.get('description', '').strip()
+        color = data.get('color', '#0066cc').strip()
+        
+        if not name:
+            return jsonify({'error': 'Department name is required'}), 400
+        
+        department = session.query(Department).filter_by(id=dept_id).first()
+        if not department:
+            return jsonify({'error': 'Department not found'}), 404
+        
+        # Check if name already exists (excluding current department)
+        existing = session.query(Department).filter(
+            Department.name == name,
+            Department.id != dept_id
+        ).first()
+        if existing:
+            return jsonify({'error': 'Department name already exists'}), 400
+        
+        # Update department details
+        department.name = name
+        department.description = description
+        department.color = color
+        department.updated_at = get_ist_now()
+        
+        session.commit()
+        
+        return jsonify({
+            'success': True,
+            'department': {
+                'id': department.id,
+                'name': department.name,
+                'description': department.description,
+                'color': department.color,
+                'employee_count': department.get_employee_count(session)
+            },
+            'message': 'Department updated successfully'
+        })
+        
+    except Exception as e:
+        session.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/departments/<int:dept_id>/toggle', methods=['POST'])
+@login_required
+@require_permission('departments.toggle')
+def toggle_department_status(dept_id):
+    """Toggle department active status"""
+    session = get_db_session()
+    try:
+        from models.database import Department
+        
+        department = session.query(Department).filter_by(id=dept_id).first()
+        if not department:
+            return jsonify({'error': 'Department not found'}), 404
+        
+        department.is_active = not department.is_active
+        session.commit()
+        
+        return jsonify({
+            'success': True,
+            'is_active': department.is_active,
+            'message': f'Department {"activated" if department.is_active else "deactivated"} successfully'
+        })
+        
+    except Exception as e:
+        session.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        session.close()
+
+@app.route('/api/departments/<int:dept_id>/employees', methods=['GET'])
+@login_required
+@require_permission('departments.view_employees')
+def get_department_employees(dept_id):
+    """Get employees in a specific department"""
+    session = get_db_session()
+    try:
+        from models.database import Department, User
+        
+        # Get department
+        department = session.query(Department).filter_by(id=dept_id).first()
+        if not department:
+            return jsonify({'error': 'Department not found'}), 404
+        
+        # Get employees in this department
+        employees = session.query(User).filter_by(department=department.name, is_active=True).all()
+        
+        employee_list = []
+        for emp in employees:
+            employee_list.append({
+                'id': emp.id,
+                'employee_id': emp.employee_id,
+                'name': emp.name,
+                'email': emp.email,
+                'designation': emp.designation,
+                'join_date': emp.join_date.strftime('%Y-%m-%d') if emp.join_date else None,
+                'role': emp.role
+            })
+        
+        return jsonify({
+            'success': True,
+            'department': department.name,
+            'employees': employee_list,
+            'count': len(employee_list)
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        session.close()
+
 # NEW: Applicant Tracking System (ATS) Routes
 
 @app.route('/recruitment')
@@ -4986,9 +6279,6 @@ def get_unread_notification_count_template():
 @require_permission('recruitment')
 def recruitment():
     """ATS - Applicant Tracking System main page"""
-    if not can_access_hr_features(current_user.role):
-        flash('Access denied. HR features required.', 'error')
-        return redirect(url_for('dashboard'))
     
     db_session = get_db_session()
     try:
@@ -5083,8 +6373,6 @@ def recruitment():
 @require_permission('recruitment.opening.add')
 def add_job_opening():
     """Add new job opening (external posting)"""
-    if not can_access_hr_features(current_user.role):
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -5140,10 +6428,9 @@ def add_job_opening():
 
 @app.route('/recruitment/application/add', methods=['POST'])
 @login_required
+@require_permission('recruitment.application.add')
 def add_job_application():
     """Add new job application"""
-    if not can_access_hr_features(current_user.role):
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -5219,10 +6506,9 @@ def add_job_application():
 
 @app.route('/recruitment/application/<int:app_id>/update', methods=['POST'])
 @login_required
+@require_permission('recruitment.application.update')
 def update_application():
     """Update application status and details"""
-    if not can_access_hr_features(current_user.role):
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -5280,10 +6566,9 @@ def update_application():
 
 @app.route('/recruitment/interview/schedule', methods=['POST'])
 @login_required
+@require_permission('recruitment.interview.schedule')
 def schedule_interview():
     """Schedule an interview for an application"""
-    if not can_access_hr_features(current_user.role):
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -5344,10 +6629,9 @@ def schedule_interview():
 
 @app.route('/recruitment/application/<int:app_id>/view')
 @login_required
+@require_permission('recruitment.application.view')
 def view_application(app_id):
     """View application details"""
-    if not can_access_hr_features(current_user.role):
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -5406,10 +6690,9 @@ def view_application(app_id):
 
 @app.route('/recruitment/application/<int:app_id>/delete', methods=['POST'])
 @login_required
+@require_permission('recruitment.application.delete')
 def delete_application(app_id):
     """Delete application"""
-    if not can_access_hr_features(current_user.role):
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -5857,7 +7140,7 @@ def bugs():
         # Check if user has access to bug reporting
         user_role = current_user.role
         can_report_bugs = user_role in ['tester', 'admin', 'hr', 'developer', 'designer', 'content_writer', 'management']
-        can_manage_bugs = user_role in ['developer', 'admin', 'hr', 'management']
+        can_manage_bugs = user_role in ['developer', 'admin', 'hr', 'management', 'tester']
         
         if not can_report_bugs:
             flash('You do not have permission to access bug reporting.', 'error')
@@ -6007,6 +7290,7 @@ def report_bug():
     """Report a new bug - accessible to testers"""
     user_role = current_user.role
     can_report_bugs = user_role in ['tester', 'admin', 'hr', 'developer', 'designer', 'content_writer', 'management']
+    can_assign_bugs = user_role in ['tester', 'admin', 'hr', 'developer', 'management']
     
     if not can_report_bugs:
         flash('You do not have permission to report bugs.', 'error')
@@ -6029,6 +7313,7 @@ def report_bug():
             operating_system = request.form.get('operating_system', '').strip()
             device_type = request.form.get('device_type', '').strip()
             screen_resolution = request.form.get('screen_resolution', '').strip()
+            assigned_to = request.form.get('assigned_to', '').strip() if can_assign_bugs else None
             
             # Validation
             if not title or not description:
@@ -6055,6 +7340,10 @@ def report_bug():
             )
             
             if bug:
+                # Handle assignment if provided
+                if assigned_to:
+                    assign_bug(session, bug.id, assigned_to, current_user.discord_id, f"Bug assigned during creation")
+                
                 # Create audit log
                 create_smart_audit_log(
                     session=session,
@@ -6062,14 +7351,14 @@ def report_bug():
                     action_type='create',
                     resource_type='bug',
                     resource_id=str(bug.id),
-                    changes_summary=f"Bug reported: {title}",
+                    changes_summary=f"Bug reported: {title}" + (f" and assigned to {get_user_display_name(session, assigned_to)}" if assigned_to else ""),
                     ip_address=request.remote_addr,
                     user_agent=request.headers.get('User-Agent'),
                     request_method=request.method,
                     request_url=request.url
                 )
                 
-                flash(f'Bug #{bug.id} reported successfully!', 'success')
+                flash(f'Bug #{bug.id} reported successfully!' + (" and assigned." if assigned_to else ""), 'success')
                 return redirect(url_for('view_bug', bug_id=bug.id))
             else:
                 flash('Error creating bug report. Please try again.', 'error')
@@ -6080,7 +7369,34 @@ def report_bug():
         finally:
             session.close()
     
-    return render_template('report_bug.html')
+    # For GET requests, prepare assignment options if user can assign
+    assignment_options = []
+    if can_assign_bugs:
+        session = get_db_session()
+        try:
+            # Get individual users who can work on bugs
+            developers = session.query(User).filter(
+                User.role.in_(['developer', 'designer', 'tester', 'content_writer', 'admin', 'hr', 'management']),
+                User.is_active == True
+            ).order_by(User.name.asc()).all()
+            
+            # Add role-based assignments as pseudo-users at the beginning
+            role_assignments = [
+                {'discord_id': 'developer', 'name': '🧑‍💻 Assign to All Developers', 'role': 'role'},
+                {'discord_id': 'tester', 'name': '🧪 Assign to All Testers', 'role': 'role'},
+                {'discord_id': 'designer', 'name': '🎨 Assign to All Designers', 'role': 'role'},
+                {'discord_id': 'content_writer', 'name': '✍️ Assign to All Content Writers', 'role': 'role'}
+            ]
+            
+            # Convert to a format that includes both role assignments and individual users
+            assignment_options = role_assignments + [{'discord_id': dev.discord_id, 'name': dev.name, 'role': dev.role} for dev in developers]
+            
+        finally:
+            session.close()
+    
+    return render_template('report_bug.html', 
+                         can_assign_bugs=can_assign_bugs,
+                         assignment_options=assignment_options)
 
 @app.route('/bugs/<int:bug_id>')
 @login_required
@@ -6122,8 +7438,8 @@ def view_bug(bug_id):
         # Get attachments
         attachments = session.query(BugAttachment).filter_by(bug_report_id=bug_id).order_by(BugAttachment.uploaded_at.desc()).all()
         
-        # Permission checks - Admin can always manage bugs
-        can_manage_bugs = user_role in ['admin', 'hr', 'management', 'developer']
+        # Permission checks - Admin can always manage bugs, testers can also assign and update status
+        can_manage_bugs = user_role in ['admin', 'hr', 'management', 'developer', 'tester']
         can_comment = user_role in ['tester', 'developer', 'designer', 'content_writer', 'admin', 'hr', 'management']
         
         # Get users and roles for assignment dropdown  
@@ -6172,7 +7488,7 @@ def view_bug(bug_id):
 def update_bug_status_api(bug_id):
     """Update bug status"""
     user_role = current_user.role
-    if user_role not in ['developer', 'admin', 'hr', 'management']:
+    if user_role not in ['developer', 'admin', 'hr', 'management', 'tester']:
         return jsonify({'error': 'Unauthorized'}), 403
     
     session = get_db_session()
@@ -6217,7 +7533,7 @@ def update_bug_status_api(bug_id):
 def assign_bug_api(bug_id):
     """Assign bug to developer"""
     user_role = current_user.role
-    if user_role not in ['developer', 'admin', 'hr', 'management']:
+    if user_role not in ['developer', 'admin', 'hr', 'management', 'tester']:
         return jsonify({'error': 'Unauthorized'}), 403
     
     session = get_db_session()

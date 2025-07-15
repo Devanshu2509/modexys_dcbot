@@ -1,4 +1,5 @@
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, Boolean, ForeignKey, Float, Text, Date, Index, func, or_, and_
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, Boolean, ForeignKey, Float, Text, Date, Index, func, or_, and_, CheckConstraint, UniqueConstraint, ForeignKeyConstraint
+from sqlalchemy.sql import expression
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship, sessionmaker
 from datetime import datetime, timedelta, date
@@ -205,6 +206,53 @@ class ProjectMember(Base):
         """Get display name for project member"""
         return get_user_display_name(session, self.user_id)
 
+# Department Management Model
+class Department(Base):
+    """Model for managing departments dynamically"""
+    __tablename__ = 'departments'
+    
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False, unique=True)  # Department name (IT, HR, Finance, etc.)
+    description = Column(Text, nullable=True)  # Department description
+    head_user_id = Column(String(100), nullable=True)  # Discord ID of department head
+    
+    # Department settings
+    is_active = Column(Boolean, default=True)  # Can be enabled/disabled
+    color = Column(String(7), default='#0066cc')  # Hex color for UI representation
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_department_name', 'name'),
+        Index('idx_department_active', 'is_active'),
+    )
+    
+    def get_head_name(self, session):
+        """Get display name for department head"""
+        if self.head_user_id is not None:
+            return get_user_display_name(session, self.head_user_id)
+        return None
+    
+    def get_employee_count(self, session):
+        """Get number of employees in this department"""
+        return session.query(User).filter(
+            User.department == self.name, 
+            User.is_active == True
+        ).count()
+    
+    def get_employees(self, session):
+        """Get all employees in this department"""
+        return session.query(User).filter(
+            User.department == self.name, 
+            User.is_active == True
+        ).all()
+    
+    def __repr__(self):
+        return f"<Department(name='{self.name}', active={self.is_active})>"
+
 # Leave Management Models
 class LeaveRequest(Base):
     __tablename__ = 'leave_requests'
@@ -327,11 +375,66 @@ class Attendance(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: get_ist_now())
     updated_at = Column(DateTime(timezone=True), default=lambda: get_ist_now(), onupdate=lambda: get_ist_now())
 
-    def __init__(self, user_id: str, date: datetime.date, check_in: datetime = None, check_out: datetime = None):
+    def __init__(self, user_id: str, date, check_in=None, check_out=None):
         self.user_id = user_id
         self.date = date
         self.check_in = check_in
         self.check_out = check_out
+
+class WFHRequest(Base):
+    """Model for Work From Home permission requests"""
+    __tablename__ = 'wfh_requests'
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String(100), nullable=False)  # Discord User ID
+    reason = Column(Text, nullable=False)  # Reason for WFH request
+    request_type = Column(String(50), default='temporary')  # temporary, permanent, emergency
+    
+    # Date range for WFH (optional for permanent requests)
+    start_date = Column(Date, nullable=True)
+    end_date = Column(Date, nullable=True)
+    
+    # Status tracking
+    status = Column(String(50), default='pending')  # pending, approved, rejected
+    approved_by = Column(String(100), nullable=True)  # Discord User ID of approver
+    rejection_reason = Column(Text, nullable=True)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    approved_at = Column(DateTime, nullable=True)
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_wfh_user_id', 'user_id'),
+        Index('idx_wfh_status', 'status'),
+        Index('idx_wfh_user_status', 'user_id', 'status'),
+    )
+    
+    def get_user_name(self, session):
+        """Get display name for user"""
+        return get_user_display_name(session, self.user_id)
+    
+    def get_approved_by_name(self, session):
+        """Get display name for approver"""
+        return get_user_display_name(session, self.approved_by)
+    
+    def get_duration_days(self):
+        """Calculate duration in days for temporary requests"""
+        if self.start_date is not None and self.end_date is not None:
+            return (self.end_date - self.start_date).days + 1
+        return 0
+    
+    def is_active(self):
+        """Check if WFH request is currently active"""
+        if self.status != 'approved':
+            return False
+        if self.request_type == 'permanent':
+            return True
+        if self.start_date is not None and self.end_date is not None:
+            today = get_ist_now().date()
+            return self.start_date <= today <= self.end_date
+        return False
 
 # Gamification Models
 class UserPoints(Base):
@@ -562,7 +665,6 @@ class User(Base):
     aadhar_number = Column(String(20), nullable=True)  # Aadhar card number
     pan_number = Column(String(20), nullable=True)  # PAN card number
     passport_number = Column(String(20), nullable=True)  # Passport number
-    driving_license_number = Column(String(50), nullable=True)  # Driving license number
     voter_id_number = Column(String(50), nullable=True)  # Voter ID number
     
     # Professional Information
@@ -585,11 +687,20 @@ class User(Base):
     skills = Column(Text, nullable=True)  # JSON array of skills
     certifications = Column(Text, nullable=True)  # JSON array of certifications
     previous_experience_years = Column(Float, nullable=True)  # Previous work experience in years
+    previous_organisation = Column(String(200), nullable=True)  # Previous company/organisation
+    background_verification_status = Column(String(50), nullable=True)  # Pending, Completed, Failed, etc.
     
     # Document Status (for tracking document submission)
     documents_submitted = Column(Text, nullable=True)  # JSON array of submitted documents
     documents_verified = Column(Text, nullable=True)  # JSON array of verified documents
     profile_completion_percentage = Column(Integer, default=0)  # Profile completion percentage
+    
+    # Work From Home (WFH) settings
+    wfh_allowed = Column(Boolean, default=False)  # Whether employee can check-in/checkout from portal
+    wfh_reason = Column(Text, nullable=True)  # Reason for WFH approval (emergency, permanent, etc.)
+    wfh_approved_by = Column(String(100), nullable=True)  # Discord ID of who approved WFH
+    wfh_approved_at = Column(DateTime, nullable=True)  # When WFH was approved
+    wfh_valid_until = Column(DateTime, nullable=True)  # WFH permission expiry date (optional)
     
     # System fields
     is_active = Column(Boolean, default=True)
@@ -841,6 +952,7 @@ class User(Base):
             'Department': self.department or '',
             'Designation': self.designation or '',
             'Employee Type': self.employee_type or '',
+            'Reporting Manager': self.reporting_manager_id or '',
             'Join Date': self.join_date.strftime('%Y-%m-%d') if self.join_date else '',
             'Birth Date': self.birth_date.strftime('%Y-%m-%d') if self.birth_date else '',
             'Gender': self.gender or '',
@@ -857,7 +969,6 @@ class User(Base):
             'Aadhar Number': self.aadhar_number or '',
             'PAN Number': self.pan_number or '',
             'Passport Number': self.passport_number or '',
-            'Driving License': self.driving_license_number or '',
             'Voter ID': self.voter_id_number or '',
             'Emergency Contact Name': self.emergency_contact_name or '',
             'Emergency Contact Phone': self.emergency_contact_phone or '',
@@ -867,6 +978,8 @@ class User(Base):
             'Graduation Year': str(self.graduation_year) if self.graduation_year else '',
             'Specialization': self.specialization or '',
             'Previous Experience (Years)': str(self.previous_experience_years) if self.previous_experience_years else '',
+            'Previous Organisation': self.previous_organisation or '',
+            'Background Verification Status': self.background_verification_status or '',
             'Skills': ', '.join(self.get_skills_list()),
             'Certifications': ', '.join(self.get_certifications_list()),
             'Work Location': self.work_location or '',
@@ -1010,7 +1123,8 @@ class EmployeeSalaryDetails(Base):
     __tablename__ = 'employee_salary_details'
     
     id = Column(Integer, primary_key=True)
-    user_id = Column(String(100), ForeignKey('users.discord_id'), nullable=False)
+    user_id = Column(String(100), nullable=False)  # Can be either discord_id or regular user_id
+    is_discord_id = Column(Boolean, default=True)  # Flag to indicate if user_id is a discord_id
     employee_id = Column(String(50), nullable=True)  # Company employee ID
     
     # Bank Details
@@ -1021,13 +1135,12 @@ class EmployeeSalaryDetails(Base):
     
     # Work Details
     designation = Column(String(100), nullable=True)
-    # department removed - use user.department instead to avoid redundancy
     
     # JSON Storage for Salary Components - More flexible for future additions
-    earnings_data = Column(Text, nullable=True)  # JSON string for all earnings
-    deductions_data = Column(Text, nullable=True)  # JSON string for all deductions
+    earnings_data = Column(Text, nullable=True)  # JSON string for earnings components
+    deductions_data = Column(Text, nullable=True)  # JSON string for deductions components
     
-    # Auto-calculated fields
+    # Quick access fields (calculated from JSON)
     gross_earnings = Column(Float, default=0.0)
     total_deductions = Column(Float, default=0.0)
     net_salary = Column(Float, default=0.0)
@@ -1036,8 +1149,30 @@ class EmployeeSalaryDetails(Base):
     created_at = Column(DateTime, default=get_ist_now)
     updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
     
-    # Relationship to User
-    user = relationship("User", foreign_keys=[user_id], primaryjoin="EmployeeSalaryDetails.user_id == User.discord_id")
+    # Database constraints and indexes
+    __table_args__ = (
+        # Composite index for user_id and is_discord_id
+        Index('idx_user_id_type', 'user_id', 'is_discord_id'),
+        # Unique constraint to prevent duplicates
+        UniqueConstraint('user_id', 'is_discord_id', name='uq_user_id_type')
+    )
+    
+    # Custom relationship that handles both types of IDs
+    @property
+    def user(self):
+        from sqlalchemy.orm import object_session
+        session = object_session(self)
+        if session is None:
+            return None
+        
+        if self.is_discord_id:
+            return session.query(User).filter_by(discord_id=self.user_id).first()
+        else:
+            try:
+                user_id_int = int(self.user_id)
+                return session.query(User).filter_by(id=user_id_int).first()
+            except (ValueError, TypeError):
+                return None
     
     def get_earnings_data(self):
         """Get earnings data as dictionary"""
@@ -1160,7 +1295,8 @@ class SalarySlip(Base):
     __tablename__ = 'salary_slips'
     
     id = Column(Integer, primary_key=True)
-    user_id = Column(String(100), ForeignKey('users.discord_id'), nullable=False)
+    user_id = Column(String(100), nullable=False)  # Can be either discord_id or regular user_id
+    is_discord_id = Column(Boolean, default=True)  # Flag to indicate if user_id is a discord_id
     employee_salary_details_id = Column(Integer, ForeignKey('employee_salary_details.id'), nullable=False)
     
     # Pay period details
@@ -1189,8 +1325,24 @@ class SalarySlip(Base):
     created_at = Column(DateTime, default=get_ist_now)
     updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
     
-    # Relationships
-    user = relationship("User", foreign_keys=[user_id], primaryjoin="SalarySlip.user_id == User.discord_id")
+    # Custom relationship that handles both types of IDs
+    @property
+    def user(self):
+        from sqlalchemy.orm import object_session
+        session = object_session(self)
+        if session is None:
+            return None
+        
+        if self.is_discord_id:
+            return session.query(User).filter_by(discord_id=self.user_id).first()
+        else:
+            try:
+                user_id_int = int(self.user_id)
+                return session.query(User).filter_by(id=user_id_int).first()
+            except (ValueError, TypeError):
+                return None
+    
+    # Relationship to employee details
     employee_details = relationship("EmployeeSalaryDetails", foreign_keys=[employee_salary_details_id])
     
     def get_pay_period_string(self):
@@ -1222,30 +1374,112 @@ class SalarySlip(Base):
         """Get earnings breakdown with formatted names from JSON data for earnings fields only"""
         earnings = self.get_earnings_data()
         
-        # Field name mapping for known earnings fields ONLY
-        field_mapping = {
-            'basic_salary': 'Basic Salary',
-            'house_rent_allowance': 'House Rent Allowance',
-            'conveyance_allowance': 'Conveyance Allowance',
-            'medical_allowance': 'Medical Allowance',
-            'special_allowance': 'Special Allowance',
-            'other_allowances': 'Other Allowances',
-            'bonus': 'Bonus',
-            'arrear': 'Arrear',
-            'incentive': 'Incentive',
-            'overtime_allowance': 'Overtime Allowance',
-            'performance_bonus': 'Performance Bonus',
-            'travel_allowance': 'Travel Allowance',
-            'meal_allowance': 'Meal Allowance'
-        }
+        # Check if the data has the new structure with order information
+        if isinstance(earnings, dict) and 'data' in earnings and 'order' in earnings:
+            # New structure with order information
+            earnings_data = earnings['data']
+            order_info = earnings['order']
         
-        # Fields to exclude (metadata and non-earnings fields)
-        excluded_fields = {
-            'last_updated_by', 'last_updated_at', 'processed_by', 'processed_date', 
-            'payment_date', 'paid_by', 'created_at', 'updated_at', 'status',
-            'id', 'user_id', 'generated_by', 'employee_salary_details_id',
-            'pay_period_month', 'pay_period_year', 'paid_days', 'lop_days',
-            'gross_earnings', 'total_deductions', 'net_salary'
+            # Field name mapping for known earnings fields ONLY
+            field_mapping = {
+                'basic_salary': 'Basic Salary',
+                'house_rent_allowance': 'House Rent Allowance',
+                'conveyance_allowance': 'Conveyance Allowance',
+                'medical_allowance': 'Medical Allowance',
+                'special_allowance': 'Special Allowance',
+                'other_allowances': 'Other Allowances',
+                'bonus': 'Bonus',
+                'arrear': 'Arrear',
+                'incentive': 'Incentive',
+                'overtime_allowance': 'Overtime Allowance',
+                'performance_bonus': 'Performance Bonus',
+                'travel_allowance': 'Travel Allowance',
+                'meal_allowance': 'Meal Allowance'
+            }
+            
+            # Fields to exclude (metadata and non-earnings fields)
+            excluded_fields = {
+                'last_updated_by', 'last_updated_at', 'processed_by', 'processed_date', 
+                'payment_date', 'paid_by', 'created_at', 'updated_at', 'status',
+                'id', 'user_id', 'generated_by', 'employee_salary_details_id',
+                'pay_period_month', 'pay_period_year', 'paid_days', 'lop_days',
+                    'gross_earnings', 'total_deductions', 'net_salary', 'selected_value'
+                }
+                
+            # Create ordered breakdown using the order information
+            breakdown = {}
+            
+            # First, add items in the specified order
+            for order_item in order_info:
+                field_name = order_item.get('field')
+                if field_name in earnings_data:
+                    value = earnings_data[field_name]
+                    # Skip zero/empty values only if they're null, but show actual 0.0 values if entered
+                    if value is None or value == '':
+                        continue
+                    
+                    # Use mapped name if available, otherwise format the field name
+                    if field_name in field_mapping:
+                        display_name = field_mapping[field_name]
+                    else:
+                        # Format custom field names: convert underscores to spaces and title case
+                        display_name = field_name.replace('_', ' ').title()
+                    
+                    breakdown[display_name] = value
+            
+            # Then add any remaining items that weren't in the order (for backward compatibility)
+            for field_name, value in earnings_data.items():
+                # Skip excluded fields and any field that looks like metadata
+                if (field_name.lower() in excluded_fields or 
+                    field_name.startswith('_') or 
+                    field_name.endswith('_at') or 
+                    field_name.endswith('_by') or
+                    field_name.endswith('_date') or
+                    not isinstance(value, (int, float))):
+                    continue
+                
+                # Skip zero/empty values only if they're null, but show actual 0.0 values if entered
+                if value is None or value == '':
+                    continue
+                
+                # Use mapped name if available, otherwise format the field name
+                if field_name in field_mapping:
+                    display_name = field_mapping[field_name]
+                else:
+                    # Format custom field names: convert underscores to spaces and title case
+                    display_name = field_name.replace('_', ' ').title()
+                
+                # Only add if not already in breakdown (to avoid duplicates)
+                if display_name not in breakdown:
+                    breakdown[display_name] = value
+            
+                return breakdown
+        else:
+            # Legacy structure - use the old method
+            # Field name mapping for known earnings fields ONLY
+            field_mapping = {
+                'basic_salary': 'Basic Salary',
+                'house_rent_allowance': 'House Rent Allowance',
+                'conveyance_allowance': 'Conveyance Allowance',
+                'medical_allowance': 'Medical Allowance',
+                'special_allowance': 'Special Allowance',
+                'other_allowances': 'Other Allowances',
+                'bonus': 'Bonus',
+                'arrear': 'Arrear',
+                'incentive': 'Incentive',
+                'overtime_allowance': 'Overtime Allowance',
+                'performance_bonus': 'Performance Bonus',
+                'travel_allowance': 'Travel Allowance',
+                'meal_allowance': 'Meal Allowance'
+            }
+            
+            # Fields to exclude (metadata and non-earnings fields)
+            excluded_fields = {
+                'last_updated_by', 'last_updated_at', 'processed_by', 'processed_date', 
+                'payment_date', 'paid_by', 'created_at', 'updated_at', 'status',
+                'id', 'user_id', 'generated_by', 'employee_salary_details_id',
+                'pay_period_month', 'pay_period_year', 'paid_days', 'lop_days',
+                'gross_earnings', 'total_deductions', 'net_salary', 'selected_value'
         }
         
         breakdown = {}
@@ -1278,54 +1512,133 @@ class SalarySlip(Base):
         """Get deductions breakdown with formatted names from JSON data for deductions fields only"""
         deductions = self.get_deductions_data()
         
-        # Field name mapping for known deductions fields ONLY
-        field_mapping = {
-            'provident_fund': 'Provident Fund',
-            'esi': 'ESI',
-            'income_tax': 'Income Tax',
-            'tds': 'TDS',
-            'professional_tax': 'Professional Tax',
-            'loan_deduction': 'Loan Deduction',
-            'other_deductions': 'Other Deductions',
-            'advance_deduction': 'Advance Deduction',
-            'insurance_deduction': 'Insurance Deduction',
-            'late_deduction': 'Late Coming Deduction'
-        }
-        
-        # Fields to exclude (metadata and non-deductions fields)
-        excluded_fields = {
-            'last_updated_by', 'last_updated_at', 'processed_by', 'processed_date', 
-            'payment_date', 'paid_by', 'created_at', 'updated_at', 'status',
-            'id', 'user_id', 'generated_by', 'employee_salary_details_id',
-            'pay_period_month', 'pay_period_year', 'paid_days', 'lop_days',
-            'gross_earnings', 'total_deductions', 'net_salary'
-        }
-        
-        breakdown = {}
-        for field_name, value in deductions.items():
-            # Skip excluded fields and any field that looks like metadata
-            if (field_name.lower() in excluded_fields or 
-                field_name.startswith('_') or 
-                field_name.endswith('_at') or 
-                field_name.endswith('_by') or
-                field_name.endswith('_date') or
-                not isinstance(value, (int, float))):
-                continue
+        # Check if the data has the new structure with order information
+        if isinstance(deductions, dict) and 'data' in deductions and 'order' in deductions:
+            # New structure with order information
+            deductions_data = deductions['data']
+            order_info = deductions['order']
             
-            # Skip zero/empty values only if they're null, but show actual 0.0 values if entered
-            if value is None or value == '':
-                continue
+            # Field name mapping for known deductions fields ONLY
+            field_mapping = {
+                'provident_fund': 'Provident Fund',
+                'esi': 'ESI',
+                'income_tax': 'Income Tax',
+                'tds': 'TDS',
+                'professional_tax': 'Professional Tax',
+                'loan_deduction': 'Loan Deduction',
+                'other_deductions': 'Other Deductions',
+                'advance_deduction': 'Advance Deduction',
+                'insurance_deduction': 'Insurance Deduction',
+                'late_deduction': 'Late Coming Deduction'
+            }
+            
+            # Fields to exclude (metadata and non-deductions fields)
+            excluded_fields = {
+                'last_updated_by', 'last_updated_at', 'processed_by', 'processed_date', 
+                'payment_date', 'paid_by', 'created_at', 'updated_at', 'status',
+                'id', 'user_id', 'generated_by', 'employee_salary_details_id',
+                'pay_period_month', 'pay_period_year', 'paid_days', 'lop_days',
+                'gross_earnings', 'total_deductions', 'net_salary'
+            }
+            
+            # Create ordered breakdown using the order information
+            breakdown = {}
+            
+            # First, add items in the specified order
+            for order_item in order_info:
+                field_name = order_item.get('field')
+                if field_name in deductions_data:
+                    value = deductions_data[field_name]
+                    # Skip zero/empty values only if they're null, but show actual 0.0 values if entered
+                    if value is None or value == '':
+                        continue
+                    
+                    # Use mapped name if available, otherwise format the field name
+                    if field_name in field_mapping:
+                        display_name = field_mapping[field_name]
+                    else:
+                        # Format custom field names: convert underscores to spaces and title case
+                        display_name = field_name.replace('_', ' ').title()
+                    
+                    breakdown[display_name] = value
+            
+            # Then add any remaining items that weren't in the order (for backward compatibility)
+            for field_name, value in deductions_data.items():
+                # Skip excluded fields and any field that looks like metadata
+                if (field_name.lower() in excluded_fields or 
+                    field_name.startswith('_') or 
+                    field_name.endswith('_at') or 
+                    field_name.endswith('_by') or
+                    field_name.endswith('_date') or
+                    not isinstance(value, (int, float))):
+                    continue
                 
-            # Use mapped name if available, otherwise format the field name
-            if field_name in field_mapping:
-                display_name = field_mapping[field_name]
-            else:
-                # Format custom field names: convert underscores to spaces and title case
-                display_name = field_name.replace('_', ' ').title()
+                # Skip zero/empty values only if they're null, but show actual 0.0 values if entered
+                if value is None or value == '':
+                    continue
+                
+                # Use mapped name if available, otherwise format the field name
+                if field_name in field_mapping:
+                    display_name = field_mapping[field_name]
+                else:
+                    # Format custom field names: convert underscores to spaces and title case
+                    display_name = field_name.replace('_', ' ').title()
+                
+                # Only add if not already in breakdown (to avoid duplicates)
+                if display_name not in breakdown:
+                    breakdown[display_name] = value
             
-            breakdown[display_name] = value
-        
-        return breakdown
+            return breakdown
+        else:
+            # Legacy structure - use the old method
+            # Field name mapping for known deductions fields ONLY
+            field_mapping = {
+                'provident_fund': 'Provident Fund',
+                'esi': 'ESI',
+                'income_tax': 'Income Tax',
+                'tds': 'TDS',
+                'professional_tax': 'Professional Tax',
+                'loan_deduction': 'Loan Deduction',
+                'other_deductions': 'Other Deductions',
+                'advance_deduction': 'Advance Deduction',
+                'insurance_deduction': 'Insurance Deduction',
+                'late_deduction': 'Late Coming Deduction'
+            }
+            
+            # Fields to exclude (metadata and non-deductions fields)
+            excluded_fields = {
+                'last_updated_by', 'last_updated_at', 'processed_by', 'processed_date', 
+                'payment_date', 'paid_by', 'created_at', 'updated_at', 'status',
+                'id', 'user_id', 'generated_by', 'employee_salary_details_id',
+                'pay_period_month', 'pay_period_year', 'paid_days', 'lop_days',
+                'gross_earnings', 'total_deductions', 'net_salary'
+            }
+            
+            breakdown = {}
+            for field_name, value in deductions.items():
+                # Skip excluded fields and any field that looks like metadata
+                if (field_name.lower() in excluded_fields or 
+                    field_name.startswith('_') or 
+                    field_name.endswith('_at') or 
+                    field_name.endswith('_by') or
+                    field_name.endswith('_date') or
+                    not isinstance(value, (int, float))):
+                    continue
+                
+                # Skip zero/empty values only if they're null, but show actual 0.0 values if entered
+                if value is None or value == '':
+                    continue
+                    
+                # Use mapped name if available, otherwise format the field name
+                if field_name in field_mapping:
+                    display_name = field_mapping[field_name]
+                else:
+                    # Format custom field names: convert underscores to spaces and title case
+                    display_name = field_name.replace('_', ' ').title()
+                
+                breakdown[display_name] = value
+            
+            return breakdown
 
 # Discord Message Queue Model
 class DiscordMessage(Base):
@@ -1492,11 +1805,59 @@ class NotificationPreference(Base):
 # Helper functions for salary slip management
 def get_or_create_employee_salary_details(session, user_id):
     """Get or create employee salary details record"""
-    details = session.query(EmployeeSalaryDetails).filter_by(user_id=str(user_id)).first()
+    # Validate user_id
+    if not user_id or str(user_id).strip() == '' or str(user_id).lower() == 'none':
+        raise ValueError("Invalid user_id provided")
+    
+    user_id_str = str(user_id)
+    
+    # First try to find user by discord_id
+    user = session.query(User).filter_by(discord_id=user_id_str).first()
+    is_discord_id = True
+    
+    if user is None:
+        # If not found, try to find by actual user ID
+        try:
+            user_id_int = int(user_id_str)
+            user = session.query(User).filter_by(id=user_id_int).first()
+            is_discord_id = False
+        except ValueError:
+            user = None
+    
+    if user is None:
+        raise ValueError(f"User not found for ID: {user_id_str}")
+    
+    # Use the appropriate ID for lookup and storage
+    lookup_id = user.discord_id if is_discord_id else str(user.id)
+    
+    # Try to find existing salary details with either ID type
+    details = session.query(EmployeeSalaryDetails).filter(
+        or_(
+            and_(
+                EmployeeSalaryDetails.user_id == user.discord_id,
+                EmployeeSalaryDetails.is_discord_id.is_(True)
+            ),
+            and_(
+                EmployeeSalaryDetails.user_id == str(user.id),
+                EmployeeSalaryDetails.is_discord_id.is_(False)
+            )
+        )
+    ).first()
+    
     if not details:
-        details = EmployeeSalaryDetails(user_id=str(user_id))
+        # Create new salary details with the appropriate ID type
+        details = EmployeeSalaryDetails(
+            user_id=lookup_id,
+            is_discord_id=is_discord_id,
+            employee_id=user.employee_id,  # Copy employee ID from user
+            designation=user.designation,  # Copy designation from user
+            bank_name=user.bank_name,  # Copy bank details from user
+            bank_account_number=user.bank_account_number,
+            ifsc_code=user.ifsc_code
+        )
         session.add(details)
         session.commit()
+    
     return details
 
 def number_to_words(amount):
@@ -1544,15 +1905,27 @@ def number_to_words(amount):
         return f"Rupees {amount:,.2f} Only"
 
 # Helper functions for name resolution
-def get_user_display_name(session, discord_id):
-    """Get display name for a Discord ID"""
-    if not discord_id:
+def get_user_display_name(session, user_id):
+    """Get display name for a user ID (can be either discord_id or regular user_id)"""
+    if not user_id:
         return "Unknown User"
     
-    user = session.query(User).filter_by(discord_id=str(discord_id)).first()
+    # First try to find user by discord_id
+    user = session.query(User).filter_by(discord_id=str(user_id)).first()
     if user:
         return user.display_name
-    return f"User #{discord_id}"
+    
+    # If not found by discord_id, try to find by regular user_id
+    try:
+        user_id_int = int(user_id)
+        user = session.query(User).filter_by(id=user_id_int).first()
+        if user:
+            return user.display_name
+    except (ValueError, TypeError):
+        pass
+    
+    # If still not found, return a generic name
+    return f"User #{user_id}"
 
 def get_user_by_discord_id(session, discord_id):
     """Get user by Discord ID"""
@@ -1698,6 +2071,10 @@ def create_tables():
         # Initialize social activities
         initialize_default_social_activities(session)
         print("Default social activities initialized!")
+        
+        # Initialize default departments
+        initialize_default_departments(session)
+        print("Default departments initialized!")
         
         # Update existing users with role display names (migration)
         migrate_legacy_roles(session)
@@ -3133,9 +3510,187 @@ def get_employee_statistics(session):
             'profile_completion': {'average': 0, 'minimum': 0, 'maximum': 0}
         }
 
-# Add the new initialization functions to create_tables function 
+def initialize_default_departments(session):
+    """Initialize default departments if they don't exist"""
+    try:
+        # Check if departments already exist
+        existing_count = session.query(Department).count()
+        if existing_count > 0:
+            logger.info(f"Departments already exist ({existing_count} found). Skipping initialization.")
+            return
+        
+        # Default departments with descriptions and colors
+        default_departments = [
+            {
+                'name': 'IT',
+                'description': 'Information Technology - Software development, system administration, and technical support',
+                'color': '#0066cc'
+            },
+            {
+                'name': 'HR',
+                'description': 'Human Resources - Recruitment, employee relations, and organizational development',
+                'color': '#28a745'
+            },
+            {
+                'name': 'Finance',
+                'description': 'Finance and Accounting - Financial planning, budgeting, and accounting operations',
+                'color': '#ffc107'
+            },
+            {
+                'name': 'Marketing',
+                'description': 'Marketing and Communications - Brand management, digital marketing, and customer engagement',
+                'color': '#e83e8c'
+            },
+            {
+                'name': 'Sales',
+                'description': 'Sales and Business Development - Client acquisition, account management, and revenue generation',
+                'color': '#fd7e14'
+            },
+            {
+                'name': 'Operations',
+                'description': 'Operations and Project Management - Process optimization and operational excellence',
+                'color': '#6610f2'
+            },
+            {
+                'name': 'Support',
+                'description': 'Customer Support - Technical support, customer service, and issue resolution',
+                'color': '#17a2b8'
+            },
+            {
+                'name': 'Management',
+                'description': 'Executive Management - Strategic planning, leadership, and organizational oversight',
+                'color': '#dc3545'
+            }
+        ]
+        
+        # Create departments
+        for dept_data in default_departments:
+            department = Department(
+                name=dept_data['name'],
+                description=dept_data['description'],
+                color=dept_data['color'],
+                is_active=True
+            )
+            session.add(department)
+        
+        session.commit()
+        logger.info(f"Successfully initialized {len(default_departments)} default departments")
+        
+    except Exception as e:
+        logger.error(f"Error initializing default departments: {e}")
+        session.rollback()
+
+def get_active_departments(session):
+    """Get all active departments"""
+    try:
+        return session.query(Department).filter(Department.is_active == True).order_by(Department.name).all()
+    except Exception as e:
+        logger.error(f"Error fetching active departments: {e}")
+        return []
+
+def get_department_names(session):
+    """Get list of active department names"""
+    try:
+        departments = session.query(Department.name).filter(Department.is_active == True).order_by(Department.name).all()
+        return [dept.name for dept in departments]
+    except Exception as e:
+        logger.error(f"Error fetching department names: {e}")
+        return []
+
+# WFH Request Helper Functions
+def can_user_checkin_checkout(session, user_id):
+    """Check if user can check-in/checkout based on role and WFH permissions"""
+    user = session.query(User).filter_by(discord_id=user_id).first()
+    if not user:
+        return False
+    
+    # HR, Admin, Management can always use manual entry
+    if user.role in ['admin', 'hr', 'management']:
+        return True
+    
+    # Check if user has WFH permissions
+    if user.wfh_allowed:
+        # Check if WFH is still valid (if expiry date is set)
+        if user.wfh_valid_until:
+            from datetime import datetime
+            return datetime.now() <= user.wfh_valid_until
+        return True
+    
+    return False
+
+def create_wfh_request(session, user_id, reason, request_type='temporary', start_date=None, end_date=None):
+    """Create a new WFH request"""
+    wfh_request = WFHRequest(
+        user_id=user_id,
+        reason=reason,
+        request_type=request_type,
+        start_date=start_date,
+        end_date=end_date
+    )
+    session.add(wfh_request)
+    session.commit()
+    return wfh_request
+
+def approve_wfh_request(session, request_id, approved_by):
+    """Approve a WFH request and update user's WFH status"""
+    wfh_request = session.query(WFHRequest).filter_by(id=request_id).first()
+    if not wfh_request:
+        return False
+    
+    # Update request status
+    wfh_request.status = 'approved'
+    wfh_request.approved_by = approved_by
+    wfh_request.approved_at = get_ist_now()
+    
+    # Update user's WFH permissions
+    user = session.query(User).filter_by(discord_id=wfh_request.user_id).first()
+    if user:
+        user.wfh_allowed = True
+        user.wfh_reason = wfh_request.reason
+        user.wfh_approved_by = approved_by
+        user.wfh_approved_at = get_ist_now()
+        
+        # Set expiry date for temporary requests
+        if wfh_request.request_type == 'temporary' and wfh_request.end_date:
+            from datetime import datetime, time
+            user.wfh_valid_until = datetime.combine(wfh_request.end_date, time.max)
+        else:
+            user.wfh_valid_until = None
+    
+    session.commit()
+    return True
+
+def reject_wfh_request(session, request_id, rejected_by, rejection_reason):
+    """Reject a WFH request"""
+    wfh_request = session.query(WFHRequest).filter_by(id=request_id).first()
+    if not wfh_request:
+        return False
+    
+    wfh_request.status = 'rejected'
+    wfh_request.approved_by = rejected_by
+    wfh_request.rejection_reason = rejection_reason
+    wfh_request.approved_at = get_ist_now()
+    
+    session.commit()
+    return True
+
+def revoke_wfh_permission(session, user_id, revoked_by):
+    """Revoke WFH permission for a user"""
+    user = session.query(User).filter_by(discord_id=user_id).first()
+    if not user:
+        return False
+    
+    user.wfh_allowed = False
+    user.wfh_reason = None
+    user.wfh_approved_by = None
+    user.wfh_approved_at = None
+    user.wfh_valid_until = None
+    
+    session.commit()
+    return True
 
 # NEW: Bug Reporting Models
+
 class BugReport(Base):
     """Model for bug reports submitted by testers"""
     __tablename__ = 'bug_reports'
@@ -3477,6 +4032,9 @@ def assign_bug(session, bug_id, assigned_to, assigned_by, comment=None):
         
         create_bug_comment(session, bug_id, assigned_by, assignment_comment, 'assignment', old_assignee, assigned_to)
         
+        # Send Discord and web notifications for the assignment
+        notify_bug_assignment(session, bug_id, assigned_to)
+        
         logger.info(f"Bug {bug_id} assigned to {assigned_to} by {assigned_by}")
         return True
         
@@ -3543,26 +4101,204 @@ def get_bug_statistics(session):
             'overdue_bugs': 0
         }
 
-def notify_bug_assignment(session, bug_id, developer_id):
+def notify_bug_assignment(session, bug_id, assigned_to):
     """Create notification for bug assignment"""
     try:
+        import logging
+        logger = logging.getLogger(__name__)
+        
         bug = session.get(BugReport, bug_id)
         if not bug:
             return False
         
-        create_web_notification(
-            session=session,
-            user_id=developer_id,
+        # Import here to avoid circular imports
+        from utils.discord_messaging import send_discord_notification
+        from role_management import DEVELOPER_ROLE_ID, DESIGNER_ROLE_ID, TESTER_ROLE_ID, CONTENT_WRITER_ROLE_ID
+        
+        # Check if assigned to a role or individual user
+        if assigned_to in ['developer', 'tester', 'designer', 'content_writer']:
+            # Role-based assignment - notify all users with that role
+            role_name = assigned_to
+            users_to_notify = []
+            
+            # Get all users with the specified role
+            role_users = session.query(User).filter(
+                User.role == role_name,
+                User.is_active == True,
+                User.discord_id.isnot(None)
+            ).all()
+            
+            # Also get users with Discord roles (if role IDs are configured)
+            role_id_mapping = {
+                'developer': DEVELOPER_ROLE_ID,
+                'designer': DESIGNER_ROLE_ID,
+                'tester': TESTER_ROLE_ID,
+                'content_writer': CONTENT_WRITER_ROLE_ID
+            }
+            
+            discord_role_id = role_id_mapping.get(role_name)
+            if discord_role_id:
+                # Get users from Discord role (this would require Discord API integration)
+                # For now, we'll rely on the database roles
+                pass
+            
+            # Notify all users with the role
+            for user in role_users:
+                try:
+                    # Create web notification
+                    create_web_notification(
+                        session=session,
+                        user_id=user.discord_id,
+                        title=f"Bug Assigned to {role_name.title()} Team: {bug.title}",
+                        message=f"A new bug #{bug.id} has been assigned to the {role_name.title()} team with {bug.severity} severity.",
+                        notification_type='bug',
+                        priority=bug.priority,
+                        icon='🐛',
+                        color=bug.get_severity_color(),
+                        action_url=f"/bugs/{bug.id}",
+                        action_text="View Bug",
+                        related_id=str(bug.id)
+                    )
+                    
+                    # Send Discord notification
+                    severity_emojis = {
+                        'low': '🟢',
+                        'medium': '🟡',
+                        'high': '🟠',
+                        'critical': '🔴'
+                    }
+                    
+                    priority_emojis = {
+                        'low': '🔵',
+                        'medium': '🟡',
+                        'high': '🟠',
+                        'urgent': '🔴'
+                    }
+                    
+                    role_emojis = {
+                        'developer': '👨‍💻',
+                        'designer': '🎨',
+                        'tester': '🧪',
+                        'content_writer': '✍️'
+                    }
+                    
+                    embed_data = {
+                        'title': f'🐛 Bug Assigned to {role_name.title()} Team',
+                        'description': f'A new bug has been assigned to the **{role_name.title()} Team** and requires your attention.',
+                        'fields': [
+                            {'name': '🐛 Bug ID', 'value': f'#{bug.id}', 'inline': True},
+                            {'name': '📝 Title', 'value': bug.title, 'inline': True},
+                            {'name': '🎯 Assigned To', 'value': f'{role_emojis.get(role_name, "👥")} {role_name.title()} Team', 'inline': True},
+                            {'name': '⚠️ Severity', 'value': f'{severity_emojis.get(bug.severity, "⚪")} {bug.severity.title()}', 'inline': True},
+                            {'name': '🎯 Priority', 'value': f'{priority_emojis.get(bug.priority, "⚪")} {bug.priority.title()}', 'inline': True},
+                            {'name': '📊 Status', 'value': f'📋 {bug.status.title()}', 'inline': True},
+                            {'name': '📋 Description', 'value': bug.description[:200] + ('...' if len(bug.description) > 200 else ''), 'inline': False},
+                            {'name': '🔗 Action Required', 'value': f'Click the link below to view the bug details and start working on it.', 'inline': False}
+                        ],
+                        'color': {
+                            'low': 0x28A745,      # Green
+                            'medium': 0xFFC107,   # Yellow
+                            'high': 0xFF6B35,     # Orange
+                            'critical': 0xDC3545  # Red
+                        }.get(bug.severity, 0x6C757D),
+                        'footer': 'Bug Reporting System • Team Assignment',
+                        'url': f'/bugs/{bug.id}'
+                    }
+                    
+                    send_discord_notification(
+                        user.discord_id,
+                        'bug_assignment_role',
+                        f'🐛 Bug Assigned to {role_name.title()} Team',
+                        f'Bug #{bug.id}: {bug.title}',
+                        embed_data,
+                        bug.priority
+                    )
+                    
+                    logger.info(f"Sent bug assignment notification to {user.name} ({user.discord_id}) for role {role_name}")
+                    
+                except Exception as e:
+                    logger.error(f"Error sending bug assignment notification to {user.name}: {e}")
+                    continue
+            
+            logger.info(f"Sent bug assignment notifications to {len(role_users)} users in {role_name} role")
+            
+        else:
+            # Individual user assignment
+            user = session.query(User).filter_by(discord_id=assigned_to).first()
+            if not user:
+                logger.warning(f"User {assigned_to} not found for bug assignment notification")
+                return False
+                
+            try:
+                # Create web notification
+                create_web_notification(
+                    session=session,
+                    user_id=assigned_to,
             title=f"Bug Assigned: {bug.title}",
             message=f"You have been assigned bug #{bug.id} with {bug.severity} severity.",
             notification_type='bug',
             priority=bug.priority,
-            icon='bug',
+                    icon='🐛',
             color=bug.get_severity_color(),
             action_url=f"/bugs/{bug.id}",
             action_text="View Bug",
             related_id=str(bug.id)
         )
+                
+                # Send Discord notification
+                severity_emojis = {
+                    'low': '🟢',
+                    'medium': '🟡',
+                    'high': '🟠',
+                    'critical': '🔴'
+                }
+                
+                priority_emojis = {
+                    'low': '🔵',
+                    'medium': '🟡',
+                    'high': '🟠',
+                    'urgent': '🔴'
+                }
+                
+                embed_data = {
+                    'title': '🐛 Bug Assigned to You',
+                    'description': f'A new bug has been assigned to you and requires your attention.',
+                    'fields': [
+                        {'name': '🐛 Bug ID', 'value': f'#{bug.id}', 'inline': True},
+                        {'name': '📝 Title', 'value': bug.title, 'inline': True},
+                        {'name': '👤 Assigned To', 'value': f'{user.name} (You)', 'inline': True},
+                        {'name': '⚠️ Severity', 'value': f'{severity_emojis.get(bug.severity, "⚪")} {bug.severity.title()}', 'inline': True},
+                        {'name': '🎯 Priority', 'value': f'{priority_emojis.get(bug.priority, "⚪")} {bug.priority.title()}', 'inline': True},
+                        {'name': '📊 Status', 'value': f'📋 {bug.status.title()}', 'inline': True},
+                        {'name': '📋 Description', 'value': bug.description[:200] + ('...' if len(bug.description) > 200 else ''), 'inline': False},
+                        {'name': '📝 Reporter', 'value': f'{bug.get_reported_by_name(session)}', 'inline': True},
+                        {'name': '📅 Created', 'value': f'{bug.created_at.strftime("%Y-%m-%d %H:%M")}', 'inline': True},
+                        {'name': '⏳ Age', 'value': f'{bug.get_age_days()} days', 'inline': True}
+                    ],
+                    'color': {
+                        'low': 0x28A745,      # Green
+                        'medium': 0xFFC107,   # Yellow
+                        'high': 0xFF6B35,     # Orange
+                        'critical': 0xDC3545  # Red
+                    }.get(bug.severity, 0x6C757D),
+                    'footer': 'Bug Reporting System • Personal Assignment',
+                    'url': f'/bugs/{bug.id}'
+                }
+                
+                send_discord_notification(
+                    assigned_to,
+                    'bug_assignment_individual',
+                    '🐛 Bug Assigned to You',
+                    f'Bug #{bug.id}: {bug.title}',
+                    embed_data,
+                    bug.priority
+                )
+                
+                logger.info(f"Sent individual bug assignment notification to {user.name} ({assigned_to})")
+                
+            except Exception as e:
+                logger.error(f"Error sending bug assignment notification to {user.name}: {e}")
+                return False
         
         return True
         

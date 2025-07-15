@@ -406,10 +406,7 @@
                             <label class="block text-sm font-medium text-gray-500">Passport Number</label>
                             <p class="mt-1 text-sm text-gray-900">{{ employee.passport_number or 'Not provided' }}</p>
                         </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-500">Driving License Number</label>
-                            <p class="mt-1 text-sm text-gray-900">{{ employee.driving_license_number or 'Not provided' }}</p>
-                        </div>
+
                         <div>
                             <label class="block text-sm font-medium text-gray-500">Voter ID Number</label>
                             <p class="mt-1 text-sm text-gray-900">{{ employee.voter_id_number or 'Not provided' }}</p>
@@ -462,6 +459,26 @@
                         <p class="mt-1 text-sm text-gray-900">
                             {% if employee.previous_experience_years %}
                                 {{ employee.previous_experience_years }} year{{ 's' if employee.previous_experience_years != 1 else '' }}
+                            {% else %}
+                                Not specified
+                            {% endif %}
+                        </p>
+                </div>
+                <div>
+                        <label class="block text-sm font-medium text-gray-500">Previous Organisation</label>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.previous_organisation or 'Not provided' }}</p>
+                </div>
+                <div>
+                        <label class="block text-sm font-medium text-gray-500">Background Verification Status</label>
+                        <p class="mt-1 text-sm text-gray-900">
+                            {% if employee.background_verification_status %}
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium 
+                                    {% if employee.background_verification_status == 'Completed' %}bg-green-100 text-green-800
+                                    {% elif employee.background_verification_status == 'In Progress' %}bg-yellow-100 text-yellow-800
+                                    {% elif employee.background_verification_status == 'Failed' %}bg-red-100 text-red-800
+                                    {% else %}bg-gray-100 text-gray-800{% endif %}">
+                                    {{ employee.background_verification_status }}
+                                </span>
                             {% else %}
                                 Not specified
                             {% endif %}

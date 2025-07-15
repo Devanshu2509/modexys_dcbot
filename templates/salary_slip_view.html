@@ -1,210 +1,326 @@
 {% if is_pdf %}
+<!-- ====================================================================== -->
+<!-- PDF DOWNLOADABLE VERSION - START -->
+<!-- This version is used when generating PDF files for download -->
+<!-- ====================================================================== -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Salary Slip</title>
-    <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            line-height: 1.3;
-            color: #000;
-            background: white;
+        @page {
+            size: A4;
+            margin: 15mm 10mm; /* Top/bottom: 15mm, Left/right: 10mm */
+        }
+        
+        * {
             margin: 0;
-            padding: 15px;
-            font-size: 12px;
+            padding: 0;
+            box-sizing: border-box;
         }
         
-        .bg-gray-100 {
-            background-color: #f5f5f5 !important;
-            -webkit-print-color-adjust: exact;
-            color-adjust: exact;
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.4;
+            color: #374151;
+            background: white;
+            font-size: 12pt;
         }
         
-        table { 
-            border-collapse: collapse; 
+        .salary-slip-container {
             width: 100%;
+            background: white;
+            color: #374151;
         }
         
-        .border-black { 
-            border-color: #000 !important; 
+        /* Header Section */
+        .header-section {
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 8pt;
+            margin-bottom: 12pt;
         }
         
-        /* Ensure all borders are visible */
-        .border, .border-b, .border-t, .border-r, .border-l {
-            border-color: #000 !important;
+        .header-section .flex {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
         
-        .border-b-2 {
-            border-bottom: 2px solid #000 !important;
+        .company-info {
+            flex: 1;
         }
         
-        .border-2 {
-            border: 2px solid #000 !important;
+        .company-info h1 {
+            font-size: 20pt;
+            font-weight: bold;
+            margin-bottom: 6pt;
+            color: #111827;
         }
         
-        /* Make sure text is black */
-        .text-black {
-            color: #000 !important;
+        .company-info p {
+            font-size: 11pt;
+            color: #4b5563;
         }
         
-        .text-gray-700 {
-            color: #374151 !important;
+        .company-logo {
+            width: 150px;
+            height: auto;
+            margin-left: 15pt;
         }
         
-        /* Grid layout for PDF */
-        .grid {
+        .pay-period {
+            text-align: center;
+            font-size: 15pt;
+            font-weight: 600;
+            margin: 15pt 0;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 10pt;
+            color: #374151;
+        }
+        
+        /* Employee Summary Section */
+        .section-title {
+            background: #f8fafc;
+            padding: 8pt;
+            font-weight: bold;
+            border: 1px solid #e2e8f0;
+            font-size: 13pt;
+            color: #111827;
+        }
+        
+        .employee-details {
             display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8pt;
+            margin: 8pt 0;
         }
         
-        .grid-cols-2 {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 4pt 0;
+            border-bottom: 1px dotted #e2e8f0;
+            font-size: 12pt;
+            color: #374151;
         }
         
-        .grid-cols-4 {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
+        .label {
+            font-weight: 500;
+            color: #1f2937;
         }
         
-        .gap-6 {
-            gap: 1rem;
+        .value {
+            font-weight: 500;
+            color: #111827;
         }
         
-        .gap-8 {
-            gap: 1.5rem;
+        /* Bank Details Section */
+        .bank-details {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10pt;
+            margin: 10pt 0;
+            padding: 8pt;
+            border: 1px solid #e2e8f0;
+            font-size: 12pt;
+            color: #374151;
         }
         
-        /* Compact spacing for PDF */
-        .mb-6 {
-            margin-bottom: 1rem !important;
+        .bank-details .label {
+            color: #1f2937;
+            font-weight: 500;
         }
         
-        .px-8 {
-            padding-left: 1.5rem !important;
-            padding-right: 1.5rem !important;
+        .bank-details .value {
+            color: #111827;
+            font-weight: 500;
         }
         
-        .py-6 {
-            padding-top: 1rem !important;
-            padding-bottom: 1rem !important;
+        /* Earnings & Deductions Table */
+        .salary-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 8pt 0;
+        }
+        
+        .salary-table th {
+            background: #f8fafc;
+            padding: 8pt;
+            text-align: left;
+            border: 1px solid #e2e8f0;
+            font-weight: 600;
+            font-size: 13pt;
+            color: #111827;
+        }
+        
+        .salary-table td {
+            padding: 8pt;
+            border: 1px solid #e2e8f0;
+            font-size: 12pt;
+            color: #374151;
+        }
+        
+        .amount-column {
+            text-align: right;
+            width: 25%;
+            color: #111827;
+            font-weight: 600;
+        }
+        
+        /* Net Payable Section */
+        .net-payable {
+            border: 2px solid #e2e8f0;
+            padding: 12pt;
+            margin: 12pt 0;
+            background: #f8fafc;
+            color: #374151;
+        }
+        
+        .net-payable-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .net-amount {
+            font-size: 18pt;
+            font-weight: bold;
+            color: #111827;
+        }
+        
+        .amount-words {
+            font-style: italic;
+            color: #4b5563;
+            margin: 6pt 0;
+            font-size: 11pt;
+        }
+        
+        /* Footer Section */
+        .footer-section {
+            text-align: center;
+            margin-top: 20pt;
+            padding-top: 10pt;
+            border-top: 1px solid #e2e8f0;
+            font-size: 10pt;
+            color: #6b7280;
+        }
+        
+        @media print {
+            body {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            
+            .salary-slip-container {
+                margin: 0;
+                padding: 0;
+            }
+            
+            .section-title,
+            .salary-table th {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+                background-color: #f8fafc !important;
+            }
         }
     </style>
 </head>
 <body>
-
-<div class="max-w-4xl mx-auto py-6">
-    <!-- Professional Salary Slip -->
-    <div id="salarySlip" class="bg-white shadow-lg print:shadow-none border print:border-none">
-        <!-- Company Header -->
-        <div class="border-b-2 border-black px-8 py-6">
-            <div class="grid grid-cols-2 gap-6 items-center mb-4">
-                <!-- Left Column: Company Info -->
-                <div class="space-y-2">
-                    <h1 class="text-2xl font-bold text-black">{{ template.company_name if template else 'Motion Modexys Private Limited' }}</h1>
-                    <p class="text-sm text-gray-700 leading-relaxed">{{ template.company_address if template and template.company_address else 'New Lohamandi Harmada Jaipur Rajasthan Jaipur Rajasthan 302017 India' }}</p>
+    <div class="salary-slip-container">
+        <!-- Header Section -->
+        <div class="header-section">
+            <div class="flex">
+                <div class="company-info">
+                    <h1>{{ template.company_name if template else 'Motion Modexys Private Limited' }}</h1>
+                    <p>{{ template.company_address if template and template.company_address else 'Shraddhanath Complex New Loha Mandi Road, Jaipur Rajasthan 302013 India' }}</p>
                 </div>
-                
-                <!-- Right Column: Company Logo -->
-                <div class="flex justify-end items-center">
-                    {% if logo_base64 %}
-                        <img src="data:image/png;base64,{{ logo_base64 }}" alt="Company Logo" class="max-w-32 max-h-20 object-contain">
-                    {% else %}
-                        <div class="max-w-32 max-h-20 flex items-center justify-center border border-gray-300 text-gray-500 text-xs">LOGO</div>
-                    {% endif %}
-                </div>
+                <img src="{{ request.url_root.rstrip('/') + url_for('static', filename='img/logo.png') }}" alt="Company Logo" class="company-logo">
             </div>
-            
-            <!-- Document Title -->
-            <div class="text-center pt-4 border-t border-gray-300">
-            </div>
+        </div>
+        
+        <div class="pay-period">
+            Pay Slip for the Month of {{ salary_slip.get_pay_period_string() }}
         </div>
 
         <!-- Employee Summary Section -->
-        <div class="px-8 py-6">
-            <div class="border border-black mb-6">
-                <div class="bg-gray-100 px-4 py-2 border-b border-black">
-                    <h3 class="font-bold text-black">EMPLOYEE SUMMARY</h3>
+        <div class="section-title">EMPLOYEE SUMMARY</div>
+        <div class="employee-details">
+            <div>
+                <div class="detail-row">
+                    <span class="label">Employee Name</span>
+                    <span class="value">{{ user.name if user else 'N/A' }}</span>
                 </div>
-                <div class="p-4">
-                    <div class="grid grid-cols-2 gap-8">
-                        <div class="space-y-2">
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Employee Name</span>
-                                <span>: {{ user.name if user else 'N/A' }}</span>
+                <div class="detail-row">
+                    <span class="label">Employee ID</span>
+                    <span class="value">{{ employee_details.employee_id if employee_details and employee_details.employee_id else ('MM' + (user.id|string).zfill(4) if user else 'N/A') }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Employee ID</span>
-                                <span>: {{ employee_details.employee_id if employee_details and employee_details.employee_id else ('MM' + (user.id|string).zfill(4) if user else 'N/A') }}</span>
+                <div class="detail-row">
+                    <span class="label">Department</span>
+                    <span class="value">{{ employee_details.department if employee_details and employee_details.department else (user.department if user and user.department else 'Not Specified') }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Pay Period</span>
-                                <span>: {{ salary_slip.get_pay_period_string() }}</span>
+                <div class="detail-row">
+                    <span class="label">Designation</span>
+                    <span class="value">{{ employee_details.designation if employee_details and employee_details.designation else 'Content Writer' }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Pay Date</span>
-                                <span>: {{ salary_slip.pay_date.strftime('%d/%m/%Y') }}</span>
+                <div class="detail-row">
+                    <span class="label">PAN Number</span>
+                    <span class="value">{{ user.pan_number if user and user.pan_number else 'Not Available' }}</span>
                             </div>
                         </div>
-                        <div class="space-y-2">
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Paid Days</span>
-                                <span>: {{ salary_slip.paid_days }}</span>
+            <div>
+                <div class="detail-row">
+                    <span class="label">Paid Days</span>
+                    <span class="value">{{ salary_slip.paid_days }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">LOP Days</span>
-                                <span>: {{ salary_slip.lop_days }}</span>
+                <div class="detail-row">
+                    <span class="label">LOP Days</span>
+                    <span class="value">{{ salary_slip.lop_days }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Department</span>
-                                <span>: {{ employee_details.department if employee_details and employee_details.department else (user.department if user and user.department else 'Not Specified') }}</span>
+                <div class="detail-row">
+                    <span class="label">Total Days</span>
+                    <span class="value">{{ salary_slip.paid_days + salary_slip.lop_days }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Designation</span>
-                                <span>: {{ employee_details.designation if employee_details and employee_details.designation else 'Content Writer' }}</span>
-                            </div>
-                        </div>
+                <div class="detail-row">
+                    <span class="label">Pay Period</span>
+                    <span class="value">{{ salary_slip.get_pay_period_string() }}</span>
                     </div>
                 </div>
             </div>
 
             <!-- Bank Details Section -->
-            <div class="border border-black mb-6">
-                <div class="p-4">
-                    <div class="grid grid-cols-4 gap-8 text-sm">
-                        <div>
-                            <div class="font-medium mb-1">Bank Name</div>
-                            <div>: {{ employee_details.bank_name if employee_details and employee_details.bank_name else 'Bank Of Baroda' }}</div>
-                        </div>
-                        <div>
-                            <div class="font-medium mb-1">Bank Acc No</div>
-                            <div>: {{ employee_details.bank_account_number if employee_details and employee_details.bank_account_number else '39958100002987' }}</div>
-                        </div>
-                        <div>
-                            <div class="font-medium mb-1">IFSC Code</div>
-                            <div>: {{ employee_details.ifsc_code if employee_details and employee_details.ifsc_code else 'BARB0MURLIP' }}</div>
-                        </div>
-                        <div>
-                            <div class="font-medium mb-1">MICR Code</div>
-                            <div>: {{ employee_details.micr_code if employee_details and employee_details.micr_code else '302012038' }}</div>
-                        </div>
+        <div class="section-title">BANK DETAILS</div>
+        <div class="bank-details">
+                    <div>
+                <div class="label">Bank Name</div>
+                <div class="value">{{ employee_details.bank_name if employee_details and employee_details.bank_name else 'State Bank of India' }}</div>
                     </div>
+                    <div>
+                <div class="label">Account Number</div>
+                <div class="value">{{ employee_details.bank_account_number if employee_details and employee_details.bank_account_number else '43476712188' }}</div>
+                    </div>
+                    <div>
+                <div class="label">IFSC Code</div>
+                <div class="value">{{ employee_details.ifsc_code if employee_details and employee_details.ifsc_code else 'SBIN0032031' }}</div>
+                    </div>
+                    <div>
+                <div class="label">MICR Code</div>
+                <div class="value">{{ employee_details.micr_code if employee_details and employee_details.micr_code else '3030020441' }}</div>
                 </div>
             </div>
 
-            <!-- Earnings and Deductions Table -->
-            <div class="border border-black mb-6">
-                <table class="w-full">
+        <!-- Earnings & Deductions Table -->
+        <table class="salary-table">
                     <thead>
-                        <tr class="bg-gray-100">
-                            <th class="border-r border-black px-4 py-2 text-left font-bold">EARNINGS</th>
-                            <th class="border-r border-black px-4 py-2 text-right font-bold">AMOUNT</th>
-                            <th class="border-r border-black px-4 py-2 text-left font-bold">DEDUCTIONS</th>
-                            <th class="px-4 py-2 text-right font-bold">AMOUNT</th>
+                        <tr>
+                            <th>EARNINGS</th>
+                    <th class="amount-column">AMOUNT</th>
+                            <th>DEDUCTIONS</th>
+                    <th class="amount-column">AMOUNT</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <!-- Dynamic rows for earnings and deductions using JSON data -->
                         {% set earnings = salary_slip.get_earnings_breakdown() %}
                         {% set deductions = salary_slip.get_deductions_breakdown() %}
                         {% set earnings_list = earnings.items() | list %}
@@ -212,76 +328,55 @@
                         {% set max_rows = [earnings_list|length, deductions_list|length] | max %}
                         
                         {% for i in range(max_rows) %}
-                        <tr class="border-b border-gray-300">
-                            <!-- Earnings column -->
-                            <td class="border-r border-black px-4 py-2">
-                                {% if i < earnings_list|length %}
-                                    {{ earnings_list[i][0] }}
-                                {% endif %}
-                            </td>
-                            <td class="border-r border-black px-4 py-2 text-right">
-                                {% if i < earnings_list|length %}
-                                    Rs.{{ "{:,.2f}".format(earnings_list[i][1]|float if earnings_list[i][1] else 0) }}
-                                {% endif %}
-                            </td>
-                            
-                            <!-- Deductions column -->
-                            <td class="border-r border-black px-4 py-2">
-                                {% if i < deductions_list|length %}
-                                    {{ deductions_list[i][0] }}
-                                {% endif %}
-                            </td>
-                            <td class="px-4 py-2 text-right">
-                                {% if i < deductions_list|length %}
-                                    Rs.{{ "{:,.2f}".format(deductions_list[i][1]|float if deductions_list[i][1] else 0) }}
-                                {% endif %}
-                            </td>
+                        <tr>
+                    <td>{% if i < earnings_list|length %}{{ earnings_list[i][0] }}{% endif %}</td>
+                    <td class="amount-column">{% if i < earnings_list|length %}₹{{ "{:,.2f}".format(earnings_list[i][1]|float if earnings_list[i][1] else 0) }}{% endif %}</td>
+                    <td>{% if i < deductions_list|length %}{{ deductions_list[i][0] }}{% endif %}</td>
+                    <td class="amount-column">{% if i < deductions_list|length %}₹{{ "{:,.2f}".format(deductions_list[i][1]|float if deductions_list[i][1] else 0) }}{% endif %}</td>
                         </tr>
                         {% endfor %}
 
-                        <!-- Totals row -->
-                        <tr class="bg-gray-100 border-t-2 border-black">
-                            <td class="border-r border-black px-4 py-3 font-bold">Gross Earnings</td>
-                            <td class="border-r border-black px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.gross_earnings|float if salary_slip.gross_earnings else 0) }}</td>
-                            <td class="border-r border-black px-4 py-3 font-bold">Total Deductions</td>
-                            <td class="px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.total_deductions|float if salary_slip.total_deductions else 0) }}</td>
+                <tr style="font-weight: bold; background: #f8fafc;">
+                    <td>Gross Earnings</td>
+                    <td class="amount-column">₹{{ "{:,.2f}".format(salary_slip.gross_earnings|float if salary_slip.gross_earnings else 0) }}</td>
+                    <td>Total Deductions</td>
+                    <td class="amount-column">₹{{ "{:,.2f}".format(salary_slip.total_deductions|float if salary_slip.total_deductions else 0) }}</td>
                         </tr>
                     </tbody>
                 </table>
-            </div>
 
             <!-- Net Payable Section -->
-            <div class="border-2 border-black mb-6">
-                <div class="bg-gray-100 px-4 py-3 border-b border-black">
-                    <div class="flex justify-between items-center">
-                        <span class="font-bold text-lg">TOTAL NET PAYABLE</span>
-                        <span class="font-medium">Gross Earnings - Total Deductions</span>
-                        <span class="font-bold text-xl">Rs.{{ "{:,.2f}".format(salary_slip.net_salary|float if salary_slip.net_salary else 0) }}</span>
+        <div class="net-payable">
+            <div class="net-payable-row">
+                    <div>
+                    <div style="font-weight: bold;">TOTAL NET PAYABLE</div>
+                    <div style="font-size: 9pt; color: #666;">Gross Earnings - Total Deductions</div>
                     </div>
+                <div class="net-amount">₹{{ "{:,.2f}".format(salary_slip.net_salary|float if salary_slip.net_salary else 0) }}</div>
                 </div>
             </div>
 
-            <!-- Amount in Words -->
-            <div class="border border-black mb-6">
-                <div class="px-4 py-3">
-                    <span class="font-medium">Amount In Words : </span>
-                    <span class="font-bold">{{ salary_slip.get_amount_in_words() }}</span>
-                </div>
+        <div class="amount-words">
+            Amount In Words: {{ salary_slip.get_amount_in_words() }}
             </div>
 
             <!-- Footer -->
-            <div class="text-center text-sm text-gray-600 mt-8">
-                <p>— This is a system-generated document. —</p>
-                <p class="mt-2">Generated on: {{ salary_slip.created_at.strftime('%d/%m/%Y at %H:%M IST') }}</p>
-            </div>
+            <div class="footer-section">
+            — This is system-generated Payslip and does not require any signature. —
         </div>
     </div>
-</div>
-
 </body>
 </html>
+<!-- ====================================================================== -->
+<!-- PDF DOWNLOADABLE VERSION - END -->
+<!-- ====================================================================== -->
 
 {% else %}
+
+<!-- ====================================================================== -->
+<!-- WEB VERSION - START -->
+<!-- This version is displayed in the browser with navigation and controls -->
+<!-- ====================================================================== -->
 
 {% extends "base.html" %}
 
@@ -289,20 +384,20 @@
 <div class="max-w-4xl mx-auto py-6">
     <!-- Action Bar -->
     <div class="flex justify-between items-center mb-6 no-print">
-        <a href="{{ url_for('salary_slip_generator') }}" class="text-gray-600 hover:text-gray-800 flex items-center space-x-2">
+        <a href="{{ url_for('salary_slip_generator') }}" class="text-gray-600 hover:text-gray-800 flex items-center space-x-2 transition-colors">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
             </svg>
             <span>Back to Generator</span>
         </a>
-        <div class="flex space-x-2">
-            <a href="{{ url_for('download_salary_slip_pdf', slip_id=salary_slip.id) }}" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2">
+        <div class="flex space-x-3">
+            <a href="{{ url_for('download_salary_slip_pdf', slip_id=salary_slip.id) }}" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                 </svg>
                 <span>Download PDF</span>
             </a>
-            <button onclick="window.print()" class="bg-gray-800 hover:bg-gray-900 text-white px-4 py-2 rounded-lg flex items-center space-x-2">
+            <button onclick="window.print()" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
                 </svg>
@@ -312,69 +407,74 @@
     </div>
 
     <!-- Professional Salary Slip -->
-    <div id="salarySlip" class="bg-white shadow-lg print:shadow-none border print:border-none">
+    <div class="salary-slip-container">
         <!-- Company Header -->
-        <div class="border-b-2 border-black px-8 py-6">
-            <div class="grid grid-cols-2 gap-6 items-center mb-4">
-                <!-- Left Column: Company Info -->
-                <div class="space-y-2">
-                    <h1 class="text-2xl font-bold text-black">{{ template.company_name if template else 'Motion Modexys Private Limited' }}</h1>
-                    <p class="text-sm text-gray-700 leading-relaxed">{{ template.company_address if template and template.company_address else 'New Lohamandi Harmada Jaipur Rajasthan Jaipur Rajasthan 302017 India' }}</p>
+        <div class="header-section">
+            <div class="flex items-center mb-4">
+                <!-- Left Column: Company Info (70%) -->
+                <div class="flex-grow w-[70%] space-y-2">
+                    <h1 class="text-2xl font-semibold text-gray-900">{{ template.company_name if template else 'Motion Modexys Private Limited' }}</h1>
+                    <p class="text-sm text-gray-600 leading-relaxed">{{ template.company_address if template and template.company_address else 'New Lohamandi Harmada Jaipur Rajasthan Jaipur Rajasthan 302017 India' }}</p>
                 </div>
                 
-                <!-- Right Column: Company Logo -->
-                <div class="flex justify-end items-center">
-                    <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Company Logo" class="max-w-32 max-h-20 object-contain">
+                <!-- Right Column: Company Logo (30%) -->
+                <div class="w-[30%] flex justify-end items-center">
+                    <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Company Logo" class="company-logo">
                 </div>
             </div>
             
             <!-- Document Title -->
-            <div class="text-center pt-4 border-t border-gray-300">
+            <div class="text-center pt-4 border-t border-gray-200">
+                <h2 class="text-base font-semibold text-gray-800">Pay Slip for the Month of {{ salary_slip.get_pay_period_string() }}</h2>
             </div>
         </div>
 
         <!-- Employee Summary Section -->
-        <div class="px-8 py-6">
-            <div class="border border-black mb-6">
-                <div class="bg-gray-100 px-4 py-2 border-b border-black">
-                    <h3 class="font-bold text-black">EMPLOYEE SUMMARY</h3>
+        <div class="px-6 py-4">
+            <div class="section-container">
+                <div class="section-header">
+                    EMPLOYEE SUMMARY
                 </div>
                 <div class="p-4">
-                    <div class="grid grid-cols-2 gap-8">
+                    <div class="grid-cols-2">
                         <div class="space-y-2">
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Employee Name</span>
-                                <span>: {{ user.name if user else 'N/A' }}</span>
+                            <div class="data-row flex justify-between">
+                                <span class="font-medium text-gray-800">Employee Name</span>
+                                <span class="text-gray-900 font-medium">{{ user.name if user else 'N/A' }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Employee ID</span>
-                                <span>: {{ employee_details.employee_id if employee_details and employee_details.employee_id else ('MM' + (user.id|string).zfill(4) if user else 'N/A') }}</span>
+                            <div class="data-row flex justify-between">
+                                <span class="font-medium text-gray-800">Employee ID</span>
+                                <span class="text-gray-900 font-medium">{{ employee_details.employee_id if employee_details and employee_details.employee_id else ('MM' + (user.id|string).zfill(4) if user else 'N/A') }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Pay Period</span>
-                                <span>: {{ salary_slip.get_pay_period_string() }}</span>
+                            <div class="data-row flex justify-between">
+                                <span class="font-medium text-gray-800">Department</span>
+                                <span class="text-gray-900 font-medium">{{ employee_details.department if employee_details and employee_details.department else (user.department if user and user.department else 'Not Specified') }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Pay Date</span>
-                                <span>: {{ salary_slip.pay_date.strftime('%d/%m/%Y') }}</span>
+                            <div class="data-row flex justify-between">
+                                <span class="font-medium text-gray-800">Designation</span>
+                                <span class="text-gray-900 font-medium">{{ employee_details.designation if employee_details and employee_details.designation else 'Content Writer' }}</span>
+                            </div>
+                            <div class="data-row flex justify-between">
+                                <span class="font-medium text-gray-800">PAN Number</span>
+                                <span class="text-gray-900 font-medium">{{ user.pan_number if user and user.pan_number else 'Not Available' }}</span>
                             </div>
                         </div>
                         <div class="space-y-2">
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Paid Days</span>
-                                <span>: {{ salary_slip.paid_days }}</span>
+                            <div class="data-row flex justify-between">
+                                <span class="font-medium text-gray-800">Paid Days</span>
+                                <span class="text-gray-900 font-medium">{{ salary_slip.paid_days }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">LOP Days</span>
-                                <span>: {{ salary_slip.lop_days }}</span>
+                            <div class="data-row flex justify-between">
+                                <span class="font-medium text-gray-800">LOP Days</span>
+                                <span class="text-gray-900 font-medium">{{ salary_slip.lop_days }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Department</span>
-                                <span>: {{ employee_details.department if employee_details and employee_details.department else (user.department if user and user.department else 'Not Specified') }}</span>
+                            <div class="data-row flex justify-between">
+                                <span class="font-medium text-gray-800">Total Days</span>
+                                <span class="text-gray-900 font-medium">{{ salary_slip.paid_days + salary_slip.lop_days }}</span>
                             </div>
-                            <div class="flex justify-between border-b border-gray-300 pb-1">
-                                <span class="font-medium">Designation</span>
-                                <span>: {{ employee_details.designation if employee_details and employee_details.designation else 'Content Writer' }}</span>
+                            <div class="data-row flex justify-between">
+                                <span class="font-medium text-gray-800">Pay Period</span>
+                                <span class="text-gray-900 font-medium">{{ salary_slip.get_pay_period_string() }}</span>
                             </div>
                         </div>
                     </div>
@@ -382,38 +482,39 @@
             </div>
 
             <!-- Bank Details Section -->
-            <div class="border border-black mb-6">
-                <div class="p-4">
-                    <div class="grid grid-cols-4 gap-8 text-sm">
-                        <div>
-                            <div class="font-medium mb-1">Bank Name</div>
-                            <div>: {{ employee_details.bank_name if employee_details and employee_details.bank_name else 'Bank Of Baroda' }}</div>
-                        </div>
-                        <div>
-                            <div class="font-medium mb-1">Bank Acc No</div>
-                            <div>: {{ employee_details.bank_account_number if employee_details and employee_details.bank_account_number else '39958100002987' }}</div>
-                        </div>
-                        <div>
-                            <div class="font-medium mb-1">IFSC Code</div>
-                            <div>: {{ employee_details.ifsc_code if employee_details and employee_details.ifsc_code else 'BARB0MURLIP' }}</div>
-                        </div>
-                        <div>
-                            <div class="font-medium mb-1">MICR Code</div>
-                            <div>: {{ employee_details.micr_code if employee_details and employee_details.micr_code else '302012038' }}</div>
-                        </div>
+            <div class="section-container">
+                <div class="section-header">
+                    BANK DETAILS
+                </div>
+                <div class="bank-details-grid">
+                    <div>
+                        <div class="font-medium text-gray-800 mb-1">Bank Name</div>
+                        <div class="text-gray-900 font-medium">{{ employee_details.bank_name if employee_details and employee_details.bank_name else 'Bank Of Baroda' }}</div>
+                    </div>
+                    <div>
+                        <div class="font-medium text-gray-800 mb-1">Account Number</div>
+                        <div class="text-gray-900 font-medium">{{ employee_details.bank_account_number if employee_details and employee_details.bank_account_number else '39958100002987' }}</div>
+                    </div>
+                    <div>
+                        <div class="font-medium text-gray-800 mb-1">IFSC Code</div>
+                        <div class="text-gray-900 font-medium">{{ employee_details.ifsc_code if employee_details and employee_details.ifsc_code else 'BARB0MURLIP' }}</div>
+                    </div>
+                    <div>
+                        <div class="font-medium text-gray-800 mb-1">MICR Code</div>
+                        <div class="text-gray-900 font-medium">{{ employee_details.micr_code if employee_details and employee_details.micr_code else '302012038' }}</div>
                     </div>
                 </div>
             </div>
 
             <!-- Earnings and Deductions Table -->
-            <div class="border border-black mb-6">
-                <table class="w-full">
+            <div class="section-container">
+                <table class="earnings-table">
                     <thead>
-                        <tr class="bg-gray-100">
-                            <th class="border-r border-black px-4 py-2 text-left font-bold">EARNINGS</th>
-                            <th class="border-r border-black px-4 py-2 text-right font-bold">AMOUNT</th>
-                            <th class="border-r border-black px-4 py-2 text-left font-bold">DEDUCTIONS</th>
-                            <th class="px-4 py-2 text-right font-bold">AMOUNT</th>
+                        <tr>
+                            <th>EARNINGS</th>
+                            <th class="text-right">AMOUNT</th>
+                            <th>DEDUCTIONS</th>
+                            <th class="text-right">AMOUNT</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -425,67 +526,64 @@
                         {% set max_rows = [earnings_list|length, deductions_list|length] | max %}
                         
                         {% for i in range(max_rows) %}
-                        <tr class="border-b border-gray-300">
+                        <tr>
                             <!-- Earnings column -->
-                            <td class="border-r border-black px-4 py-2">
+                            <td>
                                 {% if i < earnings_list|length %}
                                     {{ earnings_list[i][0] }}
                                 {% endif %}
                             </td>
-                            <td class="border-r border-black px-4 py-2 text-right">
+                            <td class="text-right text-amount">
                                 {% if i < earnings_list|length %}
-                                    Rs.{{ "{:,.2f}".format(earnings_list[i][1]|float if earnings_list[i][1] else 0) }}
+                                    ₹{{ "{:,.2f}".format(earnings_list[i][1]|float if earnings_list[i][1] else 0) }}
                                 {% endif %}
                             </td>
                             
                             <!-- Deductions column -->
-                            <td class="border-r border-black px-4 py-2">
+                            <td>
                                 {% if i < deductions_list|length %}
                                     {{ deductions_list[i][0] }}
                                 {% endif %}
                             </td>
-                            <td class="px-4 py-2 text-right">
+                            <td class="text-right text-deduction">
                                 {% if i < deductions_list|length %}
-                                    Rs.{{ "{:,.2f}".format(deductions_list[i][1]|float if deductions_list[i][1] else 0) }}
+                                    ₹{{ "{:,.2f}".format(deductions_list[i][1]|float if deductions_list[i][1] else 0) }}
                                 {% endif %}
                             </td>
                         </tr>
                         {% endfor %}
 
                         <!-- Totals row -->
-                        <tr class="bg-gray-100 border-t-2 border-black">
-                            <td class="border-r border-black px-4 py-3 font-bold">Gross Earnings</td>
-                            <td class="border-r border-black px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.gross_earnings|float if salary_slip.gross_earnings else 0) }}</td>
-                            <td class="border-r border-black px-4 py-3 font-bold">Total Deductions</td>
-                            <td class="px-4 py-3 text-right font-bold">Rs.{{ "{:,.2f}".format(salary_slip.total_deductions|float if salary_slip.total_deductions else 0) }}</td>
+                        <tr class="totals-row">
+                            <td class="font-semibold text-gray-900">Gross Earnings</td>
+                            <td class="text-right font-semibold text-amount">₹{{ "{:,.2f}".format(salary_slip.gross_earnings|float if salary_slip.gross_earnings else 0) }}</td>
+                            <td class="font-semibold text-gray-900">Total Deductions</td>
+                            <td class="text-right font-semibold text-deduction">₹{{ "{:,.2f}".format(salary_slip.total_deductions|float if salary_slip.total_deductions else 0) }}</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
 
             <!-- Net Payable Section -->
-            <div class="border-2 border-black mb-6">
-                <div class="bg-gray-100 px-4 py-3 border-b border-black">
-                    <div class="flex justify-between items-center">
-                        <span class="font-bold text-lg">TOTAL NET PAYABLE</span>
-                        <span class="font-medium">Gross Earnings - Total Deductions</span>
-                        <span class="font-bold text-xl">Rs.{{ "{:,.2f}".format(salary_slip.net_salary|float if salary_slip.net_salary else 0) }}</span>
+            <div class="net-payable-section">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <span class="font-semibold text-lg text-gray-900">TOTAL NET PAYABLE</span>
+                        <div class="text-sm text-gray-600">Gross Earnings - Total Deductions</div>
                     </div>
+                    <span class="font-bold text-2xl text-gray-900">₹{{ "{:,.2f}".format(salary_slip.net_salary|float if salary_slip.net_salary else 0) }}</span>
                 </div>
             </div>
 
             <!-- Amount in Words -->
-            <div class="border border-black mb-6">
-                <div class="px-4 py-3">
-                    <span class="font-medium">Amount In Words : </span>
-                    <span class="font-bold">{{ salary_slip.get_amount_in_words() }}</span>
-                </div>
+            <div class="amount-words-section">
+                <span class="font-semibold text-gray-800">Amount In Words: </span>
+                <span class="font-semibold text-gray-900">{{ salary_slip.get_amount_in_words() }}</span>
             </div>
 
             <!-- Footer -->
-            <div class="text-center text-sm text-gray-600 mt-8">
-                <p>— This is a system-generated document. —</p>
-                <p class="mt-2">Generated on: {{ salary_slip.created_at.strftime('%d/%m/%Y at %H:%M IST') }}</p>
+            <div class="footer-section">
+                <p class="font-medium">— This is system-generated Payslip and does not require any signature. —</p>
             </div>
         </div>
     </div>
@@ -498,30 +596,17 @@
     }
     
     body {
-        font-family: Arial, sans-serif;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         font-size: 12px;
         line-height: 1.4;
-        color: black;
+        color: #374151;
         background: white;
     }
     
-    #salarySlip {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 100%;
-        margin: 0;
-        padding: 0;
+    .salary-slip-container {
         box-shadow: none !important;
         border: none !important;
-    }
-    
-    .print\\:shadow-none {
-        box-shadow: none !important;
-    }
-    
-    .print\\:border-none {
-        border: none !important;
+        border-radius: 0 !important;
     }
     
     @page {
@@ -530,21 +615,212 @@
     }
 }
 
-/* Professional styling */
-.bg-gray-100 {
-    background-color: #f5f5f5 !important;
-    -webkit-print-color-adjust: exact;
-    color-adjust: exact;
+/* Enhanced styling for web view - Restored previous good colors */
+body {
+    font-size: 14px;
+    line-height: 1.4;
+    color: #374151;
 }
 
-table {
+.salary-slip-container {
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    overflow: hidden;
+    border: 1px solid #e5e7eb;
+    font-size: 13px;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 0;
+    color: #374151;
+}
+
+.header-section {
+    background: #f8fafc;
+    border-bottom: 2px solid #e2e8f0;
+    padding: 20px;
+}
+
+.header-section h1 {
+    font-size: 1.5rem;
+    color: #111827;
+}
+
+.header-section h2 {
+    font-size: 1rem;
+    color: #374151;
+}
+
+.section-container {
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    background: white;
+    overflow: hidden;
+}
+
+.section-header {
+    background: #f8fafc;
+    padding: 8px 12px;
+    border-bottom: 1px solid #e5e7eb;
+    font-weight: 600;
+    color: #111827;
+    font-size: 12px;
+}
+
+.data-row {
+    border-bottom: 1px solid #f3f4f6;
+    padding: 6px 0;
+    font-size: 12px;
+    color: #374151;
+}
+
+.data-row:last-child {
+    border-bottom: none;
+}
+
+.bank-details-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+    padding: 12px;
+    background: #fafbfc;
+    border-radius: 4px;
+    font-size: 12px;
+    color: #374151;
+}
+
+.earnings-table {
+    width: 100%;
     border-collapse: collapse;
+    background: white;
+    font-size: 12px;
+    color: #374151;
 }
 
-.border-black {
-    border-color: #000 !important;
+.earnings-table th {
+    background: #f8fafc;
+    padding: 8px 12px;
+    font-weight: 600;
+    color: #111827;
+    border-right: 1px solid #e5e7eb;
+    font-size: 12px;
+}
+
+.earnings-table th:last-child {
+    border-right: none;
+}
+
+.earnings-table td {
+    padding: 8px 12px;
+    border-right: 1px solid #f3f4f6;
+    border-bottom: 1px solid #f3f4f6;
+    color: #374151;
+    font-size: 12px;
+}
+
+.earnings-table td:last-child {
+    border-right: none;
+}
+
+.earnings-table .totals-row {
+    background: #f8fafc;
+    font-weight: 600;
+    border-top: 1px solid #e2e8f0;
+    font-size: 12px;
+    color: #111827;
+}
+
+.net-payable-section {
+    background: #f9fafb;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+    color: #374151;
+}
+
+.net-payable-section .font-semibold {
+    font-size: 1.1rem;
+    color: #111827;
+}
+
+.net-payable-section .font-bold {
+    font-size: 1.4rem;
+    color: #111827;
+}
+
+.amount-words-section {
+    background: #f8fafc;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 12px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: #374151;
+}
+
+.footer-section {
+    text-align: center;
+    color: #6b7280;
+    font-size: 10px;
+    padding: 16px;
+    border-top: 1px solid #e5e7eb;
+    background: #f8fafc;
+}
+
+.company-logo {
+    max-width: 150px;
+    max-height: 100px;
+    object-fit: contain;
+}
+
+.grid-cols-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 24px;
+}
+
+.space-y-2 > * + * {
+    margin-top: 6px;
+}
+
+.text-amount {
+    font-weight: 600;
+    color: #111827;
+    font-size: 12px;
+}
+
+.text-deduction {
+    font-weight: 600;
+    color: #111827;
+    font-size: 12px;
+}
+
+.transition-colors {
+    transition: color 0.2s ease;
+}
+
+/* Restored previous good colors */
+.text-gray-800 {
+    color: #1f2937 !important;
+}
+
+.text-gray-900 {
+    color: #111827 !important;
+}
+
+.text-gray-600 {
+    color: #4b5563 !important;
+}
+
+.text-gray-500 {
+    color: #6b7280 !important;
 }
 </style>
 
 {% endblock %}
+<!-- ====================================================================== -->
+<!-- WEB VERSION - END -->
+<!-- ====================================================================== -->
 {% endif %} 

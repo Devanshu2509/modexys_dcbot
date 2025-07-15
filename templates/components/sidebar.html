@@ -1,0 +1,411 @@
+<!-- Mobile Overlay -->
+<div
+  id="mobile-overlay"
+  class="fixed inset-0 bg-black bg-opacity-50 z-40 hidden lg:hidden mobile-overlay"
+></div>
+
+<!-- Sidebar -->
+<nav
+  id="sidebar"
+  class="fixed top-16 left-0 z-40 w-64 h-screen bg-gradient-to-b from-gray-900 to-gray-800 transition-transform duration-300 ease-in-out lg:translate-x-0 -translate-x-full sidebar-transition sidebar-shadow"
+>
+  <div class="h-full px-3 py-4 overflow-y-auto">
+    <!-- Close button for mobile -->
+    <div class="lg:hidden flex justify-end mb-4">
+      <button
+        id="sidebar-close"
+        class="p-2 rounded-md text-gray-400 hover:text-white hover:bg-gray-800"
+      >
+        <svg
+          class="w-5 h-5"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M6 18L18 6M6 6l12 12"
+          ></path>
+        </svg>
+      </button>
+    </div>
+
+    <ul class="space-y-2">
+      <li>
+        <a
+          href="{{ url_for('dashboard') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+            ></path>
+          </svg>
+          <span>Dashboard</span>
+        </a>
+      </li>
+
+      <li>
+        <a
+          href="{{ url_for('notifications') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors relative"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z"
+            ></path>
+          </svg>
+          <span>Notifications</span>
+          {% set unread_count = get_unread_notification_count_template() %}
+          {% if unread_count > 0 %}
+          <span
+            class="absolute -top-1 -right-1 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white bg-red-600 rounded-full min-w-[20px] h-5"
+          >
+            {{ unread_count if unread_count <= 99 else '99+' }}
+          </span>
+          {% endif %}
+        </a>
+      </li>
+
+      {% if current_user.role in ['admin', 'hr', 'management'] %}
+      <li>
+        <a
+          href="{{ url_for('employees') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+            />
+          </svg>
+          <span>Employees</span>
+        </a>
+      </li>
+      
+      <li>
+        <a
+          href="{{ url_for('departments') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
+            />
+          </svg>
+          <span>Departments</span>
+        </a>
+      </li>
+      
+      <li>
+        <a
+          href="{{ url_for('recruitment') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 112 2v6a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h8z"
+            />
+          </svg>
+          <span>Recruitment</span>
+        </a>
+      </li>
+      {% endif %}
+
+      <li>
+        <a
+          href="{{ url_for('tasks') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+            ></path>
+          </svg>
+          <span>Tasks</span>
+        </a>
+      </li>
+
+      <li>
+        <a
+          href="{{ url_for('leaves') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+            ></path>
+          </svg>
+          <span>Leave Management</span>
+        </a>
+      </li>
+
+      <li>
+        <a
+          href="{{ url_for('attendance') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+            ></path>
+          </svg>
+          <span>Attendance</span>
+        </a>
+      </li>
+
+      <li>
+        <a
+          href="{{ url_for('projects') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2 2z"
+            ></path>
+          </svg>
+          <span>Projects</span>
+        </a>
+      </li>
+
+      <!-- Rewards section for all users -->
+      <li>
+        <a
+          href="{{ url_for('rewards') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+            <path
+              d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
+            />
+          </svg>
+          <span>Rewards</span>
+        </a>
+      </li>
+
+      <!-- Bug Reporting for testers and developers -->
+      {% if current_user.role in ['tester', 'developer', 'admin', 'hr', 'manager'] %}
+      <li>
+        <a
+          href="{{ url_for('bugs') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+            />
+          </svg>
+          <span>Bug Reporting</span>
+        </a>
+      </li>
+      {% endif %}
+
+      {% if current_user.role in ['admin', 'hr', 'management'] %}
+      <li>
+        <a
+          href="{{ url_for('payroll') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"
+            ></path>
+          </svg>
+          <span>Payroll</span>
+        </a>
+      </li>
+      {% endif %}
+
+      <!-- Salary Slip - Role-based routing -->
+      <li>
+        {% if current_user.role in ['admin', 'hr', 'management'] %}
+        <a
+          href="{{ url_for('salary_slip_generator') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+          title="Salary Slip Generator - Manage employee salary slips"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+            ></path>
+          </svg>
+          <span>Salary Slip Generator</span>
+        </a>
+        {% else %}
+        <a
+          href="{{ url_for('salary_slip') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+          title="My Salary Slips - View and download your salary slips"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+            ></path>
+          </svg>
+          <span>My Salary Slips</span>
+        </a>
+        {% endif %}
+      </li>
+      
+      {% if current_user.role == 'admin' %}
+      <hr class="my-4 border-gray-700" />
+      <li>
+        <div
+          class="px-4 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider"
+        >
+          Admin Panel
+        </div>
+      </li>
+      <li>
+        <a
+          href="{{ url_for('employees') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+            />
+          </svg>
+          <span>User & Employee Management</span>
+        </a>
+      </li>
+
+      <!-- Audit Logs - Admin Only -->
+      <li>
+        <a
+          href="{{ url_for('audit_logs') }}"
+          class="nav-link flex items-center space-x-3 text-white px-4 py-3 rounded-lg hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            class="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
+            />
+          </svg>
+          <span>Audit Logs</span>
+        </a>
+      </li>
+      {% endif %}
+    </ul>
+  </div>
+</nav> 

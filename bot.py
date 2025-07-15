@@ -151,7 +151,7 @@ class CustomBot(commands.Bot):
                 embed.set_footer(text="Contact an admin if you believe this is an error.")
                 await interaction.response.send_message(embed=embed, ephemeral=True)
             except:
-                pass  # In case response fails
+                pass  
             return False
             
         return True

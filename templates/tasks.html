@@ -233,7 +233,7 @@ document.addEventListener('click', function(event) {
 });
 
 function getTaskStatus(task) {
-    if (!task.assigned_to) return 'unassigned';
+    if (!task.assigned_to || task.assigned_to === '' || task.assigned_to === null) return 'unassigned';
     return task.status;
 }
 
@@ -474,6 +474,8 @@ function updateEmptyStates() {
     ['unassigned', 'pending', 'in_progress', 'completed'].forEach(status => {
         const container = document.getElementById(`${status}-tasks`);
         const emptyState = document.getElementById(`${status}-empty`);
+        
+      
         
         if (container.children.length === 0) {
             emptyState.classList.remove('hidden');

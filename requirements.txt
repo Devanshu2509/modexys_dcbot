@@ -33,4 +33,7 @@ playwright==1.48.0
 # Performance optimization dependencies
 redis==5.0.1
 celery==5.3.4
-kombu==5.3.4 
+kombu==5.3.4
+
+# Excel processing for bulk uploads
+openpyxl==3.1.2 

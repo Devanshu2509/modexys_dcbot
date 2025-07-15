@@ -21,8 +21,12 @@
                         <select id="employeeSelect" class="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
                             <option value="">Select Employee</option>
                             {% for user in users %}
-                            <option value="{{ user.discord_id }}" data-name="{{ user.name }}" data-id="{{ user.id }}">
-                                {{ user.name }} ({{ user.discord_username }})
+                            <option value="{{ user.discord_id if user.discord_id else user.id }}" 
+                                    data-name="{{ user.name }}" 
+                                    data-id="{{ user.id }}"
+                                    data-discord-id="{{ user.discord_id if user.discord_id else '' }}"
+                                    data-user-id="{{ user.id }}">
+                                {{ user.name }}{% if user.discord_username %} ({{ user.discord_username }}){% endif %}
                             </option>
                             {% endfor %}
                         </select>
@@ -100,6 +104,10 @@
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-2">Designation</label>
                             <input type="text" name="designation" class="w-full border border-gray-300 rounded-md px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">PAN Number</label>
+                            <input type="text" name="pan_number" class="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="e.g., ABCDE1234F">
                         </div>
                     </div>
 
@@ -563,6 +571,12 @@ class SalarySlipGenerator {
             }
         });
         
+        // Clear PAN number
+        const panInput = document.querySelector('input[name="pan_number"]');
+        if (panInput) {
+            panInput.value = '';
+        }
+        
         // Clear attendance details
         const attendanceFields = ['paid_days', 'lop_days'];
         attendanceFields.forEach(field => {
@@ -619,14 +633,19 @@ class SalarySlipGenerator {
     }
 
     async loadEmployeeData() {
-        const employeeId = document.getElementById('employeeSelect').value;
-        if (!employeeId) {
+        const select = document.getElementById('employeeSelect');
+        const selectedOption = select.options[select.selectedIndex];
+        
+        if (!select.value) {
             alert('Please select an employee first');
             return;
         }
 
+        // Use actual user ID for the API call
+        const userId = selectedOption.dataset.userId;
+
         try {
-            const response = await fetch(`/api/employee-salary-details/${employeeId}`);
+            const response = await fetch(`/api/employee-salary-details/${userId}`);
             const data = await response.json();
             
             if (data.success) {
@@ -659,6 +678,14 @@ class SalarySlipGenerator {
                 input.value = data[input.name] || '';
             }
         });
+        
+        // Handle PAN number from user data if available
+        if (data.pan_number) {
+            const panInput = document.querySelector('input[name="pan_number"]');
+            if (panInput) {
+                panInput.value = data.pan_number;
+            }
+        }
     }
 
     populateBankDetails(bankData) {
@@ -797,6 +824,7 @@ class SalarySlipGenerator {
                                     <tr class="border-b"><td class="font-semibold py-1">Employee ID:</td><td class="py-1">${previewData.employee.employee_id}</td></tr>
                                     <tr class="border-b"><td class="font-semibold py-1">Department:</td><td class="py-1">${previewData.employee.department || 'N/A'}</td></tr>
                                     <tr class="border-b"><td class="font-semibold py-1">Designation:</td><td class="py-1">${previewData.employee.designation || 'N/A'}</td></tr>
+                                    <tr class="border-b"><td class="font-semibold py-1">PAN Number:</td><td class="py-1">${previewData.employee.pan_number || 'Not Available'}</td></tr>
                                 </table>
                             </div>
                             <div>
@@ -949,30 +977,59 @@ class SalarySlipGenerator {
         const formData = new FormData(document.getElementById('employeeForm'));
         const data = Object.fromEntries(formData.entries());
         
-        // Add salary components
+        // Add salary components with order preservation
         const earningsItems = document.querySelectorAll('#earningsContainer .draggable-item');
         const deductionsItems = document.querySelectorAll('#deductionsContainer .draggable-item');
         
-        earningsItems.forEach(item => {
+        // Collect earnings with order information
+        const earningsOrder = [];
+        earningsItems.forEach((item, index) => {
             const name = item.querySelector('.item-name').value;
             const amount = parseFloat(item.querySelector('.item-amount').value) || 0;
             const fieldName = this.getFieldName(name);
             data[fieldName] = amount;
+            earningsOrder.push({
+                field: fieldName,
+                name: name,
+                order: index
+            });
         });
         
-        deductionsItems.forEach(item => {
+        // Collect deductions with order information
+        const deductionsOrder = [];
+        deductionsItems.forEach((item, index) => {
             const name = item.querySelector('.item-name').value;
             const amount = parseFloat(item.querySelector('.item-amount').value) || 0;
             const fieldName = this.getFieldName(name);
             data[fieldName] = amount;
+            deductionsOrder.push({
+                field: fieldName,
+                name: name,
+                order: index
+            });
         });
+        
+        // Add order information to the data
+        data.earnings_order = earningsOrder;
+        data.deductions_order = deductionsOrder;
         
         // Add other required fields
-        data.user_id = document.getElementById('employeeSelect').value;
+        const select = document.getElementById('employeeSelect');
+        const selectedOption = select.options[select.selectedIndex];
+        
+        // Use actual user ID for the API call
+        data.user_id = selectedOption.dataset.userId;
+        
         data.pay_period_month = document.getElementById('payMonth').value;
         data.pay_period_year = document.getElementById('payYear').value;
         data.company_name = document.getElementById('companyName').value;
         data.company_address = document.getElementById('companyAddress').value;
+        
+        // Ensure PAN number is included in the data
+        const panInput = document.querySelector('input[name="pan_number"]');
+        if (panInput) {
+            data.pan_number = panInput.value;
+        }
         
         return data;
     }
@@ -985,6 +1042,12 @@ class SalarySlipGenerator {
         document.querySelectorAll('.item-amount').forEach(input => {
             input.value = 0;
         });
+        
+        // Clear PAN number field
+        const panInput = document.querySelector('input[name="pan_number"]');
+        if (panInput) {
+            panInput.value = '';
+        }
         
         this.updateCalculations();
     }

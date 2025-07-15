@@ -264,50 +264,76 @@ class GamificationSystem(commands.Cog):
                 points_to_next = points_per_level - (user_points.points % points_per_level)
                 level_badge = create_level_badge(level)
                 xp_bar = create_xp_bar(user_points.points, level)
+                current_xp = user_points.points % points_per_level
                 
                 embed = discord.Embed(
-                    title="🎮 Your Gaming Profile",
+                    title="",
+                    description="",
                     color=GAME_VISUALS['level_colors'][min(level-1, len(GAME_VISUALS['level_colors'])-1)]
                 )
-                embed.set_author(name=f"⚡ {interaction.user.name}", icon_url=interaction.user.display_avatar.url)
-                embed.set_thumbnail(url=interaction.user.display_avatar.url)
                 
-                # Points section with visual styling
-                embed.add_field(
-                    name="💰 Current Points", 
-                    value=f"```yaml\n{user_points.points:,} points```", 
-                    inline=True
-                )
+                # Gaming Profile Header - Full Width
+                profile_header = f"""
+**🎮 {interaction.user.name.upper()}'S GAMING PROFILE 🎮**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+⚡ **PLAYER STATS** ⚡
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  💰 **CURRENT POINTS:** `{user_points.points:,} points`
+┃  🏆 **CURRENT LEVEL:** `{level_badge} Level {level}`
+┃  🎯 **NEXT LEVEL:** `{points_to_next} points needed`
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+                """
                 
-                # Level section with badge
                 embed.add_field(
-                    name="🏆 Current Level", 
-                    value=f"```yaml\n{level_badge}\nLevel {level}```", 
-                    inline=True
-                )
-                
-                # Next level progress
-                embed.add_field(
-                    name="🎯 Next Level", 
-                    value=f"```yaml\n{points_to_next} points needed```", 
-                    inline=True
-                )
-                
-                # XP Progress bar
-                embed.add_field(
-                    name="📊 Level Progress", 
-                    value=f"```\n{xp_bar}```", 
+                    name="⚡ GAMING STATUS",
+                    value=profile_header,
                     inline=False
                 )
                 
-                # Add achievements based on level
-                if level >= 10:
-                    embed.add_field(name="🏆 Achievement", value="**Master Achiever** 🔥", inline=True)
-                elif level >= 5:
-                    embed.add_field(name="⭐ Achievement", value="**Rising Star** 🚀", inline=True)
+                # Progress Section - Full Width
+                progress_section = f"""
+**📈 LEVEL PROGRESS TO LEVEL {level + 1}:**
+{xp_bar}
+
+📊 **{current_xp}/{points_per_level} XP** • **{((current_xp/points_per_level)*100):.1f}%** complete
+                """
                 
+                embed.add_field(
+                    name="🎯 EXPERIENCE TRACKER",
+                    value=progress_section,
+                    inline=False
+                )
+                
+                # Achievement Section - Full Width
+                achievement_text = ""
+                if level >= 10:
+                    achievement_text = "🏆 **MASTER ACHIEVER** 🔥 • You've reached elite status!"
+                elif level >= 5:
+                    achievement_text = "⭐ **RISING STAR** 🚀 • Keep climbing to greatness!"
+                elif level >= 3:
+                    achievement_text = "🌟 **SKILLED PERFORMER** • You're making excellent progress!"
+                else:
+                    achievement_text = "🌱 **GROWING TALENT** • Your journey to excellence has begun!"
+                
+                achievement_section = f"""
+**🏅 CURRENT ACHIEVEMENT STATUS:**
+{achievement_text}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💪 **Keep going! You're {points_to_next} points away from leveling up!**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+                """
+                
+                embed.add_field(
+                    name="🏆 ACHIEVEMENTS & MOTIVATION",
+                    value=achievement_section,
+                    inline=False
+                )
+                
+                embed.set_thumbnail(url=interaction.user.display_avatar.url)
                 embed.set_image(url=GAME_VISUALS['points_gif'])
-                embed.set_footer(text=f"Keep going! You're {points_to_next} points away from leveling up! 💪")
             
             session.close()
             await interaction.response.send_message(embed=embed)
@@ -420,46 +446,73 @@ class GamificationSystem(commands.Cog):
             
             session.commit()
             
-            #award embed
+            #award embed - Full Width Design
             embed = discord.Embed(
-                title="✨ Points Awarded Successfully!",
-                description=f"**{user.name} has been rewarded!** 🎊",
+                title="",
+                description="",
                 color=GAME_VISUALS['level_colors'][min(new_level-1, len(GAME_VISUALS['level_colors'])-1)]
             )
             
-            embed.set_author(name=f"🎯 Admin Action by {interaction.user.name}", icon_url=interaction.user.display_avatar.url)
-            embed.set_thumbnail(url=user.display_avatar.url)
-            
-            # Points details with beautiful styling
-            embed.add_field(
-                name="🎁 Points Awarded", 
-                value=f"```yaml\n+{points:,} points```", 
-                inline=True
-            )
-            embed.add_field(
-                name="💰 New Total", 
-                value=f"```yaml\n{user_points.points:,} points```", 
-                inline=True
-            )
-            embed.add_field(
-                name="🏆 Current Level", 
-                value=f"```yaml\n{create_level_badge(new_level)}\nLevel {new_level}```", 
-                inline=True
-            )
+            # Hero Section - Full Width Header
+            hero_section = f"""
+**✨ POINTS AWARDED SUCCESSFULLY! ✨**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🎯 **{user.name}** has been rewarded by **{interaction.user.name}**!
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  **🎁 POINTS AWARDED:** `+{points:,} points`
+┃  **💰 NEW TOTAL:** `{user_points.points:,} points`  
+┃  **🏆 CURRENT LEVEL:** `{create_level_badge(new_level)} Level {new_level}`
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+            """
             
             embed.add_field(
-                name="📝 Reason", 
-                value=f"```\n{reason}```", 
+                name="🎊 REWARD SUMMARY",
+                value=hero_section,
                 inline=False
             )
             
-            # XP Progress bar
+            # Reason Section - Full Width
+            embed.add_field(
+                name="📝 REASON FOR AWARD",
+                value=f"```📋 {reason}```",
+                inline=False
+            )
+            
+            # XP Progress bar - Full Width with enhanced visual
             xp_bar = create_xp_bar(user_points.points, new_level)
+            points_per_level = self.settings.get('points_per_level', 100)
+            current_xp = user_points.points % points_per_level
+            points_to_next = points_per_level - current_xp
+            
+            progress_section = f"""
+**Level Progress to Next Level:**
+{xp_bar}
+
+📊 **{current_xp}/{points_per_level} XP** • **{points_to_next} points** until Level {new_level + 1}
+            """
+            
             embed.add_field(
-                name="📊 Level Progress", 
-                value=f"```\n{xp_bar}```", 
+                name="📈 EXPERIENCE PROGRESS",
+                value=progress_section,
                 inline=False
             )
+            
+            # Footer with achievement info
+            achievement_footer = f"""
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🌟 **Awarded by {interaction.user.name}** • Keep up the excellent work!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            """
+            
+            embed.add_field(
+                name="",
+                value=achievement_footer,
+                inline=False
+            )
+            
+            embed.set_thumbnail(url=user.display_avatar.url)
             
             # Add celebration GIF
             embed.set_image(url=GAME_VISUALS['levelup_gif'])

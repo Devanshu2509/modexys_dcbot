@@ -1,0 +1,95 @@
+<!-- Notification Dropdown -->
+<div class="relative notification-dropdown">
+  <button
+    id="notification-button"
+    class="p-2 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200 relative"
+    title="Notifications"
+    aria-expanded="false"
+    aria-haspopup="true"
+  >
+    <svg
+      class="w-5 h-5"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9zM13.73 21a2 2 0 01-3.46 0"
+      ></path>
+    </svg>
+    <!-- Notification Badge -->
+    {% set unread_count = get_unread_notification_count_template() %}
+    {% if unread_count > 0 %}
+    <span
+      id="notification-badge"
+      class="notification-badge absolute -top-1 -right-1 inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-semibold leading-none text-white bg-red-500 rounded-full min-w-[18px] h-[18px] border-2 border-white"
+    >
+      {{ unread_count if unread_count <= 99 else '99+' }}
+    </span>
+    {% else %}
+    <span
+      id="notification-badge"
+      class="notification-badge absolute -top-1 -right-1 hidden inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-semibold leading-none text-white bg-red-500 rounded-full min-w-[18px] h-[18px] border-2 border-white"
+    >
+      0
+    </span>
+    {% endif %}
+  </button>
+
+  <!-- Notification Dropdown -->
+  <div
+    id="notification-dropdown"
+    class="hidden absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-gray-200 z-50 max-h-96 flex flex-col"
+  >
+    <!-- Dropdown Header -->
+    <div class="px-4 py-3 bg-gray-50 border-b border-gray-200 flex-shrink-0">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-gray-900">
+          Notifications
+        </h3>
+        <div class="flex items-center space-x-2">
+          <button
+            id="mark-all-read-btn"
+            onclick="markAllNotificationsRead()"
+            class="hidden px-2 py-1 text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 font-medium rounded-md transition-colors"
+          >
+            Mark all read
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Notifications List -->
+    <div
+      id="notification-dropdown-list"
+      class="flex-1 overflow-y-auto min-h-0"
+    >
+      <div class="px-4 py-8 text-center">
+        <div class="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-2">
+          <svg class="w-4 h-4 text-gray-400 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"></circle>
+            <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" class="opacity-75"></path>
+          </svg>
+        </div>
+        <p class="text-sm text-gray-500">Loading notifications...</p>
+      </div>
+    </div>
+
+    <!-- Dropdown Footer - Always Visible -->
+    <div class="px-4 py-3 bg-gray-50 border-t border-gray-200 flex-shrink-0">
+      <a
+        href="{{ url_for('notifications') }}"
+        class="flex items-center justify-center space-x-2 text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors group"
+      >
+        <span>View All Notifications</span>
+        <svg class="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+        </svg>
+      </a>
+    </div>
+  </div>
+</div> 

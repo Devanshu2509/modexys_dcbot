@@ -1,0 +1,151 @@
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token() }}" />
+  <title>{% block title %}Motion Modexys - Employee Hub{% endblock %}</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Custom Tailwind Config -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: {
+              50: "#eff6ff",
+              100: "#dbeafe",
+              200: "#bfdbfe",
+              300: "#93c5fd",
+              400: "#60a5fa",
+              500: "#3b82f6",
+              600: "#2563eb",
+              700: "#1d4ed8",
+              800: "#1e40af",
+              900: "#1e3a8a",
+            },
+            brand: {
+              50: "#eff6ff",
+              100: "#dbeafe",
+              200: "#bfdbfe",
+              300: "#93c5fd",
+              400: "#60a5fa",
+              500: "#3b82f6",
+              600: "#2563eb",
+              700: "#1d4ed8",
+              800: "#1e40af",
+              900: "#1e3a8a",
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    .sidebar-shadow {
+      box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.1);
+    }
+
+    .gradient-card {
+      background: linear-gradient(135deg, #2563eb, #10b981);
+    }
+
+    .hover-scale {
+      transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+    }
+
+    .hover-scale:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    }
+
+    .nav-link {
+      transition: all 0.3s ease;
+    }
+
+    .nav-link:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+
+    .nav-link.active {
+      background-color: #2563eb;
+    }
+
+    /* Mobile sidebar animation */
+    .sidebar-transition {
+      transition: transform 0.3s ease-in-out;
+    }
+
+    .sidebar-hidden {
+      transform: translateX(-100%);
+    }
+
+    /* Dropdown animation */
+    .dropdown-enter {
+      opacity: 0;
+      transform: translateY(-10px);
+      transition: all 0.2s ease-out;
+    }
+
+    .dropdown-enter-active {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Mobile menu overlay */
+    .mobile-overlay {
+      background: rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(4px);
+    }
+
+    /* Mobile responsive table improvements */
+    .mobile-table-scroll {
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+    }
+
+    .mobile-table-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+
+    .mobile-table-scroll::-webkit-scrollbar-track {
+      background: #f1f1f1;
+      border-radius: 3px;
+    }
+
+    .mobile-table-scroll::-webkit-scrollbar-thumb {
+      background: #c1c1c1;
+      border-radius: 3px;
+    }
+
+    .mobile-table-scroll::-webkit-scrollbar-thumb:hover {
+      background: #a8a8a8;
+    }
+
+    /* Mobile-friendly cards */
+    .mobile-card {
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+    }
+
+    /* Mobile form improvements */
+    @media (max-width: 640px) {
+      .mobile-form-stack > * {
+        width: 100% !important;
+        margin-bottom: 0.75rem;
+      }
+      
+      .mobile-text-sm {
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+      }
+      
+      .mobile-hide {
+        display: none !important;
+      }
+      
+      .mobile-show {
+        display: block !important;
+      }
+    }
+  </style>
+</head> 

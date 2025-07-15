@@ -137,6 +137,38 @@ def create_sample_users():
     finally:
         session.close()
 
+def fix_discord_id_constraint():
+    """Fix existing empty discord_id values by converting them to NULL"""
+    print("\n🔧 Fixing existing discord_id constraint issues...")
+    
+    session = get_db_session()
+    try:
+        # Find all users with empty string discord_id
+        users_with_empty_discord_id = session.query(User).filter(
+            User.discord_id == ''
+        ).all()
+        
+        if users_with_empty_discord_id:
+            print(f"Found {len(users_with_empty_discord_id)} users with empty discord_id")
+            
+            for user in users_with_empty_discord_id:
+                print(f"  - Fixing user: {user.name} (ID: {user.id})")
+                user.discord_id = None
+            
+            session.commit()
+            print(f"✅ Fixed {len(users_with_empty_discord_id)} users with empty discord_id")
+        else:
+            print("✅ No discord_id issues found")
+        
+        return True
+        
+    except Exception as e:
+        session.rollback()
+        print(f"❌ Error fixing discord_id constraint: {e}")
+        return False
+    finally:
+        session.close()
+
 def setup_environment():
     """Setup environment file"""
     env_file = '.env'
@@ -170,6 +202,9 @@ def main():
         
         # Setup environment
         setup_environment()
+        
+        # Fix existing discord_id constraint issues
+        fix_discord_id_constraint()
         
         # Create admin user
         if not create_admin_user():

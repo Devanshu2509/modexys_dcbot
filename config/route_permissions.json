@@ -1,12 +1,20 @@
 {
   "route_permissions": {
-    
     "_comment_core_system": "=== CORE SYSTEM ===",
-    "dashboard": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
+    "dashboard": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
     "admin_panel": ["admin"],
     "user_management": ["admin", "hr"],
     "system_settings": ["admin"],
-    
+
     "_comment_employee_management": "=== EMPLOYEE MANAGEMENT ===",
     "employees": ["admin", "hr"],
     "employees.add": ["admin", "hr"],
@@ -15,53 +23,200 @@
     "employees.delete": ["admin"],
     "employees.export": ["admin", "hr"],
     "employees.check_id": ["admin", "hr"],
-    "employees.toggle_status": ["admin"],
+    "employees.toggle_status": ["admin", "hr"],
     "employees.change_role": ["admin"],
-    
+
+    "_comment_department_management": "=== DEPARTMENT MANAGEMENT ===",
+    "departments": ["admin", "hr", "management"],
+    "departments.add": ["admin", "hr"],
+    "departments.edit": ["admin", "hr"],
+    "departments.toggle": ["admin", "hr"],
+    "departments.view": ["admin", "hr", "management"],
+    "departments.employees": ["admin", "hr", "management"],
+
     "_comment_task_management": "=== TASK MANAGEMENT ===",
-    "tasks": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
+    "tasks": [
+      "admin",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
     "tasks.add": ["admin", "hr", "management"],
     "tasks.assign": ["admin", "hr", "management"],
     "tasks.delete": ["admin", "hr", "management"],
-    "tasks.api": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "tasks.update_status": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    
+    "tasks.api": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "tasks.update_status": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+
     "_comment_project_management": "=== PROJECT MANAGEMENT ===",
-    "projects": ["admin", "management", "developer", "designer", "tester", "content_writer", "employee"],
+    "projects": [
+      "admin",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
     "projects.add": ["admin", "management"],
     "projects.edit": ["admin", "management"],
     "projects.delete": ["admin", "management"],
-    "projects.view": ["admin", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "projects.api": ["admin", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "projects.members.view": ["admin", "management", "developer", "designer", "tester", "content_writer", "employee"],
+    "projects.view": [
+      "admin",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "projects.api": [
+      "admin",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "projects.members.view": [
+      "admin",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
     "projects.update_status": ["admin", "management"],
     "projects.add_member": ["admin", "management"],
     "projects.remove_member": ["admin", "management"],
     "projects.update_progress": ["admin", "management"],
     "projects.manage_members": ["admin", "management"],
-    
+
     "_comment_leave_management": "=== LEAVE MANAGEMENT ===",
-    "leaves": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "leaves.request": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
+    "leaves": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "leaves.request": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
     "leaves.approve": ["admin", "hr", "management"],
     "leaves.reject": ["admin", "hr", "management"],
     "leaves.delete": ["admin", "hr", "management"],
-    "leaves.view": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "leaves.cancel": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    
+    "leaves.view": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "leaves.cancel": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+
     "_comment_attendance_management": "=== ATTENDANCE MANAGEMENT ===",
-    "attendance": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
+    "attendance": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
     "attendance.manual": ["admin", "hr"],
-    "attendance.checkin": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "attendance.checkout": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "attendance.status": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    
+    "attendance.checkin": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "attendance.checkout": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "attendance.status": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+
     "_comment_payroll_salary": "=== PAYROLL & SALARY MANAGEMENT ===",
     "payroll": ["admin", "hr", "management"],
     "payroll.employee_details": ["admin", "hr", "management"],
     "payroll.save": ["admin", "hr", "management"],
     "payroll.update_status": ["admin", "hr", "management"],
-    "salary_slip": ["admin", "hr", "management"],
+    "salary_slip": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
     "salary_slip.generator": ["admin", "hr"],
     "salary_slip.generate": ["admin", "hr"],
     "salary_slip.employee_details": ["admin", "hr", "management"],
@@ -69,37 +224,136 @@
     "salary_slip.save_template": ["admin", "hr", "management"],
     "salary_slip.save_details": ["admin", "hr", "management"],
     "salary_slip.preview": ["admin", "hr"],
-    "salary_slip.view": ["admin", "hr", "management"],
-    "salary_slip.pdf": ["admin", "hr", "management"],
+    "salary_slip.view": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "salary_slip.pdf": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
     "salary_slip.access": ["admin", "hr", "management"],
-    
+
     "_comment_rewards_system": "=== REWARDS SYSTEM ===",
-    "rewards": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
+    "rewards": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
     "rewards.add": ["admin", "hr"],
     "rewards.edit": ["admin", "hr"],
     "rewards.delete": ["admin", "hr"],
     "rewards.toggle": ["admin", "hr"],
     "rewards.settings": ["admin", "hr"],
     "rewards.analytics": ["admin", "hr"],
-    "rewards.redeem": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    
+    "rewards.redeem": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+
     "_comment_social_activities": "=== SOCIAL ACTIVITIES ===",
     "social_activities": ["admin", "hr"],
     "social_activities.update": ["admin", "hr"],
     "social_activities.toggle": ["admin", "hr"],
     "social_activities.view_stats": ["admin", "hr", "management"],
-    "social_activities.leaderboard": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    
+    "social_activities.leaderboard": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+
     "_comment_notifications": "=== NOTIFICATIONS ===",
-    "notifications": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "notifications.api": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "notifications.read": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "notifications.dismiss": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "notifications.mark_all_read": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "notifications.unread_count": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    
+    "notifications": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "notifications.api": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "notifications.read": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "notifications.dismiss": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "notifications.mark_all_read": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "notifications.unread_count": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+
     "_comment_recruitment": "=== RECRUITMENT ===",
-    "recruitment": ["admin", "hr"],
+    "recruitment": ["admin", "hr", "management"],
     "recruitment.add": ["admin", "hr"],
     "recruitment.manage": ["admin", "hr"],
     "recruitment.opening.add": ["admin", "hr"],
@@ -112,16 +366,48 @@
     "recruitment.application.delete": ["admin", "hr"],
     "recruitment.application.add_feedback": ["admin", "hr"],
     "recruitment.interview.schedule": ["admin", "hr"],
-    
+
     "_comment_bug_reporting": "=== BUG REPORTING ===",
-    "bugs": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer"],
-    "bugs.report": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer"],
-    "bugs.view": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer"],
-    "bugs.assign": ["admin", "hr", "management", "developer"],
-    "bugs.manage": ["admin", "hr", "management", "developer"],
-    "bugs.status.update": ["admin", "hr", "management", "developer"],
-    "bugs.comment": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer"],
-    
+    "bugs": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer"
+    ],
+    "bugs.report": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer"
+    ],
+    "bugs.view": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer"
+    ],
+    "bugs.assign": ["admin", "hr", "management", "developer", "tester"],
+    "bugs.manage": ["admin", "hr", "management", "developer", "tester"],
+    "bugs.status.update": ["admin", "hr", "management", "developer", "tester"],
+    "bugs.comment": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer"
+    ],
+
     "_comment_audit_logs": "=== AUDIT & LOGS ===",
     "audit_logs": ["admin"],
     "audit_logs.details": ["admin"],
@@ -129,21 +415,44 @@
     "audit_logs.cleanup": ["admin"],
     "audit_logs.stats": ["admin"]
   },
-  
+
   "permission_groups": {
-    "all_users": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"],
-    "staff": ["admin", "hr", "management", "developer", "designer", "tester", "content_writer"],
+    "all_users": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer",
+      "employee"
+    ],
+    "staff": [
+      "admin",
+      "hr",
+      "management",
+      "developer",
+      "designer",
+      "tester",
+      "content_writer"
+    ],
     "management_team": ["admin", "hr", "management"],
     "admin_only": ["admin"],
     "hr_team": ["admin", "hr"],
-    "technical_team": ["admin", "management", "developer", "designer", "tester"],
+    "technical_team": [
+      "admin",
+      "management",
+      "developer",
+      "designer",
+      "tester"
+    ],
     "content_team": ["admin", "management", "content_writer", "designer"]
   },
-  
+
   "config_info": {
     "last_updated": "2025-01-07",
     "version": "1.1",
     "description": "Centralized route permissions configuration for Discord Bot HR Portal - Reorganized and cleaned up",
     "changes": "Removed duplicates, grouped related routes together, added section comments"
   }
-} 
+}

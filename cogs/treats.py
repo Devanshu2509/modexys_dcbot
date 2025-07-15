@@ -263,6 +263,10 @@ class Treats(commands.Cog):
             # Get activity details for display
             activity = session.query(SocialActivity).filter_by(name=activity_name).first()
             
+            if not activity:
+                await interaction.response.send_message("❌ Activity not found. Please try again!", ephemeral=True)
+                return
+            
             # Get sender's remaining points
             sender_points = session.query(UserPoints).filter_by(user_id=sender_id).first()
             remaining_points = sender_points.points if sender_points else 0
@@ -271,29 +275,44 @@ class Treats(commands.Cog):
             response_message = random.choice(custom_responses)
             gif_url = random.choice(gifs)
             
-            # Create embed for channel
+            # Create embed for channel - Full Width Design
             embed = discord.Embed(
-                title=f"{activity.emoji} {activity.display_name} Sent!",
-                description=f"**{interaction.user.display_name}** sent {activity.display_name.lower()} to **{recipient.display_name}**!",
+                title="",
+                description="",
                 color=discord.Color.green()
             )
             
+            # Hero Section - Full Width Header
+            hero_section = f"""
+**{activity.emoji} {activity.display_name.upper()} DELIVERED! {activity.emoji}**
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+💝 **{interaction.user.display_name}** sent {activity.display_name.lower()} to **{recipient.display_name}**!
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  💌 **MESSAGE:** {response_message}
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+💰 **Points Used:** `{activity.points_cost} points` • **Remaining:** `{remaining_points} points`
+            """
+            
             embed.add_field(
-                name="💌 Message:",
-                value=response_message,
+                name="🎊 SOCIAL ACTIVITY",
+                value=hero_section,
                 inline=False
             )
             
-            embed.add_field(
-                name="💰 Points Used:",
-                value=f"{activity.points_cost} points",
-                inline=True
-            )
+            # Footer with encouragement
+            footer_section = f"""
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✨ **{activity.description}** • Spread the joy! Use `/give_*` commands to send more treats!
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            """
             
             embed.add_field(
-                name="💳 Remaining Points:",
-                value=f"{remaining_points} points",
-                inline=True
+                name="",
+                value=footer_section,
+                inline=False
             )
             
             embed.set_image(url=gif_url)
@@ -359,11 +378,11 @@ class Treats(commands.Cog):
             )
             
             if points_cost > 0:
-            dm_embed.add_field(
-                    name="💰 Points Spent:",
-                    value=f"{points_cost} points",
-                inline=True
-            )
+                dm_embed.add_field(
+                        name="💰 Points Spent:",
+                        value=f"{points_cost} points",
+                    inline=True
+                )
             
             dm_embed.add_field(
                 name="💝 Spread the Love:",
@@ -637,7 +656,7 @@ class Treats(commands.Cog):
             try:
                 await interaction.followup.send("❌ Failed to deliver joke. Try again!")
             except:
-            await interaction.response.send_message("❌ Failed to deliver joke. Try again!", ephemeral=True)
+                await interaction.response.send_message("❌ Failed to deliver joke. Try again!", ephemeral=True)
 
     @app_commands.command(name="cheer_up", description="Send some cheer to brighten someone's day!")
     @app_commands.describe(user="The person you want to cheer up")

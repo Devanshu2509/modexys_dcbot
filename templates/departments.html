@@ -1,0 +1,547 @@
+{% extends "base.html" %}
+
+{% block title %}Department Management{% endblock %}
+
+{% block content %}
+<div class="px-4 sm:px-6 lg:px-8">
+    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center pt-3 pb-2 mb-3 border-b border-gray-200 space-y-4 sm:space-y-0">
+        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
+            <span class="hidden sm:inline">Department Management</span>
+            <span class="sm:hidden">Departments</span>
+        </h1>
+        <button onclick="openAddDepartmentModal()" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center justify-center space-x-2 transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+            </svg>
+            <span class="hidden sm:inline">Add Department</span>
+            <span class="sm:hidden">Add</span>
+        </button>
+    </div>
+
+    <!-- Department Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 mb-6">
+        {% for dept in departments %}
+        <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6 hover:shadow-md transition-shadow">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center space-x-3">
+                    <div class="w-3 h-3 rounded-full" style="background-color: {{ dept.color }};"></div>
+                    <h3 class="text-lg font-semibold text-gray-900">{{ dept.name }}</h3>
+                </div>
+                <div class="relative">
+                    <button onclick="toggleDropdown('dropdown-{{ dept.id }}')" class="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"/>
+                        </svg>
+                    </button>
+                    <div id="dropdown-{{ dept.id }}" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 z-50">
+                        <div class="py-1">
+                            <button onclick="viewDepartmentEmployees({{ dept.id }}, '{{ dept.name }}')" class="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center space-x-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
+                                </svg>
+                                <span>View Employees</span>
+                            </button>
+                            <button onclick="openEditDepartmentModal(this)" data-dept-id="{{ dept.id }}" data-dept-name="{{ dept.name }}" data-dept-description="{{ dept.description or '' }}" data-dept-color="{{ dept.color }}" class="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center space-x-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                </svg>
+                                <span>Edit Department</span>
+                            </button>
+                            <button onclick="toggleDepartment({{ dept.id }})" class="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center space-x-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{% if dept.is_active %}M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z{% else %}M14.828 14.828a4 4 0 01-5.656 0M9 10h1m4 0h1m-6 4h1m4 0h1m-6 4h1m4 0h1m-1-10V9a4 4 0 118 0v1M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z{% endif %}"/>
+                                </svg>
+                                <span>{% if dept.is_active %}Deactivate{% else %}Activate{% endif %}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mb-4">
+                <p class="text-3xl font-bold text-gray-900">{{ dept.employee_count }}</p>
+                <p class="text-sm text-gray-500">
+                    {{ 'employee' if dept.employee_count == 1 else 'employees' }}
+                </p>
+            </div>
+            
+            {% if dept.description %}
+            <p class="text-sm text-gray-600 mb-3">{{ dept.description[:60] }}{% if dept.description|length > 60 %}...{% endif %}</p>
+            {% endif %}
+            
+            <div class="flex items-center justify-between">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {% if dept.is_active %}bg-green-100 text-green-800{% else %}bg-gray-100 text-gray-800{% endif %}">
+                    {% if dept.is_active %}Active{% else %}Inactive{% endif %}
+                </span>
+                <span class="text-xs text-gray-500">
+                    {{ dept.created_at.strftime('%b %d, %Y') if dept.created_at else 'N/A' }}
+                </span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Department Overview Table -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h3 class="text-lg font-semibold text-gray-900">Department Overview</h3>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Department</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Employees</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    {% for dept in departments %}
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-3 h-3 rounded-full" style="background-color: {{ dept.color }};"></div>
+                                <span class="text-sm font-medium text-gray-900">{{ dept.name }}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <p class="text-sm text-gray-600">{{ dept.description or 'No description' }}</p>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="text-sm font-medium text-gray-900">{{ dept.employee_count }}</span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {% if dept.is_active %}bg-green-100 text-green-800{% else %}bg-gray-100 text-gray-800{% endif %}">
+                                {% if dept.is_active %}Active{% else %}Inactive{% endif %}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {{ dept.created_at.strftime('%Y-%m-%d') if dept.created_at else 'N/A' }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <div class="flex space-x-2">
+                                <button onclick="viewDepartmentEmployees({{ dept.id }}, '{{ dept.name }}')" class="text-blue-600 hover:text-blue-800 p-1 rounded transition-colors">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
+                                    </svg>
+                                </button>
+                                <button onclick="openEditDepartmentModal(this)" data-dept-id="{{ dept.id }}" data-dept-name="{{ dept.name }}" data-dept-description="{{ dept.description or '' }}" data-dept-color="{{ dept.color }}" class="text-gray-600 hover:text-gray-800 p-1 rounded transition-colors">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                    </svg>
+                                </button>
+                                <button onclick="toggleDepartment({{ dept.id }})" class="{% if dept.is_active %}text-orange-600 hover:text-orange-800{% else %}text-green-600 hover:text-green-800{% endif %} p-1 rounded transition-colors">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{% if dept.is_active %}M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z{% else %}M14.828 14.828a4 4 0 01-5.656 0M9 10h1m4 0h1m-6 4h1m4 0h1m-6 4h1m4 0h1m-1-10V9a4 4 0 118 0v1M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z{% endif %}"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Department Modal -->
+<div id="addDepartmentModal" class="fixed inset-0 z-50 overflow-y-auto hidden" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+    <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true"></div>
+        <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+        
+        <div class="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
+            <div class="sm:flex sm:items-start">
+                <div class="w-full mt-3 sm:mt-0 sm:text-left">
+                    <h3 class="text-lg leading-6 font-semibold text-gray-900 mb-4" id="modal-title">Add New Department</h3>
+                    
+                    <form id="addDepartmentForm">
+                        <div class="mb-4">
+                            <label for="departmentName" class="block text-sm font-medium text-gray-700 mb-1">Department Name *</label>
+                            <input type="text" id="departmentName" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                        
+                        <div class="mb-4">
+                            <label for="departmentDescription" class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                            <textarea id="departmentDescription" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"></textarea>
+                        </div>
+                        
+                        <div class="mb-6">
+                            <label for="departmentColor" class="block text-sm font-medium text-gray-700 mb-1">Color</label>
+                            <input type="color" id="departmentColor" value="#0066cc" class="w-full h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                    </form>
+                </div>
+            </div>
+            
+            <div class="mt-5 sm:mt-4 sm:flex sm:flex-row-reverse">
+                <button type="button" onclick="submitAddDepartment()" class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:ml-3 sm:w-auto sm:text-sm transition-colors">
+                    Add Department
+                </button>
+                <button type="button" onclick="closeAddDepartmentModal()" class="mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:w-auto sm:text-sm transition-colors">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Department Modal -->
+<div id="editDepartmentModal" class="fixed inset-0 z-50 overflow-y-auto hidden" aria-labelledby="edit-modal-title" role="dialog" aria-modal="true">
+    <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true"></div>
+        <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+        
+        <div class="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
+            <div class="sm:flex sm:items-start">
+                <div class="w-full mt-3 sm:mt-0 sm:text-left">
+                    <h3 class="text-lg leading-6 font-semibold text-gray-900 mb-4" id="edit-modal-title">Edit Department</h3>
+                    
+                    <form id="editDepartmentForm">
+                        <input type="hidden" id="editDepartmentId" />
+                        
+                        <div class="mb-4">
+                            <label for="editDepartmentName" class="block text-sm font-medium text-gray-700 mb-1">Department Name *</label>
+                            <input type="text" id="editDepartmentName" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                        
+                        <div class="mb-4">
+                            <label for="editDepartmentDescription" class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                            <textarea id="editDepartmentDescription" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"></textarea>
+                        </div>
+                        
+                        <div class="mb-6">
+                            <label for="editDepartmentColor" class="block text-sm font-medium text-gray-700 mb-1">Color</label>
+                            <input type="color" id="editDepartmentColor" value="#0066cc" class="w-full h-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                    </form>
+                </div>
+            </div>
+            
+            <div class="mt-5 sm:mt-4 sm:flex sm:flex-row-reverse">
+                <button type="button" onclick="submitEditDepartment()" class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:ml-3 sm:w-auto sm:text-sm transition-colors">
+                    Update Department
+                </button>
+                <button type="button" onclick="closeEditDepartmentModal()" class="mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:w-auto sm:text-sm transition-colors">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Department Employees Modal -->
+<div id="departmentEmployeesModal" class="fixed inset-0 z-50 overflow-y-auto hidden" aria-labelledby="employees-modal-title" role="dialog" aria-modal="true">
+    <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true"></div>
+        <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+        
+        <div class="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full sm:p-6">
+            <div class="sm:flex sm:items-start">
+                <div class="w-full mt-3 sm:mt-0 sm:text-left">
+                    <h3 class="text-lg leading-6 font-semibold text-gray-900 mb-4" id="employees-modal-title">Department Employees</h3>
+                    
+                    <div id="departmentEmployeesList" class="mt-4">
+                        <div class="flex items-center justify-center py-8">
+                            <svg class="animate-spin h-8 w-8 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span class="ml-2 text-gray-600">Loading...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-5 sm:mt-4 sm:flex sm:flex-row-reverse">
+                <button type="button" onclick="closeDepartmentEmployeesModal()" class="w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:w-auto sm:text-sm transition-colors">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Modal management
+function openAddDepartmentModal() {
+    document.getElementById('addDepartmentModal').classList.remove('hidden');
+}
+
+function closeAddDepartmentModal() {
+    document.getElementById('addDepartmentModal').classList.add('hidden');
+    document.getElementById('addDepartmentForm').reset();
+}
+
+function openEditDepartmentModal(button) {
+    const deptId = button.getAttribute('data-dept-id');
+    const deptName = button.getAttribute('data-dept-name');
+    const deptDescription = button.getAttribute('data-dept-description');
+    const deptColor = button.getAttribute('data-dept-color');
+    
+    document.getElementById('editDepartmentId').value = deptId;
+    document.getElementById('editDepartmentName').value = deptName;
+    document.getElementById('editDepartmentDescription').value = deptDescription;
+    document.getElementById('editDepartmentColor').value = deptColor;
+    
+    document.getElementById('editDepartmentModal').classList.remove('hidden');
+}
+
+function closeEditDepartmentModal() {
+    document.getElementById('editDepartmentModal').classList.add('hidden');
+    document.getElementById('editDepartmentForm').reset();
+}
+
+function closeDepartmentEmployeesModal() {
+    document.getElementById('departmentEmployeesModal').classList.add('hidden');
+}
+
+// Dropdown management
+function toggleDropdown(dropdownId) {
+    const dropdown = document.getElementById(dropdownId);
+    const allDropdowns = document.querySelectorAll('[id^="dropdown-"]');
+    
+    // Close all other dropdowns
+    allDropdowns.forEach(d => {
+        if (d.id !== dropdownId) {
+            d.classList.add('hidden');
+        }
+    });
+    
+    // Toggle current dropdown
+    dropdown.classList.toggle('hidden');
+}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', function(event) {
+    const dropdowns = document.querySelectorAll('[id^="dropdown-"]');
+    dropdowns.forEach(dropdown => {
+        const button = dropdown.previousElementSibling;
+        if (!button.contains(event.target) && !dropdown.contains(event.target)) {
+            dropdown.classList.add('hidden');
+        }
+    });
+});
+
+// Add Department
+function submitAddDepartment() {
+    const name = document.getElementById('departmentName').value;
+    const description = document.getElementById('departmentDescription').value;
+    const color = document.getElementById('departmentColor').value;
+    
+    if (!name.trim()) {
+        alert('Department name is required');
+        return;
+    }
+    
+    fetch('/api/departments', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token() }}'
+        },
+        body: JSON.stringify({
+            name: name,
+            description: description,
+            color: color
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast('Department added successfully! 🎉', 'success');
+            closeAddDepartmentModal();
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showToast('Error: ' + data.error, 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showToast('Error adding department', 'error');
+    });
+}
+
+// Edit Department
+function submitEditDepartment() {
+    const deptId = document.getElementById('editDepartmentId').value;
+    const name = document.getElementById('editDepartmentName').value;
+    const description = document.getElementById('editDepartmentDescription').value;
+    const color = document.getElementById('editDepartmentColor').value;
+    
+    if (!name.trim()) {
+        alert('Department name is required');
+        return;
+    }
+    
+    fetch(`/api/departments/${deptId}`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token() }}'
+        },
+        body: JSON.stringify({
+            name: name,
+            description: description,
+            color: color
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast('Department updated successfully! ✅', 'success');
+            closeEditDepartmentModal();
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showToast('Error: ' + data.error, 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showToast('Error updating department', 'error');
+    });
+}
+
+// Toggle Department Status
+function toggleDepartment(deptId) {
+    if (!confirm('Are you sure you want to change the department status?')) {
+        return;
+    }
+    
+    fetch(`/api/departments/${deptId}/toggle`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token() }}'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast(data.message || 'Department status updated successfully! ✅', 'success');
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showToast('Error: ' + data.error, 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showToast('Error toggling department status', 'error');
+    });
+}
+
+// View Department Employees
+function viewDepartmentEmployees(deptId, deptName) {
+    document.getElementById('employees-modal-title').textContent = `${deptName} - Employees`;
+    document.getElementById('departmentEmployeesList').innerHTML = `
+        <div class="flex items-center justify-center py-8">
+            <svg class="animate-spin h-8 w-8 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span class="ml-2 text-gray-600">Loading...</span>
+        </div>
+    `;
+    
+    document.getElementById('departmentEmployeesModal').classList.remove('hidden');
+    
+    fetch(`/api/departments/${deptId}/employees`)
+    .then(response => response.json())
+    .then(data => {
+        if (data.employees) {
+            let html = '';
+            if (data.employees.length === 0) {
+                html = `
+                    <div class="text-center py-8">
+                        <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
+                        </svg>
+                        <p class="mt-2 text-sm text-gray-500">No employees in this department</p>
+                    </div>
+                `;
+            } else {
+                html = `
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Designation</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Join Date</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                `;
+                data.employees.forEach(emp => {
+                    html += `
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${emp.employee_id || 'N/A'}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${emp.name}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${emp.email}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${emp.designation || 'N/A'}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${emp.join_date || 'N/A'}</td>
+                        </tr>
+                    `;
+                });
+                html += '</tbody></table></div>';
+            }
+            document.getElementById('departmentEmployeesList').innerHTML = html;
+        } else {
+            document.getElementById('departmentEmployeesList').innerHTML = `
+                <div class="text-center py-8">
+                    <div class="bg-red-50 border border-red-200 rounded-lg p-4">
+                        <p class="text-red-600">Error loading employees</p>
+                    </div>
+                </div>
+            `;
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        document.getElementById('departmentEmployeesList').innerHTML = `
+            <div class="text-center py-8">
+                <div class="bg-red-50 border border-red-200 rounded-lg p-4">
+                    <p class="text-red-600">Error loading employees</p>
+                </div>
+            </div>
+                 `;
+     });
+}
+
+// Toast notification function
+function showToast(message, type = 'info') {
+    const toast = document.createElement('div');
+    toast.className = `fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg transition-all duration-300 transform translate-x-full`;
+    
+    if (type === 'success') {
+        toast.className += ' bg-green-500 text-white';
+    } else if (type === 'error') {
+        toast.className += ' bg-red-500 text-white';
+    } else {
+        toast.className += ' bg-blue-500 text-white';
+    }
+    
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    
+    // Slide in
+    setTimeout(() => {
+        toast.classList.remove('translate-x-full');
+    }, 100);
+    
+    // Slide out and remove
+    setTimeout(() => {
+        toast.classList.add('translate-x-full');
+        setTimeout(() => {
+            document.body.removeChild(toast);
+        }, 300);
+    }, 3000);
+}
+</script>
+{% endblock %} 

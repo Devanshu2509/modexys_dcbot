@@ -448,10 +448,13 @@
 <script>
 function redeemReward(rewardId) {
     if (confirm('Are you sure you want to redeem this reward?')) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+        
         fetch(`/api/rewards/${rewardId}/redeem`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
             }
         })
         .then(response => response.json())

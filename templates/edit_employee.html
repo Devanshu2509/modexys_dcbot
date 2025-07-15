@@ -69,7 +69,7 @@
             </nav>
         </div>
         
-        <form method="POST" class="px-6 py-6">
+        <form method="POST" class="px-6 py-6" novalidate>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
             <!-- Basic Information Tab -->
             <div id="basic-tab" class="tab-content">
@@ -218,7 +218,7 @@
                         {{ text_field('aadhar_number', 'Aadhar Number', employee.aadhar_number or '', '1234 5678 9012') }}
                         {{ text_field('pan_number', 'PAN Number', employee.pan_number or '', 'ABCDE1234F') }}
                         {{ text_field('passport_number', 'Passport Number', employee.passport_number or '', 'A1234567 (optional)') }}
-                        {{ text_field('driving_license_number', 'Driving License', employee.driving_license_number or '', 'DL123456789 (optional)') }}
+        
                         {{ text_field('voter_id_number', 'Voter ID', employee.voter_id_number or '', 'ABC1234567 (optional)') }}
                     </div>
                 </div>
@@ -287,6 +287,16 @@
                     {{ number_field('graduation_year', 'Graduation Year', employee.graduation_year or '', 'e.g., 2020', min='1950', max='2030') }}
                     {{ text_field('specialization', 'Field of Study', employee.specialization or '', 'e.g., Computer Science, MBA') }}
                     {{ number_field('previous_experience_years', 'Previous Experience (Years)', employee.previous_experience_years or '', 'Years of experience before joining', min='0', step='0.5') }}
+                    {{ text_field('previous_organisation', 'Previous Organisation', employee.previous_organisation or '', 'Name of previous employer (optional)') }}
+                    
+                    {{ select_field('background_verification_status', 'Background Verification Status', [
+                        {'value': '', 'text': 'Not specified'},
+                        {'value': 'Pending', 'text': 'Pending'},
+                        {'value': 'In Progress', 'text': 'In Progress'},
+                        {'value': 'Completed', 'text': 'Completed'},
+                        {'value': 'Failed', 'text': 'Failed'},
+                        {'value': 'Not Required', 'text': 'Not Required'}
+                    ], employee.background_verification_status or '') }}
                     
                     <div class="space-y-1">
                         <label class="block text-sm font-medium text-gray-700">Skills</label>
@@ -302,10 +312,10 @@
                 </div>
             </div>
             
-            <!-- Admin Status Control -->
-            {% if current_user.role == 'admin' %}
+            <!-- Admin/HR Status Control -->
+            {% if current_user.role in ['admin', 'hr'] %}
             <div class="mt-8 p-4 bg-red-50 rounded-lg border border-red-200">
-                <h4 class="text-md font-medium text-red-900 mb-3">Admin Controls</h4>
+                <h4 class="text-md font-medium text-red-900 mb-3">{{ 'Admin' if current_user.role == 'admin' else 'HR' }} Controls</h4>
                 <div class="flex items-center">
                     <input type="checkbox" name="is_active" id="isActive" class="rounded border-gray-300 text-red-600 focus:ring-red-500" {{ 'checked' if employee.is_active else '' }}>
                     <label for="isActive" class="ml-2 text-sm text-red-700">Employee is active</label>
@@ -364,38 +374,87 @@ document.getElementById('sameAsCurrentAddress').addEventListener('change', funct
 
 // Form validation and submission
 document.querySelector('form').addEventListener('submit', function(e) {
+    // Always prevent default to handle validation manually
+    e.preventDefault();
+    
     console.log('Form submission attempted');
     
+    // Check if any tabs are hidden that contain required fields
     const requiredFields = this.querySelectorAll('[required]');
     let isValid = true;
     let missingFields = [];
+    let firstInvalidField = null;
     
+    // First, make sure all tabs are accessible for validation
+    document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('hidden');
+    });
+    
+    // Now validate all required fields
     requiredFields.forEach(field => {
-        if (!field.value.trim()) {
+        const isFieldEmpty = !field.value || !field.value.trim();
+        console.log(`Checking field ${field.name}: value="${field.value}", empty=${isFieldEmpty}`);
+        
+        if (isFieldEmpty) {
             field.classList.add('border-red-500');
             missingFields.push(field.name || field.id);
             isValid = false;
+            if (!firstInvalidField) {
+                firstInvalidField = field;
+            }
         } else {
             field.classList.remove('border-red-500');
         }
     });
     
     if (!isValid) {
-        e.preventDefault();
         console.log('Form validation failed. Missing fields:', missingFields);
-        alert('Please fill in all required fields: ' + missingFields.join(', '));
+        console.log('First invalid field:', firstInvalidField);
+        
         // Switch to the first tab with errors
-        const firstErrorField = this.querySelector('[required].border-red-500');
-        if (firstErrorField) {
-            const tabContent = firstErrorField.closest('.tab-content');
+        if (firstInvalidField) {
+            const tabContent = firstInvalidField.closest('.tab-content');
+            console.log('Tab content for invalid field:', tabContent);
+            
             if (tabContent) {
                 const tabId = tabContent.id.replace('-tab', '');
-                document.querySelector(`[data-tab="${tabId}"]`).click();
+                console.log('Switching to tab:', tabId);
+                
+                // Hide all tabs first
+                document.querySelectorAll('.tab-content').forEach(content => {
+                    content.classList.add('hidden');
+                });
+                
+                // Show the tab with the error
+                tabContent.classList.remove('hidden');
+                
+                // Update tab button states
+                document.querySelectorAll('.tab-button').forEach(btn => {
+                    btn.classList.remove('border-blue-500', 'text-blue-600');
+                    btn.classList.add('border-transparent', 'text-gray-500');
+                });
+                
+                const activeTabButton = document.querySelector(`[data-tab="${tabId}"]`);
+                if (activeTabButton) {
+                    activeTabButton.classList.remove('border-transparent', 'text-gray-500');
+                    activeTabButton.classList.add('border-blue-500', 'text-blue-600');
+            }
+                
+                // Focus on the invalid field after tab switch
+                setTimeout(() => {
+                    console.log('Attempting to focus on:', firstInvalidField);
+                    firstInvalidField.focus();
+                    firstInvalidField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 150);
             }
         }
+        
+        // Show error message
+        alert('Please fill in all required fields: ' + missingFields.join(', '));
         return false;
     }
     
+    // Form validation passed, submit the form
     console.log('Form validation passed, submitting form');
     
     // Add loading state to submit button
@@ -404,13 +463,8 @@ document.querySelector('form').addEventListener('submit', function(e) {
     submitBtn.textContent = 'Updating...';
     submitBtn.disabled = true;
     
-    // Restore button state after a delay if form doesn't redirect
-    setTimeout(() => {
-        if (submitBtn) {
-            submitBtn.textContent = originalText;
-            submitBtn.disabled = false;
-        }
-    }, 5000);
+    // Submit the form
+    this.submit();
 });
 
 // Email validation

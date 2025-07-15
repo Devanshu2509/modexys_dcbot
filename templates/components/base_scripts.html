@@ -1,0 +1,430 @@
+<!-- JavaScript -->
+<script>
+  // Improved dropdown functionality
+  document.addEventListener("DOMContentLoaded", function () {
+    const userMenuButton = document.getElementById("user-menu-button");
+    const userDropdown = document.getElementById("user-dropdown");
+    const dropdownArrow = document.getElementById("dropdown-arrow");
+    const mobileMenuToggle = document.getElementById("mobile-menu-toggle");
+    const sidebar = document.getElementById("sidebar");
+    const sidebarClose = document.getElementById("sidebar-close");
+    const mobileOverlay = document.getElementById("mobile-overlay");
+
+    // User dropdown functionality
+    if (userMenuButton && userDropdown) {
+      userMenuButton.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const isHidden = userDropdown.classList.contains("hidden");
+
+        if (isHidden) {
+          userDropdown.classList.remove("hidden");
+          userDropdown.classList.add("dropdown-enter-active");
+          dropdownArrow.style.transform = "rotate(180deg)";
+          userMenuButton.setAttribute("aria-expanded", "true");
+        } else {
+          userDropdown.classList.add("hidden");
+          userDropdown.classList.remove("dropdown-enter-active");
+          dropdownArrow.style.transform = "rotate(0deg)";
+          userMenuButton.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      // Close dropdown when clicking outside
+      document.addEventListener("click", function (event) {
+        if (
+          !userMenuButton.contains(event.target) &&
+          !userDropdown.contains(event.target)
+        ) {
+          userDropdown.classList.add("hidden");
+          userDropdown.classList.remove("dropdown-enter-active");
+          dropdownArrow.style.transform = "rotate(0deg)";
+          userMenuButton.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      // Prevent dropdown from closing when clicking inside it
+      userDropdown.addEventListener("click", function (e) {
+        e.stopPropagation();
+      });
+    }
+
+    // Mobile sidebar functionality
+    function openSidebar() {
+      sidebar.classList.remove("sidebar-hidden");
+      mobileOverlay.classList.remove("hidden");
+      document.body.classList.add("overflow-hidden");
+    }
+
+    function closeSidebar() {
+      sidebar.classList.add("sidebar-hidden");
+      mobileOverlay.classList.add("hidden");
+      document.body.classList.remove("overflow-hidden");
+    }
+
+    if (mobileMenuToggle) {
+      mobileMenuToggle.addEventListener("click", openSidebar);
+    }
+
+    if (sidebarClose) {
+      sidebarClose.addEventListener("click", closeSidebar);
+    }
+
+    if (mobileOverlay) {
+      mobileOverlay.addEventListener("click", closeSidebar);
+    }
+
+    // Close mobile menu on escape key
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        closeSidebar();
+        // Also close user dropdown
+        if (userDropdown && !userDropdown.classList.contains("hidden")) {
+          userDropdown.classList.add("hidden");
+          userDropdown.classList.remove("dropdown-enter-active");
+          dropdownArrow.style.transform = "rotate(0deg)";
+          userMenuButton.setAttribute("aria-expanded", "false");
+        }
+      }
+    });
+
+    // Active nav link highlighting
+    const currentPath = window.location.pathname;
+    const navLinks = document.querySelectorAll(".nav-link");
+    navLinks.forEach((link) => {
+      if (link.getAttribute("href") === currentPath) {
+        link.classList.add("active");
+        link.style.backgroundColor = "#2D3E7A";
+      }
+    });
+
+    // Auto-hide alerts after 8 seconds
+    setTimeout(function () {
+      const alerts = document.querySelectorAll(".alert");
+      alerts.forEach(function (alert) {
+        alert.style.opacity = "0";
+        alert.style.transition = "opacity 0.5s ease-out";
+        setTimeout(() => alert.remove(), 500);
+      });
+    }, 8000);
+
+    // Notification dropdown functionality
+    const notificationButton = document.getElementById(
+      "notification-button"
+    );
+    const notificationDropdown = document.getElementById(
+      "notification-dropdown"
+    );
+    const notificationBadge = document.getElementById("notification-badge");
+
+    if (notificationButton && notificationDropdown) {
+      notificationButton.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const isHidden = notificationDropdown.classList.contains("hidden");
+
+        if (isHidden) {
+          notificationDropdown.classList.remove("hidden");
+          notificationButton.setAttribute("aria-expanded", "true");
+          loadNotifications();
+        } else {
+          notificationDropdown.classList.add("hidden");
+          notificationButton.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      // Close dropdown when clicking outside
+      document.addEventListener("click", function (event) {
+        if (
+          !notificationButton.contains(event.target) &&
+          !notificationDropdown.contains(event.target)
+        ) {
+          notificationDropdown.classList.add("hidden");
+          notificationButton.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      // Prevent dropdown from closing when clicking inside it
+      notificationDropdown.addEventListener("click", function (e) {
+        e.stopPropagation();
+      });
+    }
+
+    // Get notification icon based on type and content
+    function getNotificationIcon(notification) {
+      const iconClass = "w-5 h-5";
+      const containerClass = `w-8 h-8 rounded-full flex items-center justify-center`;
+      
+      // Map notification types to icons and colors
+      const iconMap = {
+        'bug': {
+          color: 'red',
+          icon: `<svg class="${iconClass} text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
+          </svg>`
+        },
+        'task': {
+          color: 'blue',
+          icon: `<svg class="${iconClass} text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>`
+        },
+        'leave': {
+          color: 'green',
+          icon: `<svg class="${iconClass} text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+          </svg>`
+        },
+        'payroll': {
+          color: 'yellow',
+          icon: `<svg class="${iconClass} text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"></path>
+          </svg>`
+        },
+        'user': {
+          color: 'purple',
+          icon: `<svg class="${iconClass} text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+          </svg>`
+        },
+        'system': {
+          color: 'gray',
+          icon: `<svg class="${iconClass} text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>`
+        }
+      };
+
+      // Determine notification type from title/message
+      let notificationType = 'system';
+      const title = notification.title.toLowerCase();
+      const message = notification.message.toLowerCase();
+      
+      if (title.includes('bug') || message.includes('bug')) {
+        notificationType = 'bug';
+      } else if (title.includes('task') || message.includes('task')) {
+        notificationType = 'task';
+      } else if (title.includes('leave') || message.includes('leave')) {
+        notificationType = 'leave';
+      } else if (title.includes('payroll') || title.includes('salary') || message.includes('salary')) {
+        notificationType = 'payroll';
+      } else if (title.includes('user') || title.includes('employee') || message.includes('user') || message.includes('employee')) {
+        notificationType = 'user';
+      }
+
+      const iconData = iconMap[notificationType] || iconMap.system;
+      return `<div class="${containerClass} bg-${iconData.color}-100">${iconData.icon}</div>`;
+    }
+
+    // Load notifications for dropdown
+    function loadNotifications() {
+      const listElement = document.getElementById(
+        "notification-dropdown-list"
+      );
+      const markAllReadBtn = document.getElementById("mark-all-read-btn");
+
+      // First, try to load unread notifications
+      fetch("/api/notifications?limit=5&unread_only=true")
+        .then((response) => response.json())
+        .then((data) => {
+          if (data.success && data.notifications.length > 0) {
+            // Show unread notifications
+            markAllReadBtn.classList.remove("hidden");
+            listElement.innerHTML = data.notifications
+              .map(
+                (notification) => `
+              <div class="px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors bg-blue-50 border-l-4 border-l-blue-500" 
+                   onclick="handleNotificationClick(${notification.id}, '${
+                  notification.action_url || "#"
+                }')">
+                <div class="flex items-start space-x-3">
+                  <div class="flex-shrink-0 mt-0.5">
+                    ${getNotificationIcon(notification)}
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between">
+                      <p class="text-sm font-medium text-gray-900 truncate">
+                        ${notification.title}
+                      </p>
+                      <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 ml-2">New</span>
+                    </div>
+                    <p class="text-xs text-gray-600 mt-1 line-clamp-2">${
+                      notification.message
+                    }</p>
+                    <p class="text-xs text-gray-400 mt-1">${new Date(
+                      notification.created_at
+                    ).toLocaleDateString()}</p>
+                  </div>
+                </div>
+              </div>
+            `
+              )
+              .join("");
+          } else {
+            // No unread notifications - show beautiful no new notifications message
+            markAllReadBtn.classList.add("hidden");
+            listElement.innerHTML = `
+              <div class="px-6 py-12 text-center">
+                <div class="w-16 h-16 bg-gradient-to-br from-blue-50 to-indigo-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <svg class="w-8 h-8 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                  </svg>
+                </div>
+                <h4 class="text-sm font-medium text-gray-900 mb-2">All caught up!</h4>
+                <p class="text-xs text-gray-500 mb-4">You don't have any new notifications right now.</p>
+                <div class="flex items-center justify-center space-x-2 text-xs text-gray-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                  </svg>
+                  <span>We'll let you know when something new arrives</span>
+                </div>
+              </div>
+            `;
+          }
+        })
+        .catch((error) => {
+          console.error("Error loading notifications:", error);
+          markAllReadBtn.classList.add("hidden");
+          listElement.innerHTML =
+            '<div class="px-4 py-8 text-center"><div class="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-2"><svg class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"></path></svg></div><p class="text-sm text-gray-500">Error loading notifications</p></div>';
+        });
+    }
+
+    // Handle notification click
+    function handleNotificationClick(notificationId, actionUrl) {
+      // Mark as read
+      fetch(`/api/notifications/${notificationId}/read`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          "X-CSRFToken": "{{ csrf_token() }}"
+        },
+      }).then(() => {
+        updateNotificationBadge();
+        // Reload notifications to update the dropdown
+        loadNotifications();
+      });
+
+      // Navigate if there's an action URL
+      if (actionUrl && actionUrl !== "#") {
+        window.location.href = actionUrl;
+      }
+    }
+
+    // Mark all notifications as read
+    function markAllNotificationsRead() {
+      fetch("/api/notifications/mark-all-read", {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          "X-CSRFToken": "{{ csrf_token() }}"
+        },
+      })
+        .then((response) => response.json())
+        .then((data) => {
+          if (data.success) {
+            updateNotificationBadge();
+            // Hide mark all read button and show beautiful no new notifications message
+            const markAllReadBtn = document.getElementById("mark-all-read-btn");
+            const listElement = document.getElementById("notification-dropdown-list");
+            
+            markAllReadBtn.classList.add("hidden");
+            listElement.innerHTML = `
+              <div class="px-6 py-12 text-center">
+                <div class="w-16 h-16 bg-gradient-to-br from-green-50 to-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <svg class="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                  </svg>
+                </div>
+                <h4 class="text-sm font-medium text-gray-900 mb-2">All caught up!</h4>
+                <p class="text-xs text-gray-500 mb-4">All notifications have been marked as read.</p>
+                <div class="flex items-center justify-center space-x-2 text-xs text-gray-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                  </svg>
+                  <span>We'll let you know when something new arrives</span>
+                </div>
+              </div>
+            `;
+          }
+        })
+        .catch((error) =>
+          console.error("Error marking all as read:", error)
+        );
+    }
+
+    // Update notification badge
+    function updateNotificationBadge() {
+      fetch("/api/notifications/unread-count")
+        .then((response) => response.json())
+        .then((data) => {
+          if (data.success) {
+            const badge = document.getElementById("notification-badge");
+            if (badge) {
+              if (data.count > 0) {
+                badge.textContent = data.count <= 99 ? data.count : "99+";
+                badge.classList.remove("hidden");
+              } else {
+                badge.classList.add("hidden");
+              }
+            }
+          }
+        })
+        .catch((error) => console.error("Error updating badge:", error));
+    }
+
+    // Auto-refresh notification badge every 30 seconds
+    setInterval(updateNotificationBadge, 30000);
+  });
+
+  // Global functions for notifications
+  window.markAllNotificationsRead = function () {
+    fetch("/api/notifications/mark-all-read", {
+      method: "POST",
+      headers: { 
+        "Content-Type": "application/json",
+        "X-CSRFToken": "{{ csrf_token() }}"
+      },
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.success) {
+          // Update badge
+          const badge = document.getElementById("notification-badge");
+          if (badge) {
+            badge.classList.add("hidden");
+          }
+          // Update dropdown if open
+          const dropdown = document.getElementById("notification-dropdown");
+          if (dropdown && !dropdown.classList.contains("hidden")) {
+            const markAllReadBtn = document.getElementById("mark-all-read-btn");
+            const listElement = document.getElementById("notification-dropdown-list");
+            
+            markAllReadBtn.classList.add("hidden");
+            listElement.innerHTML = `
+              <div class="px-6 py-12 text-center">
+                <div class="w-16 h-16 bg-gradient-to-br from-green-50 to-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <svg class="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                  </svg>
+                </div>
+                <h4 class="text-sm font-medium text-gray-900 mb-2">All caught up!</h4>
+                <p class="text-xs text-gray-500 mb-4">All notifications have been marked as read.</p>
+                <div class="flex items-center justify-center space-x-2 text-xs text-gray-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                  </svg>
+                  <span>We'll let you know when something new arrives</span>
+                </div>
+              </div>
+            `;
+          }
+        }
+      })
+      .catch((error) => console.error("Error marking all as read:", error));
+  };
+</script>
+
+{% block scripts %}{% endblock %} 
