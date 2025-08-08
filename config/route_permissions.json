@@ -42,7 +42,8 @@
       "designer",
       "tester",
       "content_writer",
-      "employee"
+      "employee",
+      "hr"
     ],
     "tasks.add": ["admin", "hr", "management"],
     "tasks.assign": ["admin", "hr", "management"],
@@ -76,7 +77,8 @@
       "designer",
       "tester",
       "content_writer",
-      "employee"
+      "employee",
+      "hr"
     ],
     "projects.add": ["admin", "management"],
     "projects.edit": ["admin", "management"],
@@ -158,6 +160,13 @@
       "content_writer",
       "employee"
     ],
+
+    "_comment_holiday_calendar": "=== HOLIDAY CALENDAR MANAGEMENT ===",
+    "holidays.view": [
+      "admin", "hr", "management", "developer", "designer", "tester", "content_writer", "employee"
+    ],
+    "holidays.add": ["admin", "hr", "management"],
+    "holidays.delete": ["admin", "hr", "management"],
 
     "_comment_attendance_management": "=== ATTENDANCE MANAGEMENT ===",
     "attendance": [
@@ -413,7 +422,23 @@
     "audit_logs.details": ["admin"],
     "audit_logs.export": ["admin"],
     "audit_logs.cleanup": ["admin"],
-    "audit_logs.stats": ["admin"]
+    "audit_logs.stats": ["admin"],
+
+    "_comment_visitor_meeting_management": "=== VISITOR & MEETING MANAGEMENT ===",
+    "visitors": ["admin", "hr", "management", "receptionist"],
+    "visitors.add": ["admin", "hr", "receptionist"],
+    "visitors.edit": ["admin", "hr", "receptionist"],
+    "visitors.view": ["admin", "hr", "management", "receptionist"],
+    "visitors.delete": ["admin", "hr"],
+    "visitors.export": ["admin", "hr", "management"],
+    "visitors.arrival": ["admin", "hr", "receptionist"],
+    "visitors.departure": ["admin", "hr", "receptionist"],
+    "visitors.search": ["admin", "hr", "management", "receptionist"],
+    
+    "meetings": ["admin", "hr", "management", "employee"],
+    "meetings.add": ["admin", "hr", "management", "employee"],
+    "meetings.update": ["admin", "hr", "management", "employee"],
+    "meetings.delete": ["admin", "hr", "management"]
   },
 
   "permission_groups": {

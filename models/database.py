@@ -232,22 +232,22 @@ class Department(Base):
     
     def get_head_name(self, session):
         """Get display name for department head"""
-        if self.head_user_id is not None:
+        if self.head_user_id is not None and self.head_user_id != "":
             return get_user_display_name(session, self.head_user_id)
         return None
     
     def get_employee_count(self, session):
         """Get number of employees in this department"""
         return session.query(User).filter(
-            User.department == self.name, 
-            User.is_active == True
+            User.department == self.name,
+            User.is_active.is_(True)
         ).count()
     
     def get_employees(self, session):
         """Get all employees in this department"""
         return session.query(User).filter(
-            User.department == self.name, 
-            User.is_active == True
+            User.department == self.name,
+            User.is_active.is_(True)
         ).all()
     
     def __repr__(self):
@@ -262,12 +262,14 @@ class LeaveRequest(Base):
     start_date = Column(DateTime, nullable=False)
     end_date = Column(DateTime, nullable=False)
     reason = Column(Text)
-    leave_type = Column(String(50), default='annual')  # annual, sick, personal, emergency, other
+    leave_type = Column(String(50), default='annual')  # annual, sick, personal, emergency, other, comp_off, lwp
     status = Column(String(50), default='pending')
     approved_by = Column(String(100))  # Discord User ID
     rejection_reason = Column(Text)
     created_at = Column(DateTime, default=get_ist_now)
     updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    half_day = Column(Boolean, default=False)  # New field for half-day leave
+    half_day_type = Column(String(10))  # 'first' or 'second'
     
     def get_user_name(self, session):
         """Get display name for user"""
@@ -278,7 +280,9 @@ class LeaveRequest(Base):
         return get_user_display_name(session, self.approved_by)
     
     def get_duration_days(self):
-        """Calculate duration in days"""
+        """Calculate duration in days, accounting for half-day leaves"""
+        if self.half_day is not None and self.half_day == True:
+            return 0.5
         return (self.end_date - self.start_date).days + 1
     
     @property 
@@ -499,11 +503,13 @@ class RewardRedemption(Base):
     
     def get_user_name(self, session):
         """Get display name for user who redeemed"""
-        return get_user_display_name(session, self.user_id)
+        if self.user_id is not None and self.user_id != "":
+            return get_user_display_name(session, self.user_id)
+        return None
     
     def get_fulfilled_by_name(self, session):
         """Get display name for admin who fulfilled"""
-        if self.fulfilled_by:
+        if self.fulfilled_by is not None and self.fulfilled_by != "":
             return get_user_display_name(session, self.fulfilled_by)
         return None
     
@@ -4350,4 +4356,162 @@ def notify_bug_status_change(session, bug_id, user_id, old_status, new_status):
     except Exception as e:
         logger.error(f"Error creating bug status change notification: {str(e)}")
         return False
+
+# Holiday Calendar Model
+class Holiday(Base):
+    __tablename__ = 'holidays'
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(200), nullable=False)
+    date = Column(Date, nullable=False, unique=True)
+    created_by = Column(String(100), nullable=True)  # Discord User ID of creator
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+
+    def __repr__(self):
+        return f'<Holiday {self.name} on {self.date}>'
+
+# NEW: Visitor & Meeting Management Models
+
+class Visitor(Base):
+    """Model for tracking visitors and guests"""
+    __tablename__ = 'visitors'
+    
+    id = Column(Integer, primary_key=True)
+    
+    # Visitor Information
+    visitor_name = Column(String(200), nullable=False)
+    visitor_email = Column(String(200), nullable=True)
+    visitor_phone = Column(String(20), nullable=True)
+    visitor_company = Column(String(200), nullable=True)
+    visitor_designation = Column(String(200), nullable=True)
+    
+    # Visit Details
+    purpose = Column(Text, nullable=False)  # Purpose of visit
+    meeting_with = Column(String(200), nullable=True)  # Person they're meeting
+    department = Column(String(100), nullable=True)  # Department they're visiting
+    
+    # Timing
+    expected_arrival = Column(DateTime, nullable=True)  # Expected arrival time
+    actual_arrival = Column(DateTime, nullable=True)  # Actual arrival time
+    departure_time = Column(DateTime, nullable=True)  # When they left
+    
+    # Status and tracking
+    status = Column(String(50), default='expected')  # expected, arrived, departed, cancelled, no_show
+    visit_date = Column(Date, nullable=False)  # Date of visit
+    
+    # Security and access
+    visitor_badge_number = Column(String(50), nullable=True)  # Badge issued
+    access_level = Column(String(50), default='escorted')  # escorted, unescorted, restricted
+    
+    # Additional information
+    notes = Column(Text, nullable=True)  # Additional notes
+    special_requirements = Column(Text, nullable=True)  # Any special requirements
+    
+    # Administrative
+    registered_by = Column(String(100), nullable=False)  # Discord ID of receptionist
+    escorted_by = Column(String(100), nullable=True)  # Discord ID of escort
+    
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    # Database indexes for performance
+    __table_args__ = (
+        Index('idx_visitor_date', 'visit_date'),
+        Index('idx_visitor_status', 'status'),
+        Index('idx_visitor_meeting_with', 'meeting_with'),
+        Index('idx_visitor_registered_by', 'registered_by'),
+        Index('idx_visitor_company', 'visitor_company'),
+    )
+    
+    def get_registered_by_name(self, session):
+        """Get display name for receptionist who registered"""
+        return get_user_display_name(session, self.registered_by)
+    
+    def get_escorted_by_name(self, session):
+        """Get display name for escort"""
+        if self.escorted_by:
+            return get_user_display_name(session, self.escorted_by)
+        return None
+    
+    def get_visit_duration(self):
+        """Calculate visit duration in minutes"""
+        if self.actual_arrival and self.departure_time:
+            duration = self.departure_time - self.actual_arrival
+            return int(duration.total_seconds() / 60)
+        return None
+    
+    def is_currently_visiting(self):
+        """Check if visitor is currently in the building"""
+        return (self.status == 'arrived' and 
+                self.actual_arrival and 
+                not self.departure_time)
+    
+    def get_status_color(self):
+        """Get color for status display"""
+        status_colors = {
+            'expected': 'blue',
+            'arrived': 'green',
+            'departed': 'gray',
+            'cancelled': 'red',
+            'no_show': 'orange'
+        }
+        return status_colors.get(self.status, 'gray')
+    
+    def __repr__(self):
+        return f'<Visitor {self.visitor_name} - {self.status}>'
+
+class Meeting(Base):
+    """Simplified meeting model for essential functionality"""
+    __tablename__ = 'meetings'
+    
+    id = Column(Integer, primary_key=True)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=True)
+    meeting_date = Column(Date, nullable=False)
+    start_time = Column(DateTime, nullable=False)
+    end_time = Column(DateTime, nullable=False)
+    location = Column(String(200), nullable=True)  # Room or virtual link
+    organizer_id = Column(String(100), nullable=False)  # Discord ID
+    status = Column(String(50), default='scheduled')  # scheduled, completed, cancelled
+    created_at = Column(DateTime, default=get_ist_now)
+    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    
+    # Database indexes
+    __table_args__ = (
+        Index('idx_meeting_date', 'meeting_date'),
+        Index('idx_meeting_organizer', 'organizer_id'),
+        Index('idx_meeting_status', 'status'),
+    )
+    
+    def get_organizer_name(self, session):
+        """Get organizer display name"""
+        return get_user_display_name(session, self.organizer_id)
+    
+    def get_duration_minutes(self):
+        """Get meeting duration in minutes"""
+        if self.start_time and self.end_time:
+            return int((self.end_time - self.start_time).total_seconds() / 60)
+        return 0
+    
+    def is_today(self):
+        """Check if meeting is today"""
+        return self.meeting_date == date.today()
+    
+    def is_upcoming(self):
+        """Check if meeting is upcoming"""
+        return self.meeting_date >= date.today() and self.status == 'scheduled'
+    
+    def get_status_color(self):
+        """Get status color class"""
+        colors = {
+            'scheduled': 'bg-blue-100 text-blue-800',
+            'completed': 'bg-green-100 text-green-800',
+            'cancelled': 'bg-red-100 text-red-800'
+        }
+        return colors.get(self.status, 'bg-gray-100 text-gray-800')
+    
+    def __repr__(self):
+        return f'<Meeting {self.title} on {self.meeting_date}>'
 

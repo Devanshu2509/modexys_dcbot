@@ -59,6 +59,12 @@ AVAILABLE_ROLES = {
         'permissions': ['manage_employees', 'manage_payroll', 'manage_leaves', 'view_reports', 'manage_attendance'],
         'description': 'HR team for employee management'
     },
+    'receptionist': {
+        'display_name': 'Receptionist',
+        'level': 6,
+        'permissions': ['manage_visitors', 'manage_meetings', 'view_reports'],
+        'description': 'Front desk and visitor management'
+    },
     'developer': {
         'display_name': 'Developer',
         'level': 5,

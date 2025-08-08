@@ -1,21 +1,13 @@
 from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_from_directory, make_response
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from flask_wtf.csrf import CSRFProtect
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import  check_password_hash
 from datetime import datetime, timedelta, date
 import os
 from dotenv import load_dotenv
-from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name, get_user_by_discord_id, User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog, send_social_activity, get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,
-    # NEW: Recruitment and ATS models
-    JobOpening, JobApplication,Interview,
-    # NEW: Audit Trail models
-          SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,
-      cleanup_old_audit_logs, get_audit_log_stats,
-    # NEW: Bug Reporting models
-    BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status, 
-    assign_bug, get_bug_statistics, notify_bug_assignment, notify_bug_status_change)
+from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name,  User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog,  get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,JobOpening, JobApplication,Interview,SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,cleanup_old_audit_logs, get_audit_log_stats,BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status,assign_bug, get_bug_statistics, notify_bug_assignment, notify_bug_status_change, Holiday, Visitor, Meeting)
 from role_management import determine_user_role, can_access_hr_features, can_access_admin_panel
-from utils.timezone import get_ist_now, convert_to_ist, format_ist_time
+from utils.timezone import get_ist_now,format_ist_time
 from utils.discord_messaging import send_leave_status_notification, send_task_assignment_notification
 from utils.permission_manager import require_permission, permission_manager
 import json
@@ -118,7 +110,6 @@ def login():
         # Store remember preference in session for the OAuth callback
         session['remember_me'] = remember_me
         
-        # Use the configured redirect URI instead of generating it dynamically
         redirect_uri = app.config['DISCORD_REDIRECT_URI']
         return discord.authorize_redirect(redirect_uri)
     except Exception as e:
@@ -193,11 +184,11 @@ def auth_callback():
                     discord_id=discord_id,
                     discord_username=discord_username,
                     name=display_name,
-                    real_name=display_name,  # Set both name fields initially
+                    real_name=display_name,  
                     email=email,
                     password_hash='DISCORD_OAUTH_USER',  # Dummy value for OAuth users
-                    role=user_role,  # Assigned role based on rules
-                    avatar_url=avatar_url,  # Discord profile picture
+                    role=user_role,  
+                    avatar_url=avatar_url, 
                     is_active=True
                 )
                 db_session.add(user)
@@ -208,7 +199,7 @@ def auth_callback():
                 # Update existing Discord user info
                 user.discord_username = discord_username
                 user.name = display_name
-                user.avatar_url = avatar_url  # Update avatar URL on each login
+                user.avatar_url = avatar_url 
                 if email and not user.email:
                     user.email = email
                 db_session.commit()
@@ -217,10 +208,8 @@ def auth_callback():
             
             if user.is_active:
                 print("User is active, logging in...")
-                # Get remember me preference from Flask session
                 remember_me = session.pop('remember_me', False)
                 
-                # Log successful login
                 create_login_log(
                     session=db_session,
                     user_id=user.discord_id,
@@ -269,7 +258,7 @@ def auth_callback():
             try:
                 create_login_log(
                     session=failure_session,
-                    user_id=None,  # No user ID available during failure
+                    user_id=None,  
                     login_type='discord',
                     success=False,
                     ip_address=request.remote_addr,
@@ -287,7 +276,6 @@ def auth_callback():
         else:
             flash(f'Authentication failed: {str(e)}', 'error')
         
-        # Return to login page instead of redirecting to prevent loop
         return render_template('login.html')
 
 @app.route('/auth/fallback', methods=['GET', 'POST'])
@@ -381,16 +369,13 @@ def profile():
         # Calculate simple statistics directly
         if current_user.discord_id:
             user_id = current_user.discord_id or str(current_user.id)
-            # Calculate basic stats
             active_tasks = session.query(Task).filter_by(assigned_to=user_id, status='in_progress').count()
             completed_tasks = session.query(Task).filter_by(assigned_to=user_id, status='completed').count()
             
-            # Get leave balance from the new system
             leave_balance = get_or_create_user_leave_balance(session, user_id)
             
-            # Calculate attendance rate (simple approximation)
             total_attendance = session.query(Attendance).filter_by(user_id=user_id).count()
-            attendance_rate = min(95, max(75, 85 + (total_attendance * 2)))  # Simple calculation
+            attendance_rate = min(95, max(75, 85 + (total_attendance * 2)))  
             
             stats = {
                 'active_tasks': active_tasks,
@@ -478,13 +463,10 @@ def profile():
                     'emoji': '✅'
                 })
             
-            # Get total users for rank display
             total_users = session.query(UserPoints).count()
             
-            # Import datetime for activities
             from datetime import datetime as dt
             
-            # Mock recent activities (since activity tracking was removed)
             activities = [
                 {
                     'activity_type': 'task_completed',
@@ -520,7 +502,6 @@ def profile():
 def dashboard():
     session = get_db_session()
     try:
-        # Get dashboard statistics for admin/hr/management
         stats = {}
         
         if current_user.role in ['admin', 'hr', 'management']:
@@ -532,7 +513,6 @@ def dashboard():
             stats['urgent_leaves'] = session.query(LeaveRequest).filter_by(status='pending').count()
             stats['overdue_tasks'] = session.query(Task).filter(Task.deadline < datetime.now(), Task.status.in_(['pending', 'in_progress'])).count()
         
-        # Get user-specific data
         user_tasks = []
         user_leaves = []
         
@@ -591,56 +571,36 @@ def dashboard():
             attendance_stats['total_days'] = working_days
             attendance_stats['percentage'] = round((attendance_count / working_days * 100) if working_days > 0 else 0)
         
-        # Get leave balance
         leave_balance = {
-            'annual_leave': 30,
-            'sick_leave': 10,
+            'annual_leave': 21,  
+            'sick_leave': 0,  
             'used_annual': 0,
             'used_sick': 0,
-            'remaining_annual': 30,
-            'remaining_sick': 10,
-            # Template compatibility fields
-            'total': 30,
+            'remaining_annual': 21,
+            'remaining_sick': 0,
+            'total': 21,
             'used': 0,
-            'remaining': 30
+            'remaining': 21
         }
         
         if current_user.discord_id:
-            # Calculate used leave days for current year
             current_year = date.today().year
-            used_annual = session.query(LeaveRequest).filter(
-                LeaveRequest.user_id == current_user.discord_id,
-                LeaveRequest.status == 'approved',
-                LeaveRequest.leave_type == 'annual',
-                LeaveRequest.start_date.between(
-                    date(current_year, 1, 1),
-                    date(current_year, 12, 31)
-                )
-            ).count()
+            user_balance = get_or_create_user_leave_balance(session, current_user.discord_id, current_year)
             
-            used_sick = session.query(LeaveRequest).filter(
-                LeaveRequest.user_id == current_user.discord_id,
-                LeaveRequest.status == 'approved',
-                LeaveRequest.leave_type == 'sick',
-                LeaveRequest.start_date.between(
-                    date(current_year, 1, 1),
-                    date(current_year, 12, 31)
-                )
-            ).count()
-            
-            leave_balance['used_annual'] = used_annual
-            leave_balance['used_sick'] = used_sick
-            leave_balance['remaining_annual'] = max(0, 30 - used_annual)
-            leave_balance['remaining_sick'] = max(0, 10 - used_sick)
-            # Template compatibility fields
-            leave_balance['used'] = used_annual
-            leave_balance['remaining'] = max(0, 30 - used_annual)
+            leave_balance['annual_leave'] = user_balance.total_leaves_allocated
+            leave_balance['used_annual'] = user_balance.leaves_used
+            leave_balance['remaining_annual'] = user_balance.leaves_remaining
+            leave_balance['used_sick'] = user_balance.sick_leaves_used
+            leave_balance['remaining_sick'] = max(0, 10 - user_balance.sick_leaves_used)  
+            leave_balance['total'] = user_balance.total_leaves_allocated
+            leave_balance['used'] = user_balance.leaves_used
+            leave_balance['remaining'] = user_balance.leaves_remaining
         
         # Get reward points
         reward_points = {
             'total': 0,
             'earned_today': 0,
-            'next_milestone': 1000
+            'next_milestone': 100
         }
         
         if current_user.discord_id:
@@ -648,21 +608,25 @@ def dashboard():
             if user_points:
                 reward_points['total'] = user_points.points
                 
-                # Calculate today's points (simplified)
-                today_points = session.query(UserPoints).filter(
-                    UserPoints.user_id == current_user.discord_id,
-                    UserPoints.updated_at >= date.today()
-                ).first()
+                today_start = datetime.combine(date.today(), datetime.min.time())
+                today_activity = session.query(SocialActivityLog).filter(
+                    SocialActivityLog.sender_id == current_user.discord_id,
+                    SocialActivityLog.created_at >= today_start
+                ).all()
                 
-                if today_points:
-                    reward_points['earned_today'] = min(50, user_points.points)  # Simplified calculation
+                today_points = sum(activity.points_spent for activity in today_activity if activity.points_spent)
+                reward_points['earned_today'] = today_points
                 
-                # Calculate next milestone
+                current_points = user_points.points
                 milestones = [100, 250, 500, 1000, 2500, 5000, 10000]
+                next_milestone = milestones[-1]  
+                
                 for milestone in milestones:
-                    if user_points.points < milestone:
-                        reward_points['next_milestone'] = milestone
+                    if current_points < milestone:
+                        next_milestone = milestone
                         break
+                
+                reward_points['next_milestone'] = next_milestone
         
         # Get upcoming deadlines
         upcoming_deadlines = []
@@ -674,10 +638,8 @@ def dashboard():
                 Task.deadline > datetime.now()
             ).order_by(Task.deadline.asc()).limit(5).all()
             
-            # Create deadline objects with calculated fields
             for task in upcoming_tasks:
                 if task.deadline:
-                    # Calculate days left
                     time_left = task.deadline - datetime.now()
                     days_left = time_left.days
                     
@@ -695,7 +657,6 @@ def dashboard():
                     
                     upcoming_deadlines.append(deadline)
         
-        # Get recent notifications
         recent_notifications = []
         if current_user.discord_id:
             notifications = session.query(WebNotification).filter_by(
@@ -724,7 +685,6 @@ def dashboard():
     finally:
         session.close()
 
-# Employee Management (Unified with User Management)
 @app.route('/employees')
 @login_required
 @require_permission('employees')
@@ -738,7 +698,7 @@ def employees():
         else:
             employees = session.query(User).filter_by(is_active=True).all()  # Others see only active
         
-        # Sort employees: active first, then inactive
+    
         employees = sorted(employees, key=lambda x: (not x.is_active, x.name.lower()))
         
         # Calculate statistics
@@ -810,10 +770,10 @@ def add_employee():
                 name=request.form['name'],
                 real_name=request.form['name'],
                 email=email,
-                password_hash='DISCORD_OAUTH_USER',  # Default for Discord users
+                password_hash='DISCORD_OAUTH_USER',  
                 role=request.form.get('role', 'employee'),
                 department=request.form.get('department'),
-                employee_id=employee_id,  # Add employee_id field
+                employee_id=employee_id,  
                 join_date=datetime.strptime(request.form['join_date'], '%Y-%m-%d').date() if request.form.get('join_date') else None,
                 birth_date=datetime.strptime(request.form['birth_date'], '%Y-%m-%d').date() if request.form.get('birth_date') else None,
                 salary=float(request.form['salary']) if request.form.get('salary') else None,
@@ -824,7 +784,6 @@ def add_employee():
             session.add(employee)
             session.commit()
             
-            # Create audit log entry
             create_smart_audit_log(
                 session=session,
                 user_id=current_user.discord_id or str(current_user.id),
@@ -836,7 +795,6 @@ def add_employee():
                 user_agent=request.headers.get('User-Agent', 'Unknown')
             )
             
-            # Send welcome Discord notification if user has Discord ID
             if discord_id:
                 try:
                     from utils.discord_messaging import send_general_notification
@@ -868,7 +826,6 @@ We're excited to have you on board! If you have any questions, feel free to reac
                 except Exception as e:
                     logger.warning(f"Failed to send welcome Discord notification: {e}")
             
-            # Create notifications for admin users about new employee registration
             try:
                 admin_users = session.query(User).filter(
                     User.role.in_(['admin', 'hr']),
@@ -2359,47 +2316,68 @@ def request_leave():
             start_date = datetime.strptime(request.form['start_date'], '%Y-%m-%d')
             end_date = datetime.strptime(request.form['end_date'], '%Y-%m-%d')
             leave_type = request.form.get('leave_type', 'annual')
+            half_day = bool(request.form.get('half_day'))
+            half_day_type = request.form.get('half_day_type') if half_day else None
+            reason = request.form['reason']
+
+            # Allow LWP/Comp Off even if no paid leaves or during probation
+            allow_without_balance = leave_type in ['lwp', 'comp_off']
+            # Check probation (if user is in probation, only allow LWP/Comp Off)
+            if getattr(current_user, 'probation_period_months', None) and getattr(current_user, 'confirmation_date', None) is None:
+                if not allow_without_balance:
+                    flash('During probation, only Leave Without Pay or Comp Off is allowed.', 'error')
+                    return redirect(url_for('request_leave'))
+
+            # Use a temporary LeaveRequest to check duration for balance check
+            temp_leave_request = LeaveRequest(
+                user_id=user_id,
+                start_date=start_date,
+                end_date=end_date,
+                reason=reason,
+                leave_type=leave_type,
+                half_day=half_day,
+                half_day_type=half_day_type,
+            )
             
-            # Calculate duration
-            duration_days = (end_date - start_date).days + 1
-            
-            # Check if user has enough leave balance
+            duration_days = temp_leave_request.get_duration_days()
             leave_balance = get_or_create_user_leave_balance(session, user_id, start_date.year)
-            
-            if not leave_balance.can_apply_leave(duration_days):
+            if not allow_without_balance and not leave_balance.can_apply_leave(duration_days):
                 flash(f'Insufficient leave balance. You have {leave_balance.leaves_remaining} days remaining.', 'error')
                 return redirect(url_for('request_leave'))
-            
+
+            # Now create and add the real LeaveRequest
             leave_request = LeaveRequest(
                 user_id=user_id,
                 start_date=start_date,
                 end_date=end_date,
-                reason=request.form['reason'],
-                leave_type=leave_type
+                reason=reason,
+                leave_type=leave_type,
+                half_day=half_day,
+                half_day_type=half_day_type,
             )
             session.add(leave_request)
-            
-            # Update leave balance (add to pending)
-            update_leave_balance_on_request(session, user_id, duration_days, start_date.year)
-            
+
+            # Use the model's method to get the correct duration (handles half-day)
+            duration_days = leave_request.get_duration_days()
+
+            # Update leave balance (add to pending) only for paid leaves
+            if not allow_without_balance:
+                update_leave_balance_on_request(session, user_id, duration_days, start_date.year)
+
             session.commit()
-            
+
             # Send Discord notification to HR/Admin about new leave request
             try:
                 from utils.discord_messaging import send_discord_notification
-                
                 # Calculate leave duration
-                start_date = leave_request.start_date
-                end_date = leave_request.end_date
-                duration = (end_date - start_date).days + 1
-                
-                # Get all HR and admin users to notify
+                start_date_val = leave_request.start_date
+                end_date_val = leave_request.end_date
+                duration = (end_date_val - start_date_val).days + 1
                 hr_admins = session.query(User).filter(
                     User.role.in_(['admin', 'hr', 'management']),
                     User.discord_id.isnot(None),
                     User.is_active == True
                 ).all()
-                
                 for hr_user in hr_admins:
                     message_data = {
                         'title': '📅 New Leave Request Submitted',
@@ -2407,7 +2385,7 @@ def request_leave():
                         'fields': [
                             {'name': '👤 Employee', 'value': current_user.name, 'inline': True},
                             {'name': '📅 Duration', 'value': f'{duration} day{"s" if duration != 1 else ""}', 'inline': True},
-                            {'name': '📊 Dates', 'value': f'{start_date.strftime("%b %d")} - {end_date.strftime("%b %d, %Y")}', 'inline': False},
+                            {'name': '📊 Dates', 'value': f'{start_date_val.strftime("%b %d")} - {end_date_val.strftime("%b %d, %Y")}', 'inline': False},
                             {'name': '🏷️ Type', 'value': leave_type.title(), 'inline': True},
                             {'name': '📝 Reason', 'value': leave_request.reason[:200] + ('...' if len(leave_request.reason) > 200 else ''), 'inline': False},
                             {'name': '🔗 Action Required', 'value': 'Please review and approve/reject this request in the HR Portal', 'inline': False}
@@ -2415,7 +2393,6 @@ def request_leave():
                         'color': 0xF39C12,  # Orange
                         'footer': 'HR Portal • Leave Management'
                     }
-                    
                     send_discord_notification(
                         hr_user.discord_id,
                         'leave_request_submitted',
@@ -2424,17 +2401,15 @@ def request_leave():
                         message_data,
                         'normal'
                     )
-                    
             except Exception as e:
                 logger.warning(f"Failed to send Discord notification for leave request: {e}")
-            
+
             # Create web notifications for HR/Admin users
             try:
                 hr_admins = session.query(User).filter(
                     User.role.in_(['admin', 'hr', 'management']),
                     User.is_active == True
                 ).all()
-                
                 for hr_user in hr_admins:
                     create_web_notification(
                         session=session,
@@ -2449,19 +2424,15 @@ def request_leave():
                         action_text='Review Request',
                         related_id=str(leave_request.id)
                     )
-                    
                 logger.info(f"Created web notifications for {len(hr_admins)} HR/Admin users about leave request {leave_request.id}")
             except Exception as e:
                 logger.warning(f"Failed to create web notifications for leave request: {e}")
-            
-            # User stats update removed - previously updated user statistics
+
             flash('Leave request submitted successfully!', 'success')
             return redirect(url_for('leaves'))
-        
+
         # For GET request, get user's leave statistics
         user_id = current_user.discord_id or str(current_user.id)
-        
-        # Get current leave balance
         leave_balance = get_or_create_user_leave_balance(session, user_id)
         user_stats = {
             'leave_days_used': leave_balance.leaves_used,
@@ -2470,7 +2441,6 @@ def request_leave():
             'leave_days_remaining': leave_balance.leaves_remaining
         }
         return render_template('request_leave.html', user_stats=user_stats)
-        
     except Exception as e:
         if request.method == 'POST':
             session.rollback()
@@ -2799,7 +2769,7 @@ def payroll():
     try:
         # Get pagination parameters
         page = request.args.get('page', 1, type=int)
-        per_page = 20  # Show 20 records per page
+        per_page = 20 
         search = request.args.get('search', '', type=str).strip()
         month_filter = request.args.get('month', '', type=str)
         year_filter = request.args.get('year', '', type=str)
@@ -2818,37 +2788,30 @@ def payroll():
             )
         )
         
-        # Apply search filter
+        
         if search:
             query = query.filter(User.name.ilike(f'%{search}%'))
         
-        # Apply month filter
         if month_filter:
             query = query.filter(SalarySlip.pay_period_month == int(month_filter))
         
-        # Apply year filter
         if year_filter:
             query = query.filter(SalarySlip.pay_period_year == int(year_filter))
         
-        # Apply status filter
         if status_filter:
             if status_filter == 'pending':
                 query = query.filter(SalarySlip.status.in_(['generated', None]))
             else:
                 query = query.filter(SalarySlip.status == status_filter)
         
-        # Order by creation date (most recent first)
         query = query.order_by(SalarySlip.created_at.desc())
         
-        # Calculate pagination
         total_records = query.count()
-        total_pages = (total_records + per_page - 1) // per_page  # Ceiling division
+        total_pages = (total_records + per_page - 1) // per_page 
         offset = (page - 1) * per_page
         
-        # Get paginated results
         salary_slips = query.offset(offset).limit(per_page).all()
         
-        # Define PayrollRecord class outside the loop to avoid UnboundLocalError
         class PayrollRecord:
             def __init__(self, salary_slip):
                 self.id = salary_slip.id
@@ -2868,15 +2831,12 @@ def payroll():
             
             @property
             def payment_date(self):
-                """Get actual pay date from salary slip"""
                 return self.salary_slip.pay_date if self.salary_slip else None
         
-        # Convert salary slips to payroll-like objects for template compatibility
         payroll_records = []
         for slip in salary_slips:
             payroll_records.append(PayrollRecord(slip))
         
-        # Create pagination info
         pagination = {
             'page': page,
             'per_page': per_page,
@@ -2888,14 +2848,13 @@ def payroll():
             'next_num': page + 1 if page < total_pages else None
         }
         
-        # Get statistics for all records (not just current page)
         all_records_query = session.query(SalarySlip).join(User, SalarySlip.user_id == User.discord_id)
         all_salary_slips = all_records_query.all()
         all_payroll_records = [PayrollRecord(slip) for slip in all_salary_slips]
         
         return render_template('payroll.html', 
                              payroll_records=payroll_records,
-                             all_payroll_records=all_payroll_records,  # For statistics
+                             all_payroll_records=all_payroll_records,
                              pagination=pagination,
                              current_search=search,
                              current_month_filter=month_filter,
@@ -2908,19 +2867,15 @@ def payroll():
 @login_required
 @require_permission('payroll.employee_details')
 def get_employee_payroll_details(user_id):
-    """Get employee payroll details for editing"""
-    
+
     session = get_db_session()
     try:
-        # Get user details
         user = session.query(User).filter_by(discord_id=user_id).first()
         if not user:
             return jsonify({'success': False, 'error': 'Employee not found'}), 404
         
-        # Get the last payroll record for this employee
         latest_payroll = session.query(Payroll).filter_by(user_id=str(user_id)).order_by(Payroll.created_at.desc()).first()
         
-        # Use last entered values or defaults
         if latest_payroll:
             earnings = latest_payroll.get_earnings_data()
             deductions = latest_payroll.get_deductions_data()
@@ -2977,9 +2932,7 @@ def get_employee_payroll_details(user_id):
 @app.route('/api/save-payroll', methods=['POST'])
 @login_required
 @require_permission('payroll.save')
-def save_payroll():
-    """Save or update payroll record"""
-    
+def save_payroll():    
     data = request.get_json()
     user_id = data.get('user_id')
     month = data.get('month')
@@ -2990,7 +2943,6 @@ def save_payroll():
     
     session = get_db_session()
     try:
-        # Check if payroll record already exists for this employee and period
         existing_payroll = session.query(Payroll).filter_by(
             user_id=user_id,
             month=month,
@@ -2998,10 +2950,8 @@ def save_payroll():
         ).first()
         
         if existing_payroll:
-            # Update existing record
             payroll = existing_payroll
         else:
-            # Create new record
             payroll = Payroll(
                 user_id=user_id,
                 month=month,
@@ -3009,7 +2959,6 @@ def save_payroll():
             )
             session.add(payroll)
         
-        # Collect earnings data
         earnings_data = {}
         deductions_data = {}
         
@@ -3060,7 +3009,6 @@ def save_payroll():
 @login_required
 @require_permission('payroll.update_status')
 def update_payroll_status(salary_slip_id):
-    """Update salary slip status (which acts as payroll status)"""
     
     data = request.get_json()
     new_status = data.get('status')
@@ -3075,15 +3023,12 @@ def update_payroll_status(salary_slip_id):
         if not salary_slip:
             return jsonify({'success': False, 'error': 'Salary slip not found'}), 404
         
-        # Update status
         salary_slip.status = new_status
         
-        # Get existing earnings snapshot and add status tracking
         earnings_data = salary_slip.get_earnings_data()
         if not isinstance(earnings_data, dict):
             earnings_data = {}
         
-        # Add status tracking to the JSON data
         earnings_data['payment_status'] = new_status
         earnings_data['last_updated_by'] = current_user.discord_id
         earnings_data['last_updated_at'] = get_ist_now().isoformat()
@@ -4720,7 +4665,13 @@ def reject_leave(leave_id):
         # Update leave balance - remove from pending
         duration_days = leave_request.get_duration_days()
         leave_year = leave_request.start_date.year
+        balance = session.query(UserLeaveBalance).filter_by(user_id=leave_request.user_id, year=leave_year).first()
+        print("Before rejection: pending =", balance.leaves_pending if balance else "No balance row")
+
         update_leave_balance_on_rejection(session, leave_request.user_id, duration_days, leave_year)
+
+        balance = session.query(UserLeaveBalance).filter_by(user_id=leave_request.user_id, year=leave_year).first()
+        print("After rejection: pending =", balance.leaves_pending if balance else "No balance row")
         
         session.commit()
         logger.info(f"Leave request {leave_id} rejected successfully")
@@ -4785,6 +4736,7 @@ def delete_leave(leave_id):
         # Update leave balance - remove from pending
         duration_days = leave_request.get_duration_days()
         leave_year = leave_request.start_date.year
+        
         update_leave_balance_on_rejection(session, leave_request.user_id, duration_days, leave_year)
         
         session.delete(leave_request)
@@ -6770,10 +6722,9 @@ def close_job_opening(opening_id):
 
 @app.route('/recruitment/opening/<int:opening_id>/delete', methods=['POST'])
 @login_required
+@require_permission('recruitment.opening.delete')
 def delete_job_opening(opening_id):
     """Delete job opening"""
-    if not can_access_hr_features(current_user.role):
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -6818,10 +6769,9 @@ def delete_job_opening(opening_id):
 # Status update and feedback routes
 @app.route('/recruitment/application/<int:app_id>/update-status', methods=['POST'])
 @login_required
+@require_permission('recruitment.application.update_status')
 def update_application_status(app_id):
     """Update application status"""
-    if not can_access_hr_features(current_user.role):
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -6865,10 +6815,9 @@ def update_application_status(app_id):
 
 @app.route('/recruitment/application/<int:app_id>/add-feedback', methods=['POST'])
 @login_required
+@require_permission('recruitment.application.add_feedback')
 def add_interview_feedback(app_id):
     """Add interview feedback"""
-    if not can_access_hr_features(current_user.role):
-        return jsonify({'success': False, 'message': 'Access denied'}), 403
     
     db_session = get_db_session()
     try:
@@ -7632,5 +7581,589 @@ def add_bug_comment_api(bug_id):
     finally:
         session.close()
 
+@app.route('/holidays')
+@login_required
+@require_permission('holidays.view')
+def holidays():
+    session = get_db_session()
+    holidays = session.query(Holiday).order_by(Holiday.date).all()
+    session.close()
+    now = datetime.now()
+    return render_template('holiday_calendar.html', holidays=holidays, now=now)
+
+@app.route('/holidays/add', methods=['POST'])
+@login_required
+@require_permission('holidays.add')
+def add_holiday():
+    name = request.form.get('name')
+    date_str = request.form.get('date')
+    if not name or not date_str:
+        flash('Holiday name and date are required.', 'error')
+        return redirect(url_for('holidays'))
+    try:
+        date_obj = datetime.strptime(date_str, '%Y-%m-%d').date()
+    except Exception:
+        flash('Invalid date format.', 'error')
+        return redirect(url_for('holidays'))
+    session = get_db_session()
+    if session.query(Holiday).filter_by(date=date_obj).first():
+        flash('A holiday already exists for this date.', 'error')
+        session.close()
+        return redirect(url_for('holidays'))
+    holiday = Holiday(name=name, date=date_obj, created_by=str(current_user.id))
+    session.add(holiday)
+    session.commit()
+    session.close()
+    flash('Holiday added successfully!', 'success')
+    return redirect(url_for('holidays'))
+
+@app.route('/holidays/delete/<int:holiday_id>', methods=['POST'])
+@login_required
+@require_permission('holidays.delete')
+def delete_holiday(holiday_id):
+    session = get_db_session()
+    holiday = session.query(Holiday).get(holiday_id)
+    if not holiday:
+        flash('Holiday not found.', 'error')
+        session.close()
+        return redirect(url_for('holidays'))
+    session.delete(holiday)
+    session.commit()
+    session.close()
+    flash('Holiday removed successfully!', 'success')
+    return redirect(url_for('holidays'))
+
+
+# NEW: Visitor & Meeting Management Routes
+
+@app.route('/visitors')
+@login_required
+@require_permission('visitors')
+def visitors():
+    """Visitor management dashboard"""
+    session = get_db_session()
+    try:
+        # Get filter parameters
+        date_filter = request.args.get('date', '')
+        status_filter = request.args.get('status', 'all')
+        search_query = request.args.get('search', '')
+        page = int(request.args.get('page', 1))
+        per_page = 20
+        
+        # Build query
+        query = session.query(Visitor)
+        
+        # Apply filters
+        if date_filter:
+            try:
+                filter_date = datetime.strptime(date_filter, '%Y-%m-%d').date()
+                query = query.filter(Visitor.visit_date == filter_date)
+            except ValueError:
+                pass
+        
+        if status_filter != 'all':
+            query = query.filter(Visitor.status == status_filter)
+        
+        if search_query:
+            search_term = f'%{search_query}%'
+            query = query.filter(
+                or_(
+                    Visitor.visitor_name.ilike(search_term),
+                    Visitor.visitor_company.ilike(search_term),
+                    Visitor.meeting_with.ilike(search_term),
+                    Visitor.purpose.ilike(search_term)
+                )
+            )
+        
+        # Get total count for pagination
+        total = query.count()
+        
+        # Apply pagination
+        visitors_list = query.order_by(Visitor.visit_date.desc(), Visitor.created_at.desc()).offset((page - 1) * per_page).limit(per_page).all()
+        
+        # Calculate pagination info
+        total_pages = (total + per_page - 1) // per_page
+        
+        # Get today's statistics
+        today = date.today()
+        today_visitors = session.query(Visitor).filter(Visitor.visit_date == today).count()
+        today_arrived = session.query(Visitor).filter(
+            Visitor.visit_date == today,
+            Visitor.status == 'arrived'
+        ).count()
+        today_expected = session.query(Visitor).filter(
+            Visitor.visit_date == today,
+            Visitor.status == 'expected'
+        ).count()
+        
+        # Pagination helper class
+        class PaginationHelper:
+            def __init__(self, page, per_page, total, items):
+                self.page = page
+                self.per_page = per_page
+                self.total = total
+                self.items = items
+                self.pages = (total + per_page - 1) // per_page
+            
+            def iter_pages(self, left_edge=2, left_current=2, right_current=3, right_edge=2):
+                last = 0
+                for num in range(1, self.pages + 1):
+                    if num <= left_edge or (num > self.page - left_current - 1 and num < self.page + right_current) or num > self.pages - right_edge:
+                        if last + 1 != num:
+                            yield None
+                        yield num
+                        last = num
+        
+        pagination = PaginationHelper(page, per_page, total, visitors_list)
+        
+        return render_template('visitors.html', 
+                             visitors=visitors_list,
+                             pagination=pagination,
+                             date_filter=date_filter,
+                             status_filter=status_filter,
+                             search_query=search_query,
+                             today_stats={
+                                 'total': today_visitors,
+                                 'arrived': today_arrived,
+                                 'expected': today_expected
+                             })
+    except Exception as e:
+        logger.error(f"Error in visitors route: {str(e)}")
+        flash('An error occurred while loading visitors.', 'error')
+        return redirect(url_for('dashboard'))
+    finally:
+        session.close()
+
+@app.route('/visitors/add', methods=['GET', 'POST'])
+@login_required
+@require_permission('visitors.add')
+def add_visitor():
+    """Add new visitor"""
+    if request.method == 'POST':
+        session = get_db_session()
+        try:
+            # Get form data
+            visitor_name = request.form.get('visitor_name', '').strip()
+            visitor_email = request.form.get('visitor_email', '').strip()
+            visitor_phone = request.form.get('visitor_phone', '').strip()
+            visitor_company = request.form.get('visitor_company', '').strip()
+            visitor_designation = request.form.get('visitor_designation', '').strip()
+            purpose = request.form.get('purpose', '').strip()
+            meeting_with = request.form.get('meeting_with', '').strip()
+            department = request.form.get('department', '').strip()
+            expected_arrival_str = request.form.get('expected_arrival', '').strip()
+            visit_date_str = request.form.get('visit_date', '').strip()
+            notes = request.form.get('notes', '').strip()
+            special_requirements = request.form.get('special_requirements', '').strip()
+            
+            # Validation
+            if not visitor_name:
+                flash('Visitor name is required.', 'error')
+                return render_template('add_visitor.html')
+            
+            if not purpose:
+                flash('Purpose of visit is required.', 'error')
+                return render_template('add_visitor.html')
+            
+            # Parse dates
+            expected_arrival = None
+            if expected_arrival_str:
+                try:
+                    expected_arrival = datetime.strptime(expected_arrival_str, '%Y-%m-%dT%H:%M')
+                except ValueError:
+                    flash('Invalid expected arrival time format.', 'error')
+                    return render_template('add_visitor.html')
+            
+            visit_date = date.today()
+            if visit_date_str:
+                try:
+                    visit_date = datetime.strptime(visit_date_str, '%Y-%m-%d').date()
+                except ValueError:
+                    flash('Invalid visit date format.', 'error')
+                    return render_template('add_visitor.html')
+            
+            # Create visitor
+            visitor = Visitor(
+                visitor_name=visitor_name,
+                visitor_email=visitor_email,
+                visitor_phone=visitor_phone,
+                visitor_company=visitor_company,
+                visitor_designation=visitor_designation,
+                purpose=purpose,
+                meeting_with=meeting_with,
+                department=department,
+                expected_arrival=expected_arrival,
+                visit_date=visit_date,
+                notes=notes,
+                special_requirements=special_requirements,
+                registered_by=current_user.discord_id,
+                status='expected'
+            )
+            
+            session.add(visitor)
+            session.commit()
+            
+            # Create audit log
+            create_smart_audit_log(
+                session=session,
+                user_id=current_user.discord_id,
+                action_type='create',
+                resource_type='visitor',
+                resource_id=str(visitor.id),
+                changes_summary=f"Registered visitor: {visitor_name}",
+                ip_address=request.remote_addr,
+                user_agent=request.headers.get('User-Agent'),
+                request_method=request.method,
+                request_url=request.url
+            )
+            
+            flash(f'Visitor {visitor_name} registered successfully!', 'success')
+            return redirect(url_for('visitors'))
+            
+        except Exception as e:
+            session.rollback()
+            logger.error(f"Error adding visitor: {str(e)}")
+            flash('An error occurred while registering visitor.', 'error')
+            return render_template('add_visitor.html')
+        finally:
+            session.close()
+    
+    return render_template('add_visitor.html')
+
+@app.route('/api/visitors/<int:visitor_id>/arrival', methods=['POST'])
+@login_required
+@require_permission('visitors.arrival')
+def mark_visitor_arrival(visitor_id):
+    """Mark visitor as arrived"""
+    session = get_db_session()
+    try:
+        visitor = session.get(Visitor, visitor_id)
+        if not visitor:
+            return jsonify({'error': 'Visitor not found'}), 404
+        
+        if visitor.status == 'arrived':
+            return jsonify({'error': 'Visitor is already marked as arrived'}), 400
+        
+        # Update visitor status
+        visitor.status = 'arrived'
+        visitor.actual_arrival = get_ist_now()
+        session.commit()
+        
+        # Create audit log
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id,
+            action_type='update',
+            resource_type='visitor',
+            resource_id=str(visitor_id),
+            changes_summary=f"Marked visitor {visitor.visitor_name} as arrived",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        return jsonify({
+            'success': True,
+            'message': f'{visitor.visitor_name} marked as arrived',
+            'arrival_time': visitor.actual_arrival.strftime('%H:%M:%S')
+        })
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error marking visitor arrival: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500
+    finally:
+        session.close()
+
+@app.route('/api/visitors/<int:visitor_id>/departure', methods=['POST'])
+@login_required
+@require_permission('visitors.departure')
+def mark_visitor_departure(visitor_id):
+    """Mark visitor as departed"""
+    session = get_db_session()
+    try:
+        visitor = session.get(Visitor, visitor_id)
+        if not visitor:
+            return jsonify({'error': 'Visitor not found'}), 404
+        
+        if visitor.status == 'departed':
+            return jsonify({'error': 'Visitor is already marked as departed'}), 400
+        
+        if visitor.status != 'arrived':
+            return jsonify({'error': 'Visitor must be marked as arrived first'}), 400
+        
+        # Update visitor status
+        visitor.status = 'departed'
+        visitor.departure_time = get_ist_now()
+        session.commit()
+        
+        # Create audit log
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id,
+            action_type='update',
+            resource_type='visitor',
+            resource_id=str(visitor_id),
+            changes_summary=f"Marked visitor {visitor.visitor_name} as departed",
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent'),
+            request_method=request.method,
+            request_url=request.url
+        )
+        
+        return jsonify({
+            'success': True,
+            'message': f'{visitor.visitor_name} marked as departed',
+            'departure_time': visitor.departure_time.strftime('%H:%M:%S'),
+            'duration': visitor.get_visit_duration()
+        })
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error marking visitor departure: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500
+    finally:
+        session.close()
+
+# Meeting Management Routes
+@app.route('/meetings')
+@login_required
+@require_permission('meetings')
+def meetings():
+    """Meeting list dashboard"""
+    session = get_db_session()
+    try:
+        # Get filter parameters
+        status_filter = request.args.get('status', 'all')
+        search = request.args.get('search', '').strip()
+        
+        # Build query
+        query = session.query(Meeting)
+        
+        # Apply filters
+        if status_filter != 'all':
+            query = query.filter(Meeting.status == status_filter)
+        
+        if search:
+            search_term = f'%{search}%'
+            query = query.filter(
+                or_(
+                    Meeting.title.ilike(search_term),
+                    Meeting.description.ilike(search_term),
+                    Meeting.location.ilike(search_term)
+                )
+            )
+        
+        # Get meetings ordered by date
+        meetings_list = query.order_by(Meeting.meeting_date.desc(), Meeting.start_time.desc()).all()
+        
+        # Add organizer names to meetings
+        for meeting in meetings_list:
+            meeting.organizer_name = meeting.get_organizer_name(session)
+        
+        # Get today's stats
+        today = date.today()
+        today_meetings = session.query(Meeting).filter(Meeting.meeting_date == today).count()
+        upcoming_meetings = session.query(Meeting).filter(
+            Meeting.meeting_date >= today, 
+            Meeting.status == 'scheduled'
+        ).count()
+        
+        return render_template('meetings.html', 
+                             meetings=meetings_list,
+                             status_filter=status_filter,
+                             search=search,
+                             stats={
+                                 'today': today_meetings,
+                                 'upcoming': upcoming_meetings,
+                                 'total': len(meetings_list)
+                             })
+    except Exception as e:
+        logger.error(f"Error loading meetings: {str(e)}")
+        flash('Error loading meetings.', 'error')
+        return redirect(url_for('dashboard'))
+    finally:
+        session.close()
+
+@app.route('/meetings/add', methods=['GET', 'POST'])
+@login_required
+@require_permission('meetings.add')
+def add_meeting():
+    """Add new meeting"""
+    if request.method == 'POST':
+        session = get_db_session()
+        try:
+            # Get form data
+            title = request.form.get('title', '').strip()
+            description = request.form.get('description', '').strip()
+            meeting_date_str = request.form.get('meeting_date', '').strip()
+            start_time_str = request.form.get('start_time', '').strip()
+            end_time_str = request.form.get('end_time', '').strip()
+            location = request.form.get('location', '').strip()
+            
+            # Validation
+            if not title:
+                flash('Meeting title is required.', 'error')
+                return render_template('add_meeting.html')
+            
+            if not meeting_date_str or not start_time_str or not end_time_str:
+                flash('Date and times are required.', 'error')
+                return render_template('add_meeting.html')
+            
+            # Parse date and times
+            try:
+                meeting_date = datetime.strptime(meeting_date_str, '%Y-%m-%d').date()
+                start_time = datetime.strptime(f"{meeting_date_str}T{start_time_str}", '%Y-%m-%dT%H:%M')
+                end_time = datetime.strptime(f"{meeting_date_str}T{end_time_str}", '%Y-%m-%dT%H:%M')
+            except ValueError:
+                flash('Invalid date or time format.', 'error')
+                return render_template('add_meeting.html')
+            
+            if start_time >= end_time:
+                flash('End time must be after start time.', 'error')
+                return render_template('add_meeting.html')
+            
+            # Create meeting
+            meeting = Meeting(
+                title=title,
+                description=description,
+                meeting_date=meeting_date,
+                start_time=start_time,
+                end_time=end_time,
+                location=location,
+                organizer_id=current_user.discord_id
+            )
+            
+            session.add(meeting)
+            session.commit()
+            
+            # Create audit log
+            create_smart_audit_log(
+                session=session,
+                user_id=current_user.discord_id,
+                action_type='create',
+                resource_type='meeting',
+                resource_id=str(meeting.id),
+                changes_summary=f"Created meeting: {title}",
+                ip_address=request.remote_addr,
+                user_agent=request.headers.get('User-Agent')
+            )
+            
+            flash(f'Meeting "{title}" created successfully!', 'success')
+            return redirect(url_for('meetings'))
+            
+        except Exception as e:
+            session.rollback()
+            logger.error(f"Error creating meeting: {str(e)}")
+            flash('Error creating meeting.', 'error')
+        finally:
+            session.close()
+    
+    return render_template('add_meeting.html')
+
+@app.route('/api/meetings/<int:meeting_id>/status', methods=['POST'])
+@login_required
+@require_permission('meetings.update')
+def update_meeting_status(meeting_id):
+    """Update meeting status"""
+    session = get_db_session()
+    try:
+        meeting = session.get(Meeting, meeting_id)
+        if not meeting:
+            return jsonify({'error': 'Meeting not found'}), 404
+        
+        new_status = request.json.get('status')
+        if new_status not in ['scheduled', 'completed', 'cancelled']:
+            return jsonify({'error': 'Invalid status'}), 400
+        
+        old_status = meeting.status
+        meeting.status = new_status
+        session.commit()
+        
+        # Create audit log
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id,
+            action_type='update',
+            resource_type='meeting',
+            resource_id=str(meeting_id),
+            changes_summary=f"Changed meeting status from {old_status} to {new_status}",
+            ip_address=request.remote_addr
+        )
+        
+        return jsonify({'success': True, 'message': f'Meeting status updated to {new_status}'})
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error updating meeting status: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500
+    finally:
+        session.close()
+
+@app.route('/api/meetings/<int:meeting_id>', methods=['DELETE'])
+@login_required
+@require_permission('meetings.delete')
+def delete_meeting(meeting_id):
+    """Delete meeting"""
+    session = get_db_session()
+    try:
+        meeting = session.get(Meeting, meeting_id)
+        if not meeting:
+            return jsonify({'error': 'Meeting not found'}), 404
+        
+        # Check if user can delete (organizer or admin)
+        if meeting.organizer_id != current_user.discord_id and not current_user.can_access_feature('admin_panel'):
+            return jsonify({'error': 'Permission denied'}), 403
+        
+        title = meeting.title
+        session.delete(meeting)
+        session.commit()
+        
+        # Create audit log
+        create_smart_audit_log(
+            session=session,
+            user_id=current_user.discord_id,
+            action_type='delete',
+            resource_type='meeting',
+            resource_id=str(meeting_id),
+            changes_summary=f"Deleted meeting: {title}",
+            ip_address=request.remote_addr
+        )
+        
+        return jsonify({'success': True, 'message': f'Meeting "{title}" deleted'})
+        
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error deleting meeting: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500
+    finally:
+        session.close()
+
+
+@app.route('/api/visitors/current-count', methods=['GET'])
+@login_required
+@require_permission('visitors')
+def current_visitors_count():
+    """Get count of visitors currently in the building"""
+    session = get_db_session()
+    try:
+        today = date.today()
+        
+        # Count visitors who arrived today but haven't departed
+        current_count = session.query(Visitor).filter(
+            Visitor.visit_date == today,
+            Visitor.status == 'arrived'
+        ).count()
+        
+        return jsonify({'count': current_count})
+        
+    except Exception as e:
+        logger.error(f"Error getting current visitors count: {str(e)}")
+        return jsonify({'count': 0})
+    finally:
+        session.close()
+
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True) 
+    app.run(host='0.0.0.0', port=5000, debug=True)

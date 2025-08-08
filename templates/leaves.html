@@ -39,6 +39,25 @@ block content %}
             </svg>
             Request Leave
           </a>
+          <a
+            href="/holidays"
+            class="inline-flex items-center px-4 py-2 bg-green-600 text-white font-medium rounded-md hover:bg-green-700 transition-colors"
+          >
+            <svg
+              class="w-4 h-4 mr-2"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+              ></path>
+            </svg>
+            Holiday Calendar
+          </a>
           <button
             onclick="refreshPage()"
             class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 transition-colors"
@@ -418,6 +437,11 @@ block content %}
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                 {{ leave.get_duration_days() }} day{{ 's' if
                 leave.get_duration_days() != 1 else '' }}
+                {% if leave.half_day %}
+                  <span class="ml-2 text-xs text-gray-500">
+                    ({{ 'First Half' if leave.half_day_type == 'first' else 'Second Half' }})
+                  </span>
+                {% endif %}
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                 {{ leave.start_date.strftime('%Y-%m-%d') if leave.start_date
@@ -525,10 +549,14 @@ block content %}
               </div>
               <div>
                 Duration:
-                <span class="font-medium"
-                  >{{ leave.get_duration_days() }} day{{ 's' if
-                  leave.get_duration_days() != 1 else '' }}</span
-                >
+                <span class="font-medium">
+                  {{ leave.get_duration_days() }} day{{ 's' if leave.get_duration_days() != 1 else '' }}
+                  {% if leave.half_day %}
+                    <span class="ml-2 text-xs text-gray-500">
+                      ({{ 'First Half' if leave.half_day_type == 'first' else 'Second Half' }})
+                    </span>
+                  {% endif %}
+                </span>
               </div>
               <div>
                 Start Date:
