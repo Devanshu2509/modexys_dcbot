@@ -3659,7 +3659,10 @@ def approve_wfh_request(session, request_id, approved_by):
         # Set expiry date for temporary requests
         if wfh_request.request_type == 'temporary' and wfh_request.end_date:
             from datetime import datetime, time
-            user.wfh_valid_until = datetime.combine(wfh_request.end_date, time.max)
+            from utils.timezone import IST
+            # Create timezone-aware datetime for the end of the day
+            naive_datetime = datetime.combine(wfh_request.end_date, time.max)
+            user.wfh_valid_until = IST.localize(naive_datetime)
         else:
             user.wfh_valid_until = None
     

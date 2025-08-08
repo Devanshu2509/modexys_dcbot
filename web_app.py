@@ -5,7 +5,7 @@ from werkzeug.security import  check_password_hash
 from datetime import datetime, timedelta, date
 import os
 from dotenv import load_dotenv
-from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name,  User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog,  get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,JobOpening, JobApplication,Interview,SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,cleanup_old_audit_logs, get_audit_log_stats,BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status,assign_bug, get_bug_statistics, notify_bug_assignment, notify_bug_status_change, Holiday, Visitor, Meeting)
+from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name,  User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog,  get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,JobOpening, JobApplication,Interview,SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,cleanup_old_audit_logs, get_audit_log_stats,BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status,assign_bug, get_bug_statistics, notify_bug_assignment, notify_bug_status_change, Holiday, Visitor, Meeting, WFHRequest)
 from role_management import determine_user_role, can_access_hr_features, can_access_admin_panel
 from utils.timezone import get_ist_now,format_ist_time
 from utils.discord_messaging import send_leave_status_notification, send_task_assignment_notification
@@ -2534,6 +2534,53 @@ def api_checkin():
         
         session.commit()
         
+        # Send notifications to admin/HR about check-in
+        try:
+            admin_users = session.query(User).filter(
+                User.role.in_(['admin', 'hr']),
+                User.is_active == True
+            ).all()
+            
+            user_name = get_user_display_name(session, current_user.discord_id)
+            
+            for admin in admin_users:
+                if admin.discord_id:
+                    # Create web notification
+                    from models.database import create_web_notification
+                    create_web_notification(
+                        session=session,
+                        user_id=admin.discord_id,
+                        title=f"Employee Check-in: {user_name}",
+                        message=f"{user_name} checked in at {format_ist_time(current_time)}",
+                        notification_type='attendance',
+                        priority='low',
+                        icon='🟢',
+                        color='green',
+                        action_url='/attendance/daily',
+                        action_text='View Attendance'
+                    )
+                    
+                    # Send Discord notification
+                    from utils.discord_messaging import send_discord_notification
+                    send_discord_notification(
+                        user_id=admin.discord_id,
+                        message_type='attendance_checkin',
+                        title='Employee Check-in',
+                        description=f"📍 **{user_name}** checked in at **{format_ist_time(current_time)}**",
+                        embed_data={
+                            'color': 0x28a745,
+                            'fields': [
+                                {'name': 'Employee', 'value': user_name, 'inline': True},
+                                {'name': 'Time', 'value': format_ist_time(current_time), 'inline': True}
+                            ]
+                        },
+                        priority='low'
+                    )
+            
+            session.commit()
+        except Exception as e:
+            logger.error(f"Error sending check-in notifications: {e}")
+        
         # Get updated status to return
         updated_status = {
             'has_checked_in': True,
@@ -2606,6 +2653,54 @@ def api_checkout():
         attendance.total_hours = round(duration.total_seconds() / 3600, 2)
         
         session.commit()
+        
+        # Send notifications to admin/HR about check-out
+        try:
+            admin_users = session.query(User).filter(
+                User.role.in_(['admin', 'hr']),
+                User.is_active == True
+            ).all()
+            
+            user_name = get_user_display_name(session, current_user.discord_id)
+            
+            for admin in admin_users:
+                if admin.discord_id:
+                    # Create web notification
+                    from models.database import create_web_notification
+                    create_web_notification(
+                        session=session,
+                        user_id=admin.discord_id,
+                        title=f"Employee Check-out: {user_name}",
+                        message=f"{user_name} checked out at {format_ist_time(current_time)} (Total: {attendance.total_hours:.1f}h)",
+                        notification_type='attendance',
+                        priority='low',
+                        icon='🔴',
+                        color='orange',
+                        action_url='/attendance/daily',
+                        action_text='View Attendance'
+                    )
+                    
+                    # Send Discord notification
+                    from utils.discord_messaging import send_discord_notification
+                    send_discord_notification(
+                        user_id=admin.discord_id,
+                        message_type='attendance_checkout',
+                        title='Employee Check-out',
+                        description=f"🏁 **{user_name}** checked out at **{format_ist_time(current_time)}**",
+                        embed_data={
+                            'color': 0xffc107,
+                            'fields': [
+                                {'name': 'Employee', 'value': user_name, 'inline': True},
+                                {'name': 'Check-out Time', 'value': format_ist_time(current_time), 'inline': True},
+                                {'name': 'Total Hours', 'value': f'{attendance.total_hours:.1f}h', 'inline': True}
+                            ]
+                        },
+                        priority='low'
+                    )
+            
+            session.commit()
+        except Exception as e:
+            logger.error(f"Error sending check-out notifications: {e}")
         
         # Get updated status to return
         updated_status = {
@@ -2756,6 +2851,315 @@ def api_attendance_status():
     except Exception as e:
         logger.error(f"Error getting attendance status: {e}")
         return jsonify({'success': False, 'error': 'Failed to get attendance status'}), 500
+    finally:
+        session.close()
+
+# Daily Attendance Monitoring
+@app.route('/attendance/daily')
+@login_required
+@require_permission('attendance.view')
+def daily_attendance():
+    """Show today's attendance - employees who checked in today with timings"""
+    session = get_db_session()
+    try:
+        today = get_ist_now().date()
+        
+        # Get today's attendance records
+        today_attendance = session.query(Attendance).filter(
+            Attendance.date == today
+        ).order_by(Attendance.check_in.desc()).all()
+        
+        # Add user information to each record
+        attendance_data = []
+        for record in today_attendance:
+            user_info = session.query(User).filter_by(discord_id=record.user_id).first()
+            if user_info:
+                attendance_data.append({
+                    'record': record,
+                    'user': user_info,
+                    'user_name': user_info.name or get_user_display_name(session, record.user_id),
+                    'department': user_info.department or 'N/A',
+                    'check_in_time': format_ist_time(record.check_in) if record.check_in else None,
+                    'check_out_time': format_ist_time(record.check_out) if record.check_out else None,
+                    'total_hours': f'{record.total_hours:.1f}h' if record.total_hours else '0.0h',
+                    'status': 'checked_out' if record.check_out else 'checked_in'
+                })
+        
+        # Statistics
+        total_checked_in = len(attendance_data)
+        total_checked_out = len([a for a in attendance_data if a['status'] == 'checked_out'])
+        still_in_office = total_checked_in - total_checked_out
+        
+        stats = {
+            'total_checked_in': total_checked_in,
+            'total_checked_out': total_checked_out,
+            'still_in_office': still_in_office,
+            'date': today.strftime('%A, %B %d, %Y')
+        }
+        
+        return render_template('daily_attendance.html', 
+                             attendance_data=attendance_data,
+                             stats=stats,
+                             today=today)
+    finally:
+        session.close()
+
+# WFH Management Routes
+@app.route('/wfh/assign')
+@login_required
+@require_permission('wfh.assign')
+def wfh_assign():
+    """Show WFH assignment form for admin"""
+    session = get_db_session()
+    try:
+        # Get all active employees
+        employees = session.query(User).filter_by(is_active=True).order_by(User.name).all()
+        
+        # Get pending WFH requests
+        pending_requests = session.query(WFHRequest).filter_by(status='pending').order_by(WFHRequest.created_at.desc()).all()
+        
+        # Add user names to requests
+        for request in pending_requests:
+            request.user_name = get_user_display_name(session, request.user_id)
+        
+        return render_template('wfh_assign.html', 
+                             employees=employees,
+                             pending_requests=pending_requests)
+    finally:
+        session.close()
+
+@app.route('/api/wfh/assign', methods=['POST'])
+@login_required
+@require_permission('wfh.assign')
+def api_wfh_assign():
+    """API endpoint to assign WFH permission to employee"""
+    session = get_db_session()
+    try:
+        data = request.get_json()
+        employee_id = data.get('employee_id')  # Discord ID
+        wfh_type = data.get('wfh_type', 'temporary')  # temporary or permanent
+        reason = data.get('reason', '')
+        start_date = data.get('start_date')
+        end_date = data.get('end_date')
+        
+        if not employee_id or not reason:
+            return jsonify({'success': False, 'error': 'Employee and reason are required'}), 400
+        
+        # Check if employee exists
+        employee = session.query(User).filter_by(discord_id=employee_id).first()
+        if not employee:
+            return jsonify({'success': False, 'error': 'Employee not found'}), 404
+        
+        # Parse dates for temporary WFH
+        start_date_obj = None
+        end_date_obj = None
+        if wfh_type == 'temporary':
+            if not start_date or not end_date:
+                return jsonify({'success': False, 'error': 'Start and end dates are required for temporary WFH'}), 400
+            
+            try:
+                from datetime import datetime
+                start_date_obj = datetime.strptime(start_date, '%Y-%m-%d').date()
+                end_date_obj = datetime.strptime(end_date, '%Y-%m-%d').date()
+                
+                if end_date_obj < start_date_obj:
+                    return jsonify({'success': False, 'error': 'End date cannot be before start date'}), 400
+            except ValueError:
+                return jsonify({'success': False, 'error': 'Invalid date format. Use YYYY-MM-DD'}), 400
+        
+        # Create WFH request and auto-approve it
+        from models.database import create_wfh_request, approve_wfh_request
+        wfh_request = create_wfh_request(
+            session, 
+            employee_id, 
+            reason, 
+            wfh_type, 
+            start_date_obj, 
+            end_date_obj
+        )
+        session.commit()
+        
+        # Auto-approve the request
+        approve_success = approve_wfh_request(session, wfh_request.id, current_user.discord_id)
+        
+        if approve_success:
+            # Send notifications
+            try:
+                # Notify employee
+                from models.database import create_web_notification
+                create_web_notification(
+                    session=session,
+                    user_id=employee_id,
+                    title="WFH Permission Granted",
+                    message=f"You have been granted {wfh_type} WFH permission by {current_user.name}. Reason: {reason}",
+                    notification_type='system',
+                    priority='high',
+                    icon='🏠',
+                    color='green',
+                    action_url='/attendance',
+                    action_text='View Attendance'
+                )
+                
+                # Send Discord notification
+                from utils.discord_messaging import send_discord_notification
+                send_discord_notification(
+                    user_id=employee_id,
+                    message_type='wfh_approved',
+                    title='WFH Permission Granted',
+                    description=f"🏠 You have been granted **{wfh_type} WFH permission** by **{current_user.name}**\n\n**Reason:** {reason}",
+                    embed_data={
+                        'color': 0x28a745,
+                        'fields': [
+                            {'name': 'Type', 'value': wfh_type.title(), 'inline': True},
+                            {'name': 'Approved By', 'value': current_user.name, 'inline': True}
+                        ] + ([
+                            {'name': 'Valid From', 'value': start_date, 'inline': True},
+                            {'name': 'Valid Until', 'value': end_date, 'inline': True}
+                        ] if wfh_type == 'temporary' else [])
+                    },
+                    priority='high'
+                )
+                
+                session.commit()
+            except Exception as e:
+                logger.error(f"Error sending WFH assignment notifications: {e}")
+            
+            return jsonify({
+                'success': True,
+                'message': f'WFH permission granted to {employee.name}',
+                'employee_name': employee.name,
+                'wfh_type': wfh_type
+            })
+        else:
+            return jsonify({'success': False, 'error': 'Failed to approve WFH request'}), 500
+            
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error assigning WFH: {e}")
+        return jsonify({'success': False, 'error': 'Failed to assign WFH permission'}), 500
+    finally:
+        session.close()
+
+@app.route('/api/wfh/revoke', methods=['POST'])
+@login_required
+@require_permission('wfh.revoke')
+def api_wfh_revoke():
+    """API endpoint to revoke WFH permission"""
+    session = get_db_session()
+    try:
+        data = request.get_json()
+        employee_id = data.get('employee_id')
+        
+        if not employee_id:
+            return jsonify({'success': False, 'error': 'Employee ID is required'}), 400
+        
+        employee = session.query(User).filter_by(discord_id=employee_id).first()
+        if not employee:
+            return jsonify({'success': False, 'error': 'Employee not found'}), 404
+        
+        # Revoke WFH permission
+        from models.database import revoke_wfh_permission
+        success = revoke_wfh_permission(session, employee_id, current_user.discord_id)
+        
+        if success:
+            # Send notification to employee
+            try:
+                from models.database import create_web_notification
+                create_web_notification(
+                    session=session,
+                    user_id=employee_id,
+                    title="WFH Permission Revoked",
+                    message=f"Your WFH permission has been revoked by {current_user.name}.",
+                    notification_type='system',
+                    priority='high',
+                    icon='🏢',
+                    color='red'
+                )
+                
+                from utils.discord_messaging import send_discord_notification
+                send_discord_notification(
+                    user_id=employee_id,
+                    message_type='wfh_revoked',
+                    title='WFH Permission Revoked',
+                    description=f"🏢 Your WFH permission has been revoked by **{current_user.name}**",
+                    embed_data={'color': 0xdc3545},
+                    priority='high'
+                )
+                
+                session.commit()
+            except Exception as e:
+                logger.error(f"Error sending WFH revocation notifications: {e}")
+            
+            return jsonify({
+                'success': True,
+                'message': f'WFH permission revoked for {employee.name}'
+            })
+        else:
+            return jsonify({'success': False, 'error': 'Failed to revoke WFH permission'}), 500
+            
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error revoking WFH: {e}")
+        return jsonify({'success': False, 'error': 'Failed to revoke WFH permission'}), 500
+    finally:
+        session.close()
+
+@app.route('/api/wfh/current', methods=['GET'])
+@login_required
+@require_permission('wfh.current')
+def api_current_wfh_employees():
+    """API endpoint to get current WFH employees"""
+    session = get_db_session()
+    try:
+        # Get users with active WFH permissions
+        current_wfh_users = session.query(User).filter(
+            User.wfh_allowed == True,
+            User.is_active == True
+        ).all()
+        
+        wfh_employees = []
+        for user in current_wfh_users:
+            # Check if WFH is still valid (for temporary permissions)
+            is_valid = True
+            if user.wfh_valid_until:
+                try:
+                    # Handle both timezone-aware and timezone-naive datetimes
+                    current_time = get_ist_now()
+                    if user.wfh_valid_until.tzinfo is None:
+                        # If stored datetime is naive, assume it's in IST
+                        from utils.timezone import IST
+                        wfh_expiry = IST.localize(user.wfh_valid_until)
+                    else:
+                        wfh_expiry = user.wfh_valid_until
+                    
+                    is_valid = current_time <= wfh_expiry
+                except Exception as e:
+                    logger.error(f"Error comparing WFH expiry dates for user {user.discord_id}: {e}")
+                    # If there's an error, assume it's valid to avoid breaking functionality
+                    is_valid = True
+            
+            if is_valid:
+                wfh_employees.append({
+                    'id': user.discord_id,
+                    'name': user.name,
+                    'department': user.department or 'N/A',
+                    'employee_id': user.employee_id or 'N/A',
+                    'wfh_type': 'temporary' if user.wfh_valid_until else 'permanent',
+                    'wfh_reason': user.wfh_reason or 'No reason provided',
+                    'wfh_approved_by': get_user_display_name(session, user.wfh_approved_by) if user.wfh_approved_by else 'System',
+                    'wfh_approved_at': user.wfh_approved_at.strftime('%Y-%m-%d %H:%M') if user.wfh_approved_at else 'N/A',
+                    'wfh_valid_until': user.wfh_valid_until.strftime('%Y-%m-%d') if user.wfh_valid_until else 'Permanent'
+                })
+        
+        return jsonify({
+            'success': True,
+            'employees': wfh_employees,
+            'total_count': len(wfh_employees)
+        })
+        
+    except Exception as e:
+        logger.error(f"Error fetching current WFH employees: {e}")
+        return jsonify({'success': False, 'error': 'Failed to fetch WFH employees'}), 500
     finally:
         session.close()
 

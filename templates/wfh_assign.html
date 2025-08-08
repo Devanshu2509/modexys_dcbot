@@ -1,0 +1,457 @@
+{% extends "base.html" %}
+{% block title %}WFH Assignment Management{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Header -->
+    <div class="bg-white shadow-sm border rounded-lg overflow-hidden">
+        <div class="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-2xl font-bold text-white">WFH Assignment</h1>
+                    <p class="text-indigo-100">Manage work from home permissions for employees</p>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <div class="bg-indigo-500 bg-opacity-20 backdrop-filter backdrop-blur-sm rounded-lg px-3 py-1">
+                        <span class="text-white text-sm">🏠 Admin Panel</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- WFH Assignment Form -->
+        <div class="p-6">
+            <h2 class="text-lg font-semibold text-gray-900 mb-4">Assign WFH Permission</h2>
+            
+            <form id="wfh-assign-form" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="employee_id" class="block text-sm font-medium text-gray-700 mb-1">
+                            Employee
+                        </label>
+                        <select id="employee_id" name="employee_id" required
+                                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                            <option value="">Select an employee</option>
+                            {% for employee in employees %}
+                            <option value="{{ employee.discord_id }}">
+                                {{ employee.name }} ({{ employee.department or 'No Department' }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="wfh_type" class="block text-sm font-medium text-gray-700 mb-1">
+                            WFH Type
+                        </label>
+                        <select id="wfh_type" name="wfh_type" required
+                                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                            <option value="temporary">Temporary</option>
+                            <option value="permanent">Permanent</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="date-range" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="start_date" class="block text-sm font-medium text-gray-700 mb-1">
+                            Start Date
+                        </label>
+                        <input type="date" id="start_date" name="start_date"
+                               class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                    </div>
+
+                    <div>
+                        <label for="end_date" class="block text-sm font-medium text-gray-700 mb-1">
+                            End Date
+                        </label>
+                        <input type="date" id="end_date" name="end_date"
+                               class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="reason" class="block text-sm font-medium text-gray-700 mb-1">
+                        Reason for WFH
+                    </label>
+                    <textarea id="reason" name="reason" rows="3" required
+                              placeholder="Enter the reason for granting WFH permission..."
+                              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"></textarea>
+                </div>
+
+                <div class="flex justify-end">
+                    <button type="submit" id="assign-btn"
+                            class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg transition duration-200">
+                        <span class="flex items-center">
+                            🏠 <span class="ml-2">Assign WFH Permission</span>
+                        </span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Pending WFH Requests -->
+    {% if pending_requests %}
+    <div class="bg-white shadow-sm border rounded-lg overflow-hidden">
+        <div class="bg-yellow-50 border-b border-yellow-200 px-6 py-4">
+            <h2 class="text-lg font-semibold text-yellow-800">Pending WFH Requests</h2>
+            <p class="text-sm text-yellow-600">{{ pending_requests|length }} request(s) awaiting approval</p>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Employee
+                        </th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Type
+                        </th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Reason
+                        </th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Date Range
+                        </th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Requested
+                        </th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Actions
+                        </th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    {% for request in pending_requests %}
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                                <div class="flex-shrink-0 h-8 w-8">
+                                    <div class="h-8 w-8 rounded-full bg-gradient-to-br from-purple-400 to-purple-600 flex items-center justify-center">
+                                        <span class="text-white font-medium text-xs">
+                                            {{ request.user_name[0:2].upper() if request.user_name else 'NA' }}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="ml-3">
+                                    <div class="text-sm font-medium text-gray-900">{{ request.user_name }}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium 
+                                         {% if request.request_type == 'permanent' %}bg-blue-100 text-blue-800{% else %}bg-green-100 text-green-800{% endif %}">
+                                {{ request.request_type.title() }}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4">
+                            <div class="text-sm text-gray-900 max-w-xs truncate">{{ request.reason }}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            {% if request.request_type == 'temporary' and request.start_date and request.end_date %}
+                                {{ request.start_date.strftime('%m/%d/%Y') }} - {{ request.end_date.strftime('%m/%d/%Y') }}
+                            {% else %}
+                                <span class="text-gray-400">N/A</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {{ request.created_at.strftime('%m/%d/%Y %H:%M') }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <div class="flex space-x-2">
+                                <button onclick="approveWFHRequest('{{ request.id }}', '{{ request.user_name }}')"
+                                        class="text-green-600 hover:text-green-900 font-medium">
+                                    ✅ Approve
+                                </button>
+                                <button onclick="rejectWFHRequest('{{ request.id }}', '{{ request.user_name }}')"
+                                        class="text-red-600 hover:text-red-900 font-medium">
+                                    ❌ Reject
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Current WFH Employees -->
+    <div class="bg-white shadow-sm border rounded-lg overflow-hidden">
+        <div class="bg-green-50 border-b border-green-200 px-6 py-4">
+            <h2 class="text-lg font-semibold text-green-800">Current WFH Employees</h2>
+            <p class="text-sm text-green-600">Employees with active WFH permissions</p>
+        </div>
+
+        <div class="p-6">
+            <div id="current-wfh-employees">
+                <div class="text-center py-8 text-gray-500">
+                    Loading current WFH employees...
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Success/Error Messages -->
+<div id="message-container" class="fixed top-4 right-4 z-50"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const wfhTypeSelect = document.getElementById('wfh_type');
+    const dateRange = document.getElementById('date-range');
+    const startDate = document.getElementById('start_date');
+    const endDate = document.getElementById('end_date');
+    
+    // Load current WFH employees
+    loadCurrentWFHEmployees();
+
+    // Toggle date range visibility based on WFH type
+    function toggleDateRange() {
+        if (wfhTypeSelect.value === 'temporary') {
+            dateRange.style.display = 'grid';
+            startDate.required = true;
+            endDate.required = true;
+        } else {
+            dateRange.style.display = 'none';
+            startDate.required = false;
+            endDate.required = false;
+            startDate.value = '';
+            endDate.value = '';
+        }
+    }
+
+    wfhTypeSelect.addEventListener('change', toggleDateRange);
+    toggleDateRange(); // Initial call
+
+    // Set default start date to today
+    const today = new Date().toISOString().split('T')[0];
+    startDate.min = today;
+    endDate.min = today;
+
+    // Update end date minimum when start date changes
+    startDate.addEventListener('change', function() {
+        endDate.min = this.value;
+        if (endDate.value && endDate.value < this.value) {
+            endDate.value = this.value;
+        }
+    });
+
+    // Handle form submission
+    document.getElementById('wfh-assign-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const formData = new FormData(this);
+        const data = Object.fromEntries(formData.entries());
+        
+        const assignBtn = document.getElementById('assign-btn');
+        assignBtn.disabled = true;
+        assignBtn.innerHTML = '<span class="flex items-center">⏳ <span class="ml-2">Assigning...</span></span>';
+        
+        fetch('/api/wfh/assign', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token() }}'
+            },
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showMessage('WFH permission assigned successfully!', 'success');
+                this.reset();
+                toggleDateRange();
+                loadCurrentWFHEmployees(); // Reload the WFH employees list
+            } else {
+                showMessage(data.error || 'Failed to assign WFH permission', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showMessage('An error occurred while assigning WFH permission', 'error');
+        })
+        .finally(() => {
+            assignBtn.disabled = false;
+            assignBtn.innerHTML = '<span class="flex items-center">🏠 <span class="ml-2">Assign WFH Permission</span></span>';
+        });
+    });
+});
+
+function showMessage(message, type) {
+    const container = document.getElementById('message-container');
+    const messageEl = document.createElement('div');
+    
+    const bgColor = type === 'success' ? 'bg-green-500' : 'bg-red-500';
+    
+    messageEl.className = `${bgColor} text-white px-6 py-3 rounded-lg shadow-lg mb-2 transform transition-all duration-300 translate-x-full`;
+    messageEl.textContent = message;
+    
+    container.appendChild(messageEl);
+    
+    // Animate in
+    setTimeout(() => {
+        messageEl.classList.remove('translate-x-full');
+    }, 100);
+    
+    // Remove after 5 seconds
+    setTimeout(() => {
+        messageEl.classList.add('translate-x-full');
+        setTimeout(() => {
+            container.removeChild(messageEl);
+        }, 300);
+    }, 5000);
+}
+
+function approveWFHRequest(requestId, userName) {
+    if (confirm(`Are you sure you want to approve WFH request for ${userName}?`)) {
+        // Implementation for approving WFH request
+        showMessage(`WFH request for ${userName} approved!`, 'success');
+        setTimeout(() => location.reload(), 1500);
+    }
+}
+
+function rejectWFHRequest(requestId, userName) {
+    const reason = prompt(`Enter reason for rejecting ${userName}'s WFH request:`);
+    if (reason) {
+        // Implementation for rejecting WFH request
+        showMessage(`WFH request for ${userName} rejected`, 'error');
+        setTimeout(() => location.reload(), 1500);
+    }
+}
+
+function loadCurrentWFHEmployees() {
+    fetch('/api/wfh/current', {
+        method: 'GET',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token() }}'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        const container = document.getElementById('current-wfh-employees');
+        
+        if (data.success && data.employees.length > 0) {
+            let html = `
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Employee</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Department</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">WFH Type</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Valid Until</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Approved By</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+            `;
+            
+            data.employees.forEach(employee => {
+                const typeColor = employee.wfh_type === 'permanent' ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800';
+                html += `
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                                <div class="flex-shrink-0 h-8 w-8">
+                                    <div class="h-8 w-8 rounded-full bg-gradient-to-br from-green-400 to-green-600 flex items-center justify-center">
+                                        <span class="text-white font-medium text-xs">
+                                            ${employee.name.substring(0, 2).toUpperCase()}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="ml-3">
+                                    <div class="text-sm font-medium text-gray-900">${employee.name}</div>
+                                    <div class="text-sm text-gray-500">${employee.employee_id}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                ${employee.department}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${typeColor}">
+                                ${employee.wfh_type.charAt(0).toUpperCase() + employee.wfh_type.slice(1)}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            ${employee.wfh_valid_until}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            ${employee.wfh_approved_by}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <button onclick="revokeWFH('${employee.id}', '${employee.name}')"
+                                    class="text-red-600 hover:text-red-900 font-medium">
+                                🏢 Revoke WFH
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+            
+            html += `
+                        </tbody>
+                    </table>
+                </div>
+                <div class="px-6 py-3 bg-gray-50 border-t border-gray-200">
+                    <p class="text-sm text-gray-600">Total: ${data.total_count} employee(s) with active WFH permissions</p>
+                </div>
+            `;
+            
+            container.innerHTML = html;
+        } else {
+            container.innerHTML = `
+                <div class="text-center py-8">
+                    <div class="mx-auto h-16 w-16 text-gray-400 mb-4">🏠</div>
+                    <h3 class="text-lg font-medium text-gray-900 mb-2">No WFH Employees</h3>
+                    <p class="text-gray-600">No employees currently have WFH permissions assigned.</p>
+                </div>
+            `;
+        }
+    })
+    .catch(error => {
+        console.error('Error loading WFH employees:', error);
+        document.getElementById('current-wfh-employees').innerHTML = `
+            <div class="text-center py-8 text-red-500">
+                <p>Error loading WFH employees. Please try again later.</p>
+            </div>
+        `;
+    });
+}
+
+function revokeWFH(employeeId, employeeName) {
+    if (confirm(`Are you sure you want to revoke WFH permission for ${employeeName}?`)) {
+        fetch('/api/wfh/revoke', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token() }}'
+            },
+            body: JSON.stringify({ employee_id: employeeId })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showMessage(`WFH permission revoked for ${employeeName}`, 'success');
+                loadCurrentWFHEmployees(); // Reload the list
+            } else {
+                showMessage(data.error || 'Failed to revoke WFH permission', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showMessage('An error occurred while revoking WFH permission', 'error');
+        });
+    }
+}
+</script>
+{% endblock %}

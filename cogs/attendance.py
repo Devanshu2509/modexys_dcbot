@@ -193,6 +193,55 @@ class AttendanceSystem(commands.Cog):
             
             session.commit()
             
+            # Send notifications to admin/HR about check-in
+            try:
+                from models.database import User, create_web_notification, get_user_display_name
+                from utils.discord_messaging import send_discord_notification
+                
+                admin_users = session.query(User).filter(
+                    User.role.in_(['admin', 'hr']),
+                    User.is_active == True
+                ).all()
+                
+                user_name = get_user_display_name(session, str(interaction.user.id))
+                
+                for admin in admin_users:
+                    if admin.discord_id:
+                        # Create web notification
+                        create_web_notification(
+                            session=session,
+                            user_id=admin.discord_id,
+                            title=f"Employee Check-in: {user_name}",
+                            message=f"{user_name} checked in at {format_ist_time(current_time)} via Discord",
+                            notification_type='attendance',
+                            priority='low',
+                            icon='🟢',
+                            color='green',
+                            action_url='/attendance/daily',
+                            action_text='View Attendance'
+                        )
+                        
+                        # Send Discord notification
+                        send_discord_notification(
+                            user_id=admin.discord_id,
+                            message_type='attendance_checkin',
+                            title='Employee Check-in (Discord)',
+                            description=f"📍 **{user_name}** checked in at **{format_ist_time(current_time)}** via Discord bot",
+                            embed_data={
+                                'color': 0x28a745,
+                                'fields': [
+                                    {'name': 'Employee', 'value': user_name, 'inline': True},
+                                    {'name': 'Time', 'value': format_ist_time(current_time), 'inline': True},
+                                    {'name': 'Source', 'value': 'Discord Bot', 'inline': True}
+                                ]
+                            },
+                            priority='low'
+                        )
+                
+                session.commit()
+            except Exception as e:
+                logger.error(f"Error sending check-in notifications: {e}")
+            
             # Create beautiful check-in embed
             embed = create_attendance_embed(attendance if not existing_record else existing_record, user=interaction.user)
             embed.title = "🎯 Check-in Recorded Successfully!"
@@ -279,6 +328,56 @@ class AttendanceSystem(commands.Cog):
             attendance.total_hours = duration.total_seconds() / 3600
             
             session.commit()
+            
+            # Send notifications to admin/HR about check-out
+            try:
+                from models.database import User, create_web_notification, get_user_display_name
+                from utils.discord_messaging import send_discord_notification
+                
+                admin_users = session.query(User).filter(
+                    User.role.in_(['admin', 'hr']),
+                    User.is_active == True
+                ).all()
+                
+                user_name = get_user_display_name(session, str(interaction.user.id))
+                
+                for admin in admin_users:
+                    if admin.discord_id:
+                        # Create web notification
+                        create_web_notification(
+                            session=session,
+                            user_id=admin.discord_id,
+                            title=f"Employee Check-out: {user_name}",
+                            message=f"{user_name} checked out at {format_ist_time(current_time)} via Discord (Total: {attendance.total_hours:.1f}h)",
+                            notification_type='attendance',
+                            priority='low',
+                            icon='🔴',
+                            color='orange',
+                            action_url='/attendance/daily',
+                            action_text='View Attendance'
+                        )
+                        
+                        # Send Discord notification
+                        send_discord_notification(
+                            user_id=admin.discord_id,
+                            message_type='attendance_checkout',
+                            title='Employee Check-out (Discord)',
+                            description=f"🏁 **{user_name}** checked out at **{format_ist_time(current_time)}** via Discord bot",
+                            embed_data={
+                                'color': 0xffc107,
+                                'fields': [
+                                    {'name': 'Employee', 'value': user_name, 'inline': True},
+                                    {'name': 'Check-out Time', 'value': format_ist_time(current_time), 'inline': True},
+                                    {'name': 'Total Hours', 'value': f'{attendance.total_hours:.1f}h', 'inline': True},
+                                    {'name': 'Source', 'value': 'Discord Bot', 'inline': True}
+                                ]
+                            },
+                            priority='low'
+                        )
+                
+                session.commit()
+            except Exception as e:
+                logger.error(f"Error sending check-out notifications: {e}")
             
             # Create beautiful check-out embed
             embed = create_attendance_embed(attendance, user=interaction.user, include_summary=True)
