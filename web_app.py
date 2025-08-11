@@ -921,7 +921,6 @@ We're excited to have you on board! If you have any questions, feel free to reac
 @require_permission('employees.check_id')
 def check_employee_id():
     """Check if employee ID is unique"""
-    
     employee_id = request.json.get('employee_id', '').strip()
     exclude_user_id = request.json.get('exclude_user_id')  # For edit mode
     

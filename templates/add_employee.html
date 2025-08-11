@@ -1,254 +1,265 @@
-{% extends "base.html" %}
-{% from 'components/form_fields.html' import text_field, email_field, date_field, number_field, select_field %}
-
-{% block content %}
-<div class="flex flex-col sm:flex-row sm:justify-between sm:items-center pt-3 pb-2 mb-3 border-b border-gray-200 space-y-4 sm:space-y-0">
-    <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
-        <span class="hidden sm:inline">Add New Employee</span>
-        <span class="sm:hidden">Add Employee</span>
-    </h1>
-    <div class="flex space-x-2">
-        <a href="{{ url_for('employees') }}" class="w-full sm:w-auto bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg flex items-center justify-center space-x-2 transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-            </svg>
-            <span class="hidden sm:inline">Back to Employees</span>
-            <span class="sm:hidden">Back</span>
-        </a>
-    </div>
+{% extends "base.html" %} {% from 'components/form_fields.html' import
+text_field, email_field, date_field, number_field, select_field %} {% block
+content %}
+<div
+  class="flex flex-col sm:flex-row sm:justify-between sm:items-center pt-3 pb-2 mb-3 border-b border-gray-200 space-y-4 sm:space-y-0"
+>
+  <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
+    <span class="hidden sm:inline">Add New Employee</span>
+    <span class="sm:hidden">Add Employee</span>
+  </h1>
+  <div class="flex space-x-2">
+    <a
+      href="{{ url_for('employees') }}"
+      class="w-full sm:w-auto bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg flex items-center justify-center space-x-2 transition-colors"
+    >
+      <svg
+        class="w-5 h-5"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2"
+          d="M15 19l-7-7 7-7"
+        />
+      </svg>
+      <span class="hidden sm:inline">Back to Employees</span>
+      <span class="sm:hidden">Back</span>
+    </a>
+  </div>
 </div>
 
 <div class="max-w-4xl mx-auto">
-    <div class="bg-white rounded-lg shadow-sm border border-gray-200">
-        <div class="px-6 py-4 border-b border-gray-200">
-            <h3 class="text-lg font-semibold text-gray-900">Employee Information</h3>
-            <p class="text-sm text-gray-600 mt-1">Fill in the details to add a new employee to the system</p>
-        </div>
-        
-        <form method="POST" class="px-6 py-6">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- Basic Information -->
-                <div class="space-y-4">
-                    <h4 class="text-md font-medium text-gray-900 mb-4">Basic Information</h4>
-                    
-                    {{ text_field('name', 'Full Name', '', 'Enter employee full name', required=true) }}
-                    
-                    {{ email_field('email', 'Email Address', '', 'employee@company.com', required=true) }}
-                    
-                    {{ text_field('employee_id', 'Employee ID', suggested_employee_id or '', 'Company employee ID (e.g., MM001, MM002)', required=true) }}
-                    
-                    {{ text_field('discord_id', 'Discord ID', '', 'Optional - for Discord integration') }}
-                    
-                    {{ date_field('join_date', 'Join Date', '', required=true) }}
-                    
-                    {{ date_field('birth_date', 'Birth Date', '') }}
-                </div>
-                
-                <!-- Work Information -->
-                <div class="space-y-4">
-                    <h4 class="text-md font-medium text-gray-900 mb-4">Work Information</h4>
-                    
-                    {{ select_field('role', 'Role', [
-                        {'value': 'employee', 'text': 'Employee'},
-                        {'value': 'developer', 'text': 'Developer'},
-                        {'value': 'designer', 'text': 'Designer'},
-                        {'value': 'tester', 'text': 'Tester'},
-                        {'value': 'content_writer', 'text': 'Content Writer'},
-                        {'value': 'hr', 'text': 'HR'},
-                        {'value': 'management', 'text': 'Management'},
-                        {'value': 'admin', 'text': 'Admin'}
-                    ], '', required=true) }}
-                    
-                    {{ select_field('department', 'Department', [
-                        'IT',
-                        'HR',
-                        'Finance',
-                        'Marketing',
-                        'Operations',
-                        'Sales',
-                        'Support',
-                        'Management'
-                    ], '', required=true) }}
-                    
-                    {% if current_user.role in ['admin', 'hr'] %}
-                    {{ number_field('salary', 'Salary', '', 'Enter monthly salary', min='0', step='0.01') }}
-                    {% endif %}
-                    
-                    {{ text_field('previous_organisation', 'Previous Organisation', '', 'Name of previous employer (optional)') }}
-                    
-                    {{ select_field('background_verification_status', 'Background Verification Status', [
-                        {'value': '', 'text': 'Not specified'},
-                        {'value': 'Pending', 'text': 'Pending'},
-                        {'value': 'In Progress', 'text': 'In Progress'},
-                        {'value': 'Completed', 'text': 'Completed'},
-                        {'value': 'Failed', 'text': 'Failed'},
-                        {'value': 'Not Required', 'text': 'Not Required'}
-                    ], '') }}
-                </div>
-            </div>
-            
-            <!-- Guidelines -->
-            <div class="mt-8 p-4 bg-blue-50 rounded-lg">
-                <h4 class="text-sm font-medium text-blue-900 mb-2">Guidelines:</h4>
-                <ul class="text-sm text-blue-800 space-y-1">
-                    <li>• Full name should match official documents</li>
-                    <li>• Employee ID should follow MM### format (e.g., MM001, MM002, MM003)</li>
-                    <li>• Employee ID must be unique and cannot be changed later</li>
-                    <li>• Email address will be used for system login</li>
-                    <li>• Discord ID is optional but recommended for bot integration</li>
-                    <li>• Salary information is confidential and only visible to HR/Admin</li>
-                    <li>• All required fields must be filled before submission</li>
-                </ul>
-            </div>
-            
-            <!-- Form Actions -->
-            <div class="flex flex-col sm:flex-row sm:justify-end space-y-3 sm:space-y-0 sm:space-x-3 mt-8 pt-6 border-t border-gray-200">
-                <a href="{{ url_for('employees') }}" class="w-full sm:w-auto text-center px-6 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
-                    Cancel
-                </a>
-                <button type="submit" class="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
-                    Add Employee
-                </button>
-            </div>
-        </form>
+  <div class="bg-white rounded-lg shadow-sm border border-gray-200">
+    <div class="px-6 py-4 border-b border-gray-200">
+      <h3 class="text-lg font-semibold text-gray-900">Employee Information</h3>
+      <p class="text-sm text-gray-600 mt-1">
+        Fill in the details to add a new employee to the system
+      </p>
     </div>
+
+    <form method="POST" class="px-6 py-6">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Basic Information -->
+        <div class="space-y-4">
+          <h4 class="text-md font-medium text-gray-900 mb-4">
+            Basic Information
+          </h4>
+
+          {{ text_field('name', 'Full Name', '', 'Enter employee full name',
+          required=true) }} {{ email_field('email', 'Email Address', '',
+          'employee@company.com', required=true) }} {{ text_field('employee_id',
+          'Employee ID', suggested_employee_id or '', 'Company employee ID
+          (e.g., MM001, MM002)', required=true) }} {{ text_field('discord_id',
+          'Discord ID', '', 'Optional - for Discord integration') }} {{
+          date_field('join_date', 'Join Date', '', required=true) }} {{
+          date_field('birth_date', 'Birth Date', '') }}
+        </div>
+
+        <!-- Work Information -->
+        <div class="space-y-4">
+          <h4 class="text-md font-medium text-gray-900 mb-4">
+            Work Information
+          </h4>
+
+          {{ select_field('role', 'Role', [ {'value': 'employee', 'text':
+          'Employee'}, {'value': 'developer', 'text': 'Developer'}, {'value':
+          'designer', 'text': 'Designer'}, {'value': 'tester', 'text':
+          'Tester'}, {'value': 'content_writer', 'text': 'Content Writer'},
+          {'value': 'hr', 'text': 'HR'}, {'value': 'management', 'text':
+          'Management'}, {'value': 'admin', 'text': 'Admin'} ], '',
+          required=true) }} {{ select_field('department', 'Department', [ 'IT',
+          'HR', 'Finance', 'Marketing', 'Operations', 'Sales', 'Support',
+          'Management' ], '', required=true) }} {% if current_user.role in
+          ['admin', 'hr'] %} {{ number_field('salary', 'Salary', '', 'Enter
+          monthly salary', min='0', step='0.01') }} {% endif %} {{
+          text_field('previous_organisation', 'Previous Organisation', '', 'Name
+          of previous employer (optional)') }} {{
+          select_field('background_verification_status', 'Background
+          Verification Status', [ {'value': '', 'text': 'Not specified'},
+          {'value': 'Pending', 'text': 'Pending'}, {'value': 'In Progress',
+          'text': 'In Progress'}, {'value': 'Completed', 'text': 'Completed'},
+          {'value': 'Failed', 'text': 'Failed'}, {'value': 'Not Required',
+          'text': 'Not Required'} ], '') }}
+        </div>
+      </div>
+
+      <!-- Guidelines -->
+      <div class="mt-8 p-4 bg-blue-50 rounded-lg">
+        <h4 class="text-sm font-medium text-blue-900 mb-2">Guidelines:</h4>
+        <ul class="text-sm text-blue-800 space-y-1">
+          <li>• Full name should match official documents</li>
+          <li>
+            • Employee ID should follow MM### format (e.g., MM001, MM002, MM003)
+          </li>
+          <li>• Employee ID must be unique and cannot be changed later</li>
+          <li>• Email address will be used for system login</li>
+          <li>• Discord ID is optional but recommended for bot integration</li>
+          <li>
+            • Salary information is confidential and only visible to HR/Admin
+          </li>
+          <li>• All required fields must be filled before submission</li>
+        </ul>
+      </div>
+
+      <!-- Form Actions -->
+      <div
+        class="flex flex-col sm:flex-row sm:justify-end space-y-3 sm:space-y-0 sm:space-x-3 mt-8 pt-6 border-t border-gray-200"
+      >
+        <a
+          href="{{ url_for('employees') }}"
+          class="w-full sm:w-auto text-center px-6 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+        >
+          Cancel
+        </a>
+        <button
+          type="submit"
+          class="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+        >
+          Add Employee
+        </button>
+      </div>
+    </form>
+  </div>
 </div>
 
-{% endblock %}
-
-{% block scripts %}
+{% endblock %} {% block scripts %}
 <script>
-// Form validation
-document.querySelector('form').addEventListener('submit', function(e) {
-    const requiredFields = this.querySelectorAll('[required]');
-    let isValid = true;
-    
-    requiredFields.forEach(field => {
-        if (!field.value.trim()) {
-            field.classList.add('border-red-500');
-            isValid = false;
-        } else {
-            field.classList.remove('border-red-500');
-        }
-    });
-    
-    if (!isValid) {
-        e.preventDefault();
-        alert('Please fill in all required fields.');
-    }
-});
+  // Form validation
+  document.querySelector('form').addEventListener('submit', function(e) {
+      const requiredFields = this.querySelectorAll('[required]');
+      let isValid = true;
 
-// Email validation
-document.querySelector('input[name="email"]').addEventListener('blur', function() {
-    const email = this.value;
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    
-    if (email && !emailRegex.test(email)) {
-        this.classList.add('border-red-500');
-        this.setCustomValidity('Please enter a valid email address');
-    } else {
-        this.classList.remove('border-red-500');
-        this.setCustomValidity('');
-    }
-});
+      requiredFields.forEach(field => {
+          if (!field.value.trim()) {
+              field.classList.add('border-red-500');
+              isValid = false;
+          } else {
+              field.classList.remove('border-red-500');
+          }
+      });
 
-// Salary field formatting
-const salaryField = document.querySelector('input[name="salary"]');
-if (salaryField) {
-    salaryField.addEventListener('blur', function() {
-        if (this.value) {
-            this.value = parseFloat(this.value).toFixed(2);
-        }
-    });
-}
+      if (!isValid) {
+          e.preventDefault();
+          alert('Please fill in all required fields.');
+      }
+  });
 
-// Employee ID validation
-const employeeIdField = document.querySelector('input[name="employee_id"]');
-let employeeIdValidationTimeout;
+  // Email validation
+  document.querySelector('input[name="email"]').addEventListener('blur', function() {
+      const email = this.value;
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-if (employeeIdField) {
-    // Create validation message element
-    const validationDiv = document.createElement('div');
-    validationDiv.className = 'mt-1 text-sm';
-    validationDiv.style.display = 'none';
-    employeeIdField.parentNode.appendChild(validationDiv);
-    
-    employeeIdField.addEventListener('input', function() {
-        const value = this.value.trim().toUpperCase();
-        this.value = value;
-        
-        // Clear previous timeout
-        clearTimeout(employeeIdValidationTimeout);
-        
-        // Hide validation message while typing
-        validationDiv.style.display = 'none';
-        
-        if (value.length >= 3) {
-            // Set timeout to validate after user stops typing
-            employeeIdValidationTimeout = setTimeout(() => {
-                validateEmployeeId(value, validationDiv);
-            }, 500);
-        }
-    });
-    
-    employeeIdField.addEventListener('blur', function() {
-        const value = this.value.trim().toUpperCase();
-        // Check if it follows MM### format
-        const mmPattern = /^MM\d{3}$/;
-        
-        if (value && !mmPattern.test(value)) {
-            // If not MM### format, suggest correction
-            if (value.startsWith('MM') && value.length > 2) {
-                // Try to extract number part
-                const numberPart = value.substring(2);
-                if (/^\d+$/.test(numberPart)) {
-                    // Pad with zeros if needed
-                    const paddedNumber = numberPart.padStart(3, '0');
-                    this.value = 'MM' + paddedNumber;
-                    // Validate the corrected value
-                    validateEmployeeId(this.value, validationDiv);
-                }
-            }
-        } else if (value) {
-            this.value = value;
-            validateEmployeeId(value, validationDiv);
-        }
-    });
-}
+      if (email && !emailRegex.test(email)) {
+          this.classList.add('border-red-500');
+          this.setCustomValidity('Please enter a valid email address');
+      } else {
+          this.classList.remove('border-red-500');
+          this.setCustomValidity('');
+      }
+  });
 
-function validateEmployeeId(employeeId, validationDiv) {
-    if (!employeeId) return;
-    
-    fetch('/api/check-employee-id', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ employee_id: employeeId })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.available) {
-            validationDiv.textContent = '✓ ' + data.message;
-            validationDiv.className = 'mt-1 text-sm text-green-600';
-            validationDiv.style.display = 'block';
-            employeeIdField.classList.remove('border-red-500');
-            employeeIdField.classList.add('border-green-500');
-        } else {
-            validationDiv.textContent = '✗ ' + data.message;
-            validationDiv.className = 'mt-1 text-sm text-red-600';
-            validationDiv.style.display = 'block';
-            employeeIdField.classList.remove('border-green-500');
-            employeeIdField.classList.add('border-red-500');
-        }
-    })
-    .catch(error => {
-        console.error('Error validating employee ID:', error);
-        validationDiv.textContent = 'Error checking availability';
-        validationDiv.className = 'mt-1 text-sm text-gray-500';
-        validationDiv.style.display = 'block';
-    });
-}
+  // Salary field formatting
+  const salaryField = document.querySelector('input[name="salary"]');
+  if (salaryField) {
+      salaryField.addEventListener('blur', function() {
+          if (this.value) {
+              this.value = parseFloat(this.value).toFixed(2);
+          }
+      });
+  }
+
+  // Employee ID validation
+  const employeeIdField = document.querySelector('input[name="employee_id"]');
+  let employeeIdValidationTimeout;
+
+  if (employeeIdField) {
+      // Create validation message element
+      const validationDiv = document.createElement('div');
+      validationDiv.className = 'mt-1 text-sm';
+      validationDiv.style.display = 'none';
+      employeeIdField.parentNode.appendChild(validationDiv);
+
+      employeeIdField.addEventListener('input', function() {
+          const value = this.value.trim().toUpperCase();
+          this.value = value;
+
+          // Clear previous timeout
+          clearTimeout(employeeIdValidationTimeout);
+
+          // Hide validation message while typing
+          validationDiv.style.display = 'none';
+
+          if (value.length >= 3) {
+              // Set timeout to validate after user stops typing
+              employeeIdValidationTimeout = setTimeout(() => {
+                  validateEmployeeId(value, validationDiv);
+              }, 500);
+          }
+      });
+
+      employeeIdField.addEventListener('blur', function() {
+          const value = this.value.trim().toUpperCase();
+          // Check if it follows MM### format
+          const mmPattern = /^MM\d{3}$/;
+
+          if (value && !mmPattern.test(value)) {
+              // If not MM### format, suggest correction
+              if (value.startsWith('MM') && value.length > 2) {
+                  // Try to extract number part
+                  const numberPart = value.substring(2);
+                  if (/^\d+$/.test(numberPart)) {
+                      // Pad with zeros if needed
+                      const paddedNumber = numberPart.padStart(3, '0');
+                      this.value = 'MM' + paddedNumber;
+                      // Validate the corrected value
+                      validateEmployeeId(this.value, validationDiv);
+                  }
+              }
+          } else if (value) {
+              this.value = value;
+              validateEmployeeId(value, validationDiv);
+          }
+      });
+  }
+
+  function validateEmployeeId(employeeId, validationDiv) {
+      if (!employeeId) return;
+
+      fetch('/api/check-employee-id', {
+          method: 'POST',
+          headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': document.querySelector('input[name="csrf_token"]').value
+          },
+          body: JSON.stringify({ employee_id: employeeId })
+      })
+      .then(response => response.json())
+      .then(data => {
+          if (data.available) {
+              validationDiv.textContent = '✓ ' + data.message;
+              validationDiv.className = 'mt-1 text-sm text-green-600';
+              validationDiv.style.display = 'block';
+              employeeIdField.classList.remove('border-red-500');
+              employeeIdField.classList.add('border-green-500');
+          } else {
+              validationDiv.textContent = '✗ ' + data.message;
+              validationDiv.className = 'mt-1 text-sm text-red-600';
+              validationDiv.style.display = 'block';
+              employeeIdField.classList.remove('border-green-500');
+              employeeIdField.classList.add('border-red-500');
+          }
+      })
+      .catch(error => {
+          console.error('Error validating employee ID:', error);
+          validationDiv.textContent = 'Error checking availability';
+          validationDiv.className = 'mt-1 text-sm text-gray-500';
+          validationDiv.style.display = 'block';
+      });
+  }
 </script>
-{% endblock %} 
+{% endblock %}
