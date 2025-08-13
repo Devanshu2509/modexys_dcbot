@@ -31,6 +31,16 @@
                             <option value="social" {% if current_filter == 'social' %}selected{% endif %}>Social</option>
                             <option value="system" {% if current_filter == 'system' %}selected{% endif %}>System</option>
                         </select>
+
+                        <!-- Priority Filter -->
+                        <select name="priority" class="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white">
+                            <option value="all" {% if current_priority == 'all' %}selected{% endif %}>All Priorities</option>
+                            <option value="high_urgent" {% if current_priority == 'high_urgent' or current_priority == 'priority' %}selected{% endif %}>Priority (High + Urgent)</option>
+                            <option value="urgent" {% if current_priority == 'urgent' %}selected{% endif %}>Urgent</option>
+                            <option value="high" {% if current_priority == 'high' %}selected{% endif %}>High</option>
+                            <option value="normal" {% if current_priority == 'normal' %}selected{% endif %}>Normal</option>
+                            <option value="low" {% if current_priority == 'low' %}selected{% endif %}>Low</option>
+                        </select>
                         
                         <!-- Unread Only Toggle -->
                         <label class="flex items-center gap-2 text-sm text-gray-700">
@@ -207,7 +217,7 @@
                 <div class="flex-1 flex justify-between sm:hidden">
                     <!-- Mobile pagination -->
                     {% if pagination.has_prev %}
-                    <a href="{{ url_for('notifications', page=pagination.prev_num, filter=current_filter, unread_only=current_unread_only) }}" 
+                    <a href="{{ url_for('notifications', page=pagination.prev_num, filter=current_filter, unread_only=current_unread_only, priority=current_priority) }}" 
                        class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 transition-colors">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
@@ -224,7 +234,7 @@
                     {% endif %}
                     
                     {% if pagination.has_next %}
-                    <a href="{{ url_for('notifications', page=pagination.next_num, filter=current_filter, unread_only=current_unread_only) }}" 
+                    <a href="{{ url_for('notifications', page=pagination.next_num, filter=current_filter, unread_only=current_unread_only, priority=current_priority) }}" 
                        class="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 transition-colors">
                         Next
                         <svg class="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -258,7 +268,7 @@
                         <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
                             <!-- Previous button -->
                             {% if pagination.has_prev %}
-                            <a href="{{ url_for('notifications', page=pagination.prev_num, filter=current_filter, unread_only=current_unread_only) }}" 
+                            <a href="{{ url_for('notifications', page=pagination.prev_num, filter=current_filter, unread_only=current_unread_only, priority=current_priority) }}" 
                                class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors">
                                 <span class="sr-only">Previous</span>
                                 <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
@@ -281,7 +291,7 @@
                                         {{ page_num }}
                                     </span>
                                 {% elif page_num == 1 or page_num == pagination.total_pages or (page_num >= pagination.page - 2 and page_num <= pagination.page + 2) %}
-                                    <a href="{{ url_for('notifications', page=page_num, filter=current_filter, unread_only=current_unread_only) }}" 
+                                    <a href="{{ url_for('notifications', page=page_num, filter=current_filter, unread_only=current_unread_only, priority=current_priority) }}" 
                                        class="bg-white border-gray-300 text-gray-500 hover:bg-gray-50 relative inline-flex items-center px-4 py-2 border text-sm font-medium transition-colors">
                                         {{ page_num }}
                                     </a>
@@ -294,7 +304,7 @@
                             
                             <!-- Next button -->
                             {% if pagination.has_next %}
-                            <a href="{{ url_for('notifications', page=pagination.next_num, filter=current_filter, unread_only=current_unread_only) }}" 
+                            <a href="{{ url_for('notifications', page=pagination.next_num, filter=current_filter, unread_only=current_unread_only, priority=current_priority) }}" 
                                class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors">
                                 <span class="sr-only">Next</span>
                                 <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">

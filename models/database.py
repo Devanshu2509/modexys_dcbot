@@ -32,17 +32,17 @@ def get_db_session():
     # Optimized database connection pool configuration
     engine = create_engine(
         database_url,
-        pool_size=10,          # Increased from 5
-        max_overflow=20,       # Increased from 10
-        pool_timeout=30,       # Timeout for getting a connection from the pool
-        pool_recycle=3600,     # Increased from 1800 (1 hour)
-        pool_pre_ping=True,    # Verify connections before use
-        echo=False,            # Set to True to see SQL queries in logs
-        # SQLite specific optimizations
+        pool_size=10,         
+        max_overflow=20,      
+        pool_timeout=30,     
+        pool_recycle=3600,     
+        pool_pre_ping=True,   
+        echo=False,           
+        
         connect_args={
             "check_same_thread": False,
             "timeout": 20,
-            "isolation_level": None,  # Autocommit mode
+            "isolation_level": None, 
         } if 'sqlite' in database_url else {}
     )
     
@@ -68,10 +68,9 @@ class Task(Base):
     priority = Column(String(50), default='medium')  # Task priority (low, medium, high)
     updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
     
-    # NEW: Project relationship - Tasks must belong to a project
+ 
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False)
     
-    # Relationships
     project = relationship("Project", back_populates="tasks")
     
     # Database indexes for performance
@@ -81,7 +80,7 @@ class Task(Base):
         Index('idx_task_project_id', 'project_id'),
         Index('idx_task_created_at', 'created_at'),
         Index('idx_task_deadline', 'deadline'),
-        Index('idx_task_status_assigned', 'status', 'assigned_to'),  # Composite index
+        Index('idx_task_status_assigned', 'status', 'assigned_to'), 
     )
 
     def get_assigned_to_name(self, session):
@@ -99,18 +98,17 @@ class Project(Base):
     id = Column(Integer, primary_key=True)
     name = Column(String(200), nullable=False)
     description = Column(Text)
-    status = Column(String(50), default='planning')  # planning, active, on_hold, completed, cancelled
+    status = Column(String(50), default='planning')  
     start_date = Column(DateTime)
     end_date = Column(DateTime)
     created_at = Column(DateTime, default=get_ist_now)
     updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
     
-    # NEW: Enhanced project management fields
-    created_by = Column(String(100))  # Discord User ID of project creator
-    project_manager = Column(String(100))  # Discord User ID of project manager
-    priority = Column(String(50), default='medium')  # Project priority
-    budget = Column(Float, nullable=True)  # Project budget
-    progress_percentage = Column(Integer, default=0)  # Project completion percentage
+    created_by = Column(String(100)) 
+    project_manager = Column(String(100))
+    priority = Column(String(50), default='medium')
+    budget = Column(Float, nullable=True) 
+    progress_percentage = Column(Integer, default=0)
     
     # Relationships
     tasks = relationship("Task", back_populates="project", cascade="all, delete-orphan")
@@ -137,7 +135,6 @@ class Project(Base):
         
         progress = int((completed_tasks / total_tasks) * 100)
         
-        # Update the progress percentage in database
         self.progress_percentage = progress
         session.commit()
         
@@ -145,7 +142,6 @@ class Project(Base):
     
     @property
     def progress(self):
-        """Get current progress percentage"""
         return self.progress_percentage or 0
     
     @progress.setter
@@ -212,13 +208,13 @@ class Department(Base):
     __tablename__ = 'departments'
     
     id = Column(Integer, primary_key=True)
-    name = Column(String(100), nullable=False, unique=True)  # Department name (IT, HR, Finance, etc.)
-    description = Column(Text, nullable=True)  # Department description
-    head_user_id = Column(String(100), nullable=True)  # Discord ID of department head
+    name = Column(String(100), nullable=False, unique=True)  
+    description = Column(Text, nullable=True)  
+    head_user_id = Column(String(100), nullable=True) 
     
     # Department settings
-    is_active = Column(Boolean, default=True)  # Can be enabled/disabled
-    color = Column(String(7), default='#0066cc')  # Hex color for UI representation
+    is_active = Column(Boolean, default=True)  
+    color = Column(String(7), default='#0066cc')
     
     # Timestamps
     created_at = Column(DateTime, default=get_ist_now)
@@ -258,18 +254,18 @@ class LeaveRequest(Base):
     __tablename__ = 'leave_requests'
     
     id = Column(Integer, primary_key=True)
-    user_id = Column(String(100))  # Discord User ID
+    user_id = Column(String(100)) 
     start_date = Column(DateTime, nullable=False)
     end_date = Column(DateTime, nullable=False)
     reason = Column(Text)
-    leave_type = Column(String(50), default='annual')  # annual, sick, personal, emergency, other, comp_off, lwp
+    leave_type = Column(String(50), default='annual')  
     status = Column(String(50), default='pending')
-    approved_by = Column(String(100))  # Discord User ID
+    approved_by = Column(String(100)) 
     rejection_reason = Column(Text)
     created_at = Column(DateTime, default=get_ist_now)
     updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
-    half_day = Column(Boolean, default=False)  # New field for half-day leave
-    half_day_type = Column(String(10))  # 'first' or 'second'
+    half_day = Column(Boolean, default=False) 
+    half_day_type = Column(String(10)) 
     
     def get_user_name(self, session):
         """Get display name for user"""
@@ -296,7 +292,7 @@ class LeaveRequest(Base):
         Index('idx_leave_status', 'status'),
         Index('idx_leave_start_date', 'start_date'),
         Index('idx_leave_end_date', 'end_date'),
-        Index('idx_leave_user_status', 'user_id', 'status'),  # Composite index
+        Index('idx_leave_user_status', 'user_id', 'status'),  
     )
 
 class UserLeaveBalance(Base):
@@ -304,13 +300,13 @@ class UserLeaveBalance(Base):
     __tablename__ = 'user_leave_balances'
     
     id = Column(Integer, primary_key=True)
-    user_id = Column(String(100), nullable=False)  # Discord User ID
-    year = Column(Integer, nullable=False)  # Leave year (e.g., 2024)
+    user_id = Column(String(100), nullable=False) 
+    year = Column(Integer, nullable=False)  
     
     # Leave allocations and usage
-    total_leaves_allocated = Column(Integer, default=21)  # Standard 21 leaves per year
-    leaves_used = Column(Integer, default=0)  # Approved leaves taken
-    leaves_pending = Column(Integer, default=0)  # Pending approval leaves
+    total_leaves_allocated = Column(Integer, default=21)  
+    leaves_used = Column(Integer, default=0) 
+    leaves_pending = Column(Integer, default=0)  
     
     # Additional leave types (for future expansion)
     sick_leaves_used = Column(Integer, default=0)
@@ -384,6 +380,32 @@ class Attendance(Base):
         self.date = date
         self.check_in = check_in
         self.check_out = check_out
+
+class ZKTecoPunchLog(Base):
+    __tablename__ = 'zkteco_punch_logs'
+
+    id = Column(Integer, primary_key=True)
+    # External ZKTeco transaction id for idempotency
+    external_id = Column(Integer, unique=True, nullable=True)
+    emp_code = Column(String(50), nullable=False)
+    punch_time = Column(DateTime(timezone=True), nullable=False)
+    punch_state = Column(String(5), nullable=True)
+    device_id = Column(String(100), nullable=True)
+    terminal_sn = Column(String(100), nullable=True)
+    terminal_alias = Column(String(200), nullable=True)
+    area_alias = Column(String(200), nullable=True)
+    upload_time = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String(50), nullable=True)
+    processed = Column(Boolean, default=False)
+    processed_at = Column(DateTime(timezone=True), nullable=True)
+    user_id = Column(String(100), nullable=True)  # Discord User ID resolved
+    error_message = Column(Text, nullable=True)
+    raw_data = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: get_ist_now())
+
+    __table_args__ = (
+        Index('idx_zk_emp_time', 'emp_code', 'punch_time'),
+    )
 
 class WFHRequest(Base):
     """Model for Work From Home permission requests"""
@@ -635,7 +657,7 @@ class User(Base):
     
     # ENHANCED: Essential Employee Information Fields
     # Personal Details
-    employee_id = Column(String(50), nullable=True, unique=True)  # Company employee ID
+    employee_id = Column(String(50), nullable=True, unique=True)  # Company employee ID (e.g., MM001)
     gender = Column(String(20), nullable=True)  # Gender
     marital_status = Column(String(20), nullable=True)  # Single, Married, etc.
     nationality = Column(String(100), nullable=True)  # Nationality
@@ -876,14 +898,17 @@ class User(Base):
         except ImportError:
             return self.role.replace('_', ' ').title()
     
+    @property
     def is_management(self):
         """Check if user has management role"""
         return self.role in ['admin', 'management']
     
+    @property
     def is_hr(self):
         """Check if user has HR permissions"""
         return self.role in ['admin', 'hr']
     
+    @property
     def is_admin(self):
         """Check if user has admin permissions"""
         return self.role == 'admin'
@@ -951,6 +976,7 @@ class User(Base):
         """Convert user data to CSV-friendly dictionary"""
         return {
             'Employee ID': self.employee_id or '',
+
             'Full Name': self.real_name or self.name or '',
             'Display Name': self.name or '',
             'Email': self.email or '',
@@ -1006,6 +1032,7 @@ class User(Base):
         Index('idx_user_active', 'is_active'),
         Index('idx_user_role_active', 'role', 'is_active'),  # Composite index
         Index('idx_user_employee_id', 'employee_id'),
+
         Index('idx_user_department', 'department'),
         Index('idx_user_reporting_manager', 'reporting_manager_id'),
     )
@@ -4110,6 +4137,79 @@ def get_bug_statistics(session):
             'overdue_bugs': 0
         }
 
+def get_bug_statistics_for_user(session, user_id: str, role: str):
+    """Get bug statistics limited to what the given user/role can see."""
+    try:
+        # Base query
+        visible_query = session.query(BugReport)
+        
+        # Apply role-based visibility, mirroring web route logic
+        if role in ['admin', 'hr', 'management']:
+            pass
+        elif role in ['developer']:
+            visible_query = visible_query.filter(or_(
+                BugReport.assigned_to == user_id,
+                BugReport.assigned_to == 'developer',
+                BugReport.assigned_to.is_(None),
+                BugReport.status.in_(['new', 'assigned', 'in_progress'])
+            ))
+        elif role in ['designer', 'content_writer']:
+            visible_query = visible_query.filter(or_(
+                BugReport.assigned_to == user_id,
+                BugReport.assigned_to == role,
+                BugReport.bug_type.in_(['ui', 'ux', 'content'])
+            ))
+        elif role == 'tester':
+            visible_query = visible_query.filter(or_(
+                BugReport.reported_by == user_id,
+                BugReport.assigned_to == user_id,
+                BugReport.assigned_to == 'tester',
+                BugReport.status == 'testing'
+            ))
+        else:
+            visible_query = visible_query.filter(BugReport.reported_by == user_id)
+        
+        # Totals
+        total_bugs = visible_query.count()
+        
+        # Grouped stats
+        status_stats = {k: v for k, v in visible_query.with_entities(BugReport.status, func.count(BugReport.id)).group_by(BugReport.status).all()}
+        severity_stats = {k: v for k, v in visible_query.with_entities(BugReport.severity, func.count(BugReport.id)).group_by(BugReport.severity).all()}
+        priority_stats = {k: v for k, v in visible_query.with_entities(BugReport.priority, func.count(BugReport.id)).group_by(BugReport.priority).all()}
+        
+        # Recent and overdue based on visibility
+        week_ago = get_ist_now() - timedelta(days=7)
+        recent_bugs = visible_query.filter(BugReport.created_at >= week_ago).count()
+        
+        overdue_bugs = visible_query.filter(
+            BugReport.status.in_(['new', 'assigned', 'in_progress']),
+            or_(
+                and_(BugReport.priority == 'urgent', BugReport.created_at < get_ist_now() - timedelta(days=1)),
+                and_(BugReport.priority == 'high', BugReport.created_at < get_ist_now() - timedelta(days=3)),
+                and_(BugReport.priority == 'medium', BugReport.created_at < get_ist_now() - timedelta(days=7)),
+                and_(BugReport.priority == 'low', BugReport.created_at < get_ist_now() - timedelta(days=14))
+            )
+        ).count()
+        
+        return {
+            'total_bugs': total_bugs,
+            'by_status': status_stats,
+            'by_severity': severity_stats,
+            'by_priority': priority_stats,
+            'recent_bugs': recent_bugs,
+            'overdue_bugs': overdue_bugs
+        }
+    except Exception as e:
+        logger.error(f"Error getting scoped bug statistics: {str(e)}")
+        return {
+            'total_bugs': 0,
+            'by_status': {},
+            'by_severity': {},
+            'by_priority': {},
+            'recent_bugs': 0,
+            'overdue_bugs': 0
+        }
+
 def notify_bug_assignment(session, bug_id, assigned_to):
     """Create notification for bug assignment"""
     try:
@@ -4517,4 +4617,7 @@ class Meeting(Base):
     
     def __repr__(self):
         return f'<Meeting {self.title} on {self.meeting_date}>'
+
+
+
 

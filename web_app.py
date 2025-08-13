@@ -1,17 +1,21 @@
 from flask import Flask, render_template, request, redirect, url_for, flash, session, jsonify, send_from_directory, make_response
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from flask_wtf.csrf import CSRFProtect
+from markupsafe import Markup, escape
 from werkzeug.security import  check_password_hash
 from datetime import datetime, timedelta, date
 import os
 from dotenv import load_dotenv
-from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name,  User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog,  get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,JobOpening, JobApplication,Interview,SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,cleanup_old_audit_logs, get_audit_log_stats,BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status,assign_bug, get_bug_statistics, notify_bug_assignment, notify_bug_status_change, Holiday, Visitor, Meeting, WFHRequest)
+from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name,  User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog,  get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,JobOpening, JobApplication,Interview,SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,cleanup_old_audit_logs, get_audit_log_stats,BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status,assign_bug, get_bug_statistics, get_bug_statistics_for_user, notify_bug_assignment, notify_bug_status_change, Holiday, Visitor, Meeting, WFHRequest, ZKTecoPunchLog)
 from role_management import determine_user_role, can_access_hr_features, can_access_admin_panel
 from utils.timezone import get_ist_now,format_ist_time
 from utils.discord_messaging import send_leave_status_notification, send_task_assignment_notification
 from utils.permission_manager import require_permission, permission_manager
 import json
 import logging  
+import threading
+import time
+from typing import Optional, Dict, List, Tuple
 # Discord OAuth imports
 from authlib.integrations.flask_client import OAuth
 import requests
@@ -33,12 +37,20 @@ def nl2br_filter(text):
     """Convert newlines to HTML line breaks"""
     if not text:
         return text
-    return text.replace('\n', '<br>')
+    try:
+        # Normalize existing HTML br tags to newlines, then escape and re-insert <br>
+        normalized = str(text).replace('\r\n', '\n')
+        normalized = normalized.replace('<br />', '\n').replace('<br/>', '\n').replace('<br>', '\n')
+        escaped = escape(normalized)
+        return Markup(str(escaped).replace('\n', '<br>'))
+    except Exception:
+        # Fallback to simple replace if anything unexpected occurs
+        return Markup(escape(str(text)).replace('\n', '<br>'))
 
 # Discord OAuth Configuration
 app.config['DISCORD_CLIENT_ID'] = os.getenv('DISCORD_CLIENT_ID')
 app.config['DISCORD_CLIENT_SECRET'] = os.getenv('DISCORD_CLIENT_SECRET')
-app.config['DISCORD_REDIRECT_URI'] = os.getenv('DISCORD_REDIRECT_URI', 'https://z8cd1l1l-5000.inc1.devtunnels.ms/auth/discord/callback')
+app.config['DISCORD_REDIRECT_URI'] = os.getenv('DISCORD_REDIRECT_URI', '')
 
 oauth = OAuth(app)
 discord = oauth.register(
@@ -6172,6 +6184,7 @@ def notifications():
         per_page = 15  # Show 15 notifications per page
         filter_type = request.args.get('filter', 'all', type=str)
         unread_only = request.args.get('unread_only', 'false', type=str).lower() == 'true'
+        priority_filter = request.args.get('priority', 'all', type=str)
         
         # Build base query
         query = session.query(WebNotification).filter_by(user_id=current_user.discord_id, is_dismissed=False)
@@ -6182,6 +6195,12 @@ def notifications():
         
         if filter_type != 'all':
             query = query.filter_by(notification_type=filter_type)
+
+        # Priority filtering
+        if priority_filter in ['priority', 'high_urgent']:
+            query = query.filter(WebNotification.priority.in_(['high', 'urgent']))
+        elif priority_filter in ['low', 'normal', 'high', 'urgent']:
+            query = query.filter_by(priority=priority_filter)
         
         # Filter out expired notifications
         current_time = get_ist_now()
@@ -6238,7 +6257,8 @@ def notifications():
                              read_today_notifications=read_today_notifications,
                              pagination=pagination,
                              current_filter=filter_type,
-                             current_unread_only=unread_only)
+                             current_unread_only=unread_only,
+                             current_priority=priority_filter)
     finally:
         session.close()
 
@@ -6253,6 +6273,7 @@ def api_notifications():
         limit = int(request.args.get('limit', 20))
         filter_type = request.args.get('filter', 'all')
         unread_only = request.args.get('unread_only', 'false').lower() == 'true'
+        priority_filter = request.args.get('priority', 'all')
         
         # Calculate offset
         offset = (page - 1) * limit
@@ -6265,6 +6286,12 @@ def api_notifications():
         
         if filter_type != 'all':
             query = query.filter_by(notification_type=filter_type)
+
+        # Priority filtering
+        if priority_filter in ['priority', 'high_urgent']:
+            query = query.filter(WebNotification.priority.in_(['high', 'urgent']))
+        elif priority_filter in ['low', 'normal', 'high', 'urgent']:
+            query = query.filter_by(priority=priority_filter)
         
         # Filter out expired notifications
         current_time = get_ist_now()
@@ -7564,27 +7591,43 @@ def bugs():
             elif assigned_filter == 'me':
                 query = query.filter(BugReport.assigned_to == current_user.discord_id)
         
-        # Order by priority and creation date
-        query = query.order_by(
-            case(
-                (BugReport.priority == 'urgent', 1),
-                (BugReport.priority == 'high', 2),
-                (BugReport.priority == 'medium', 3),
-                (BugReport.priority == 'low', 4),
-                else_=5
-            ),
-            BugReport.created_at.desc()
-        )
+        # Order strictly by creation date (newest first)
+        query = query.order_by(BugReport.created_at.desc())
         
         # Pagination
         total = query.count()
         bugs = query.offset((page - 1) * per_page).limit(per_page).all()
         
-        # Get statistics
-        bug_stats = get_bug_statistics(session)
+        # Get statistics scoped to visibility for the current user
+        bug_stats = get_bug_statistics_for_user(session, current_user.discord_id, user_role)
         
-        # Get dropdown options
-        categories = session.query(BugReport.category).filter(BugReport.category.isnot(None)).distinct().all()
+        # Get dropdown options from visible subset
+        visible_categories_query = session.query(BugReport.category).filter(BugReport.category.isnot(None))
+        if user_role in ['admin', 'hr', 'management']:
+            pass
+        elif user_role in ['developer']:
+            visible_categories_query = visible_categories_query.filter(or_(
+                BugReport.assigned_to == current_user.discord_id,
+                BugReport.assigned_to == 'developer',
+                BugReport.assigned_to.is_(None),
+                BugReport.status.in_(['new', 'assigned', 'in_progress'])
+            ))
+        elif user_role in ['designer', 'content_writer']:
+            visible_categories_query = visible_categories_query.filter(or_(
+                BugReport.assigned_to == current_user.discord_id,
+                BugReport.assigned_to == user_role,
+                BugReport.bug_type.in_(['ui', 'ux', 'content'])
+            ))
+        elif user_role == 'tester':
+            visible_categories_query = visible_categories_query.filter(or_(
+                BugReport.reported_by == current_user.discord_id,
+                BugReport.assigned_to == current_user.discord_id,
+                BugReport.assigned_to == 'tester',
+                BugReport.status == 'testing'
+            ))
+        else:
+            visible_categories_query = visible_categories_query.filter(BugReport.reported_by == current_user.discord_id)
+        categories = [cat[0] for cat in visible_categories_query.distinct().all()]
         categories = [cat[0] for cat in categories]
         
         # Get users and roles for assignment dropdown
@@ -8568,5 +8611,760 @@ def current_visitors_count():
         session.close()
 
 
+# =============================================================================
+# ZKTeco API Integration for Automatic Attendance Sync
+# =============================================================================
+
+class ZKTecoAPIClient:
+    """Simplified ZKTeco API client for employees and transactions"""
+    
+    def __init__(self, base_url: str, username: str, password: str):
+        """Initialize ZKTeco API client with credentials
+        
+        Args:
+            base_url: Base URL of ZKTeco API (e.g., 'http://ec2-13-232-211-247.ap-south-1.compute.amazonaws.com')
+            username: API username
+            password: API password
+        """
+        self.base_url = base_url.rstrip('/')
+        self.username = username
+        self.password = password
+        self.token = None
+        self.token_expires = None
+        self.session = requests.Session()
+        self.session.timeout = 30  # 30 second timeout
+        
+    def authenticate(self) -> bool:
+        """Authenticate with ZKTeco API and store token
+        
+        Returns:
+            bool: True if authentication successful, False otherwise
+        """
+        try:
+            auth_url = f"{self.base_url}/api-token-auth/"
+            auth_data = {
+                'username': self.username,
+                'password': self.password
+            }
+            
+            logger.info(f"Authenticating with ZKTeco API at {auth_url}")
+            response = self.session.post(auth_url, json=auth_data)
+            response.raise_for_status()
+            
+            token_data = response.json()
+            self.token = token_data.get('token')
+            
+            if self.token:
+                # Set authorization header for future requests
+                self.session.headers.update({
+                    'Authorization': f'Token {self.token}',
+                    'Content-Type': 'application/json'
+                })
+                self.token_expires = datetime.now() + timedelta(hours=24)  # Assume 24h expiry
+                logger.info("ZKTeco API authentication successful")
+                return True
+            else:
+                logger.error("No token received from ZKTeco API")
+                return False
+                
+        except requests.exceptions.RequestException as e:
+            logger.error(f"ZKTeco API authentication failed: {str(e)}")
+            return False
+        except Exception as e:
+            logger.error(f"Unexpected error during ZKTeco authentication: {str(e)}")
+            return False
+    
+    def is_token_valid(self) -> bool:
+        """Check if current token is still valid"""
+        return (self.token is not None and 
+                self.token_expires is not None and 
+                datetime.now() < self.token_expires)
+    
+    def ensure_authenticated(self) -> bool:
+        """Ensure we have a valid token, re-authenticate if needed"""
+        if not self.is_token_valid():
+            return self.authenticate()
+        return True
+    
+    def fetch_employees(self) -> Optional[List[Dict]]:
+        """Fetch all employees from ZKTeco API
+        
+        Returns:
+            List of employee dictionaries or None if error
+        """
+        call_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        logger.info(f"🔄 [API CALL] fetch_employees() called at {call_time}")
+        
+        try:
+            if not self.ensure_authenticated():
+                logger.error("Cannot fetch employees: authentication failed")
+                return None
+            
+            employees_url = f"{self.base_url}/personnel/api/employees/"
+            
+            logger.info(f"📡 [API REQUEST] GET {employees_url}")
+            start_time = datetime.now()
+            response = self.session.get(employees_url)
+            end_time = datetime.now()
+            duration = (end_time - start_time).total_seconds()
+            
+            response.raise_for_status()
+            logger.info(f"✅ [API RESPONSE] Status: {response.status_code}, Duration: {duration:.2f}s")
+            
+            data = response.json()
+            # Handle ZKTeco API structure: data is in 'data' field
+            if 'data' in data:
+                employees = data['data']
+            else:
+                employees = data.get('results', data) if isinstance(data, dict) else data
+
+            logger.info(f"📊 [API DATA] Fetched {len(employees)} employees from ZKTeco API")
+            logger.debug(f"🔍 [DEBUG] Employee data: {employees}")
+            return employees
+            
+        except requests.exceptions.RequestException as e:
+            logger.error(f"❌ [API ERROR] Failed to fetch ZKTeco employees: {str(e)}")
+            return None
+        except Exception as e:
+            logger.error(f"❌ [UNEXPECTED ERROR] Error fetching ZKTeco employees: {str(e)}")
+            return None
+    
+    def fetch_transactions(self, limit: int = 1000) -> Optional[List[Dict]]:
+        """Fetch attendance transactions from ZKTeco API
+        
+        Args:
+            limit: Maximum number of records to fetch
+            
+        Returns:
+            List of transaction dictionaries or None if error
+        """
+        call_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        logger.info(f"🔄 [API CALL] fetch_transactions() called at {call_time}")
+        
+        try:
+            if not self.ensure_authenticated():
+                logger.error("Cannot fetch transactions: authentication failed")
+                return None
+            
+            transactions_url = f"{self.base_url}/iclock/api/transactions/"
+            params = {'limit': limit}
+            
+            logger.info(f"📡 [API REQUEST] GET {transactions_url} (limit: {limit})")
+            start_time = datetime.now()
+            response = self.session.get(transactions_url, params=params)
+            end_time = datetime.now()
+            duration = (end_time - start_time).total_seconds()
+            
+            response.raise_for_status()
+            logger.info(f"✅ [API RESPONSE] Status: {response.status_code}, Duration: {duration:.2f}s")
+            
+            data = response.json()
+            # Handle ZKTeco API structure: data is in 'data' field
+            if 'data' in data:
+                transactions = data['data']
+            else:
+                transactions = data.get('results', data) if isinstance(data, dict) else data
+            
+            logger.info(f"📊 [API DATA] Fetched {len(transactions)} transactions from ZKTeco API")
+            
+            # Log employee codes for monitoring
+            emp_codes = list(set([str(t.get('emp_code', '')) for t in transactions]))
+            logger.info(f"🏷️ [EMPLOYEE CODES] Found codes: {sorted(emp_codes)}")
+            
+            # Count transactions per employee
+            emp_code_counts = {}
+            for tx in transactions:
+                emp_code = str(tx.get('emp_code', ''))
+                emp_code_counts[emp_code] = emp_code_counts.get(emp_code, 0) + 1
+            
+            logger.info(f"📈 [TRANSACTION COUNTS] Per employee: {emp_code_counts}")
+            logger.debug(f"🔍 [DEBUG] Transaction data: {transactions}")
+            
+            return transactions
+            
+        except requests.exceptions.RequestException as e:
+            logger.error(f"❌ [API ERROR] Failed to fetch ZKTeco transactions: {str(e)}")
+            return None
+        except Exception as e:
+            logger.error(f"❌ [UNEXPECTED ERROR] Error fetching ZKTeco transactions: {str(e)}")
+            return None
+
+
+class ZKTecoDataProcessor:
+    """Simple processor that syncs ZKTeco data with HRMS attendance"""
+    
+    def __init__(self):
+        self.employee_cache = {}  # Cache for performance
+
+    def _save_punch_log(self, session, transaction: Dict, user: Optional[User], punch_time: datetime) -> None:
+        """Insert or update a detailed punch log for each transaction (idempotent by external_id)."""
+        try:
+            external_id = transaction.get('id')
+            existing = None
+            if external_id is not None:
+                existing = session.query(ZKTecoPunchLog).filter_by(external_id=external_id).first()
+            if existing is None:
+                # Parse upload_time (fallback to punch_time)
+                upload_time_str = transaction.get('upload_time')
+                upload_dt = self.parse_punch_time(upload_time_str) if upload_time_str else punch_time
+                log = ZKTecoPunchLog(
+                    external_id=external_id if isinstance(external_id, int) else None,
+                    emp_code=str(transaction.get('emp_code', '')).strip(),
+                    punch_time=punch_time,
+                    punch_state=str(transaction.get('punch_state')) if transaction.get('punch_state') is not None else None,
+                    device_id=str(transaction.get('terminal')) if transaction.get('terminal') is not None else None,
+                    terminal_sn=transaction.get('terminal_sn'),
+                    terminal_alias=transaction.get('terminal_alias'),
+                    area_alias=transaction.get('area_alias'),
+                    upload_time=upload_dt,
+                    status=str(transaction.get('sync_status')) if transaction.get('sync_status') is not None else None,
+                    processed=False,
+                    user_id=user.discord_id if user else None,
+                    raw_data=json.dumps(transaction)
+                )
+                session.add(log)
+            else:
+                # Update link to user and leave other data intact
+                if user and not existing.user_id:
+                    existing.user_id = user.discord_id
+        except Exception as e:
+            logger.error(f"Failed to save punch log: {e}")
+    
+    def find_user_by_emp_code(self, session, emp_code: str) -> Optional[User]:
+        """Find user by employee_id (direct match with emp_code)"""
+        if emp_code in self.employee_cache:
+            return self.employee_cache[emp_code]
+        
+        # Direct match: emp_code == employee_id
+        user = session.query(User).filter(
+            User.employee_id == emp_code,
+            User.is_active == True
+        ).first()
+        
+        if user:
+            self.employee_cache[emp_code] = user
+        
+        return user
+    
+    def parse_punch_time(self, punch_time_str: str) -> Optional[datetime]:
+        """Parse punch time string to datetime"""
+        formats = ['%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%dT%H:%M:%SZ']
+        
+        for fmt in formats:
+            try:
+                dt = datetime.strptime(punch_time_str, fmt)
+                # Localize to IST if naive (ZKTeco returns local time, e.g., Jaipur)
+                try:
+                    from utils.timezone import IST
+                    if dt.tzinfo is None:
+                        dt = IST.localize(dt)
+                except Exception:
+                    # Fallback: return as-is if timezone utils not available
+                    pass
+                return dt
+            except ValueError:
+                continue
+        return None
+    
+    def merge_with_attendance(self, session, transactions: List[Dict]) -> Dict[str, int]:
+        """Merge ZKTeco transactions with HRMS attendance"""
+        stats = {
+            'total_transactions': len(transactions),
+            'processed_transactions': 0,
+            'attendance_records_created': 0,
+            'attendance_records_updated': 0,
+            'user_not_found': 0,
+            'errors': 0,
+            'fallback_filled': 0
+        }
+        # Track earliest and latest punches per user per day
+        daily_bounds: Dict[Tuple[str, date], Dict[str, datetime]] = {}
+        
+        for transaction in transactions:
+            try:
+                emp_code = str(transaction.get('emp_code', '')).strip()
+                punch_time_str = transaction.get('punch_time', '')
+                punch_state_raw = transaction.get('punch_state', 0)
+                try:
+                    punch_state = int(punch_state_raw)
+                except (ValueError, TypeError):
+                    punch_state = 0
+                
+                if not emp_code or not punch_time_str:
+                    stats['errors'] += 1
+                    continue
+                
+                # Parse time
+                punch_time = self.parse_punch_time(punch_time_str)
+                if not punch_time:
+                    stats['errors'] += 1
+                    continue
+                
+                # Find user
+                user = self.find_user_by_emp_code(session, emp_code)
+                # Save punch log regardless of whether the user is found, so we retain raw data
+                self._save_punch_log(session, transaction, user, punch_time)
+                if not user:
+                    stats['user_not_found'] += 1
+                    continue
+                
+                # Get/create attendance record
+                attendance_date = punch_time.date()
+                attendance = session.query(Attendance).filter_by(
+                    user_id=user.discord_id,
+                    date=attendance_date
+                ).first()
+                
+                if not attendance:
+                    attendance = Attendance(user_id=user.discord_id, date=attendance_date)
+                    session.add(attendance)
+                    stats['attendance_records_created'] += 1
+                else:
+                    stats['attendance_records_updated'] += 1
+                
+                # Normalize existing times to timezone-aware IST for safe comparison
+                try:
+                    from utils.timezone import IST
+                    if attendance.check_in is not None and attendance.check_in.tzinfo is None:
+                        attendance.check_in = IST.localize(attendance.check_in)
+                    if attendance.check_out is not None and attendance.check_out.tzinfo is None:
+                        attendance.check_out = IST.localize(attendance.check_out)
+                except Exception:
+                    pass
+
+                # Update times based on punch_state (0=in, 1=out)
+                if punch_state == 0:  # Check-in
+                    if not attendance.check_in or punch_time < attendance.check_in:
+                        attendance.check_in = punch_time
+                else:  # Check-out
+                    if not attendance.check_out or punch_time > attendance.check_out:
+                        attendance.check_out = punch_time
+
+                # Track bounds for fallback when all punches are state '0'
+                key = (user.discord_id, attendance_date)
+                current_bounds = daily_bounds.get(key)
+                if current_bounds is None:
+                    daily_bounds[key] = {'first': punch_time, 'last': punch_time}
+                else:
+                    if punch_time < current_bounds['first']:
+                        current_bounds['first'] = punch_time
+                    if punch_time > current_bounds['last']:
+                        current_bounds['last'] = punch_time
+                
+                # Calculate hours
+                if attendance.check_in and attendance.check_out:
+                    duration = attendance.check_out - attendance.check_in
+                    attendance.total_hours = round(duration.total_seconds() / 3600, 2)
+                
+                attendance.updated_at = get_ist_now()
+                stats['processed_transactions'] += 1
+                
+            except Exception as e:
+                logger.error(f"Error processing transaction: {e}")
+                stats['errors'] += 1
+        
+        # Fallback: If a user's day has no checkout recorded but has multiple punches,
+        # use first punch as check-in and last punch as check-out
+        for (discord_user_id, day), bounds in daily_bounds.items():
+            try:
+                attendance = session.query(Attendance).filter_by(
+                    user_id=discord_user_id,
+                    date=day
+                ).first()
+                if not attendance:
+                    continue
+                changed = False
+                if attendance.check_in is None and bounds.get('first') is not None:
+                    attendance.check_in = bounds['first']
+                    changed = True
+                if attendance.check_out is None and bounds.get('last') is not None and (
+                    attendance.check_in is None or bounds['last'] > attendance.check_in
+                ):
+                    attendance.check_out = bounds['last']
+                    changed = True
+                if changed and attendance.check_in and attendance.check_out:
+                    duration = attendance.check_out - attendance.check_in
+                    attendance.total_hours = round(duration.total_seconds() / 3600, 2)
+                    attendance.updated_at = get_ist_now()
+                    stats['fallback_filled'] += 1
+            except Exception as e:
+                logger.error(f"Attendance fallback adjustment failed for user {discord_user_id} on {day}: {e}")
+
+        try:
+            session.commit()
+        except Exception as e:
+            logger.error(f"Error committing: {e}")
+            session.rollback()
+            
+        return stats
+    
+class ZKTecoScheduler:
+    """Simplified background scheduler for ZKTeco API polling"""
+    
+    def __init__(self, api_client: ZKTecoAPIClient, poll_interval: int = 60):
+        """Initialize scheduler"""
+        self.api_client = api_client
+        self.poll_interval = poll_interval
+        self.running = False
+        self.thread = None
+        self.processor = ZKTecoDataProcessor()
+        
+    def start(self):
+        """Start the background polling thread"""
+        if self.running:
+            logger.warning("ZKTeco scheduler is already running")
+            return
+            
+        self.running = True
+        self.thread = threading.Thread(target=self._poll_loop, daemon=True)
+        self.thread.start()
+        logger.info(f"ZKTeco scheduler started with {self.poll_interval}s interval")
+    
+    def stop(self):
+        """Stop the background polling thread"""
+        self.running = False
+        if self.thread:
+            self.thread.join(timeout=5)
+        logger.info("ZKTeco scheduler stopped")
+    
+    def _poll_loop(self):
+        """Main polling loop (runs in background thread)"""
+        sync_count = 0
+        start_time = datetime.now()
+        
+        logger.info(f"🔄 [SCHEDULER] ZKTeco polling loop started at {start_time.strftime('%Y-%m-%d %H:%M:%S')}")
+        logger.info(f"⏱️ [SCHEDULER] Poll interval: {self.poll_interval} seconds")
+        
+        while self.running:
+            try:
+                cycle_start = datetime.now()
+                logger.info(f"🔄 [SYNC CYCLE #{sync_count + 1}] Starting at {cycle_start.strftime('%H:%M:%S')}")
+                
+                # Sync transaction data
+                self._sync_data()
+                sync_count += 1
+                
+                cycle_end = datetime.now()
+                cycle_duration = (cycle_end - cycle_start).total_seconds()
+                total_runtime = (cycle_end - start_time).total_seconds()
+                
+                logger.info(f"✅ [SYNC CYCLE #{sync_count}] Completed in {cycle_duration:.2f}s | Total runtime: {total_runtime:.1f}s")
+                logger.info(f"💤 [SCHEDULER] Sleeping for {self.poll_interval} seconds...")
+                    
+            except Exception as e:
+                logger.error(f"❌ [SYNC ERROR] Error in ZKTeco sync loop cycle #{sync_count + 1}: {str(e)}")
+            
+            # Sleep for the polling interval
+            time.sleep(self.poll_interval)
+    
+    def _sync_data(self):
+        """Sync attendance data from ZKTeco API"""
+        logger.info(f"📊 [TRANSACTION SYNC] Starting attendance data synchronization...")
+        session = get_db_session()
+        try:
+            # Fetch transactions from ZKTeco API
+            transactions = self.api_client.fetch_transactions()
+            if not transactions:
+                logger.info("📊 [TRANSACTION SYNC] No transactions fetched from ZKTeco API")
+                return
+            
+            # Merge transactions with existing attendance system
+            attendance_stats = self.processor.merge_with_attendance(session, transactions)
+            
+            # Log detailed summary
+            logger.info(f"📊 [TRANSACTION SYNC] Processing results:")
+            logger.info(f"  📈 Total transactions: {attendance_stats.get('total_transactions', 0)}")
+            logger.info(f"  ✅ Processed: {attendance_stats.get('processed_transactions', 0)}")
+            logger.info(f"  🆕 Created records: {attendance_stats.get('attendance_records_created', 0)}")
+            logger.info(f"  🔄 Updated records: {attendance_stats.get('attendance_records_updated', 0)}")
+            logger.info(f"  🔀 Duplicates: {attendance_stats.get('duplicate_transactions', 0)}")
+            logger.info(f"  👤 User not found: {attendance_stats.get('user_not_found', 0)}")
+            logger.info(f"  ❌ Errors: {attendance_stats.get('errors', 0)}")
+            
+            if attendance_stats['processed_transactions'] > 0:
+                logger.info(f"✅ [TRANSACTION SYNC] Successfully processed {attendance_stats['processed_transactions']} transactions")
+            else:
+                logger.warning(f"⚠️ [TRANSACTION SYNC] No transactions were processed")
+            
+        except Exception as e:
+            logger.error(f"❌ [TRANSACTION SYNC ERROR] Error syncing attendance data: {e}")
+        finally:
+            session.close()
+
+
+# =============================================================================
+# ZKTeco Configuration and Initialization
+# =============================================================================
+
+# ZKTeco API Configuration (easily configurable)
+ZKTECO_CONFIG = {
+    'BASE_URL': 'http://ec2-13-232-211-247.ap-south-1.compute.amazonaws.com',
+    'USERNAME': os.getenv('ZKTECO_USERNAME', 'admin'),  # Change this
+    'PASSWORD': os.getenv('ZKTECO_PASSWORD', 'admin'),  # Change this
+    'POLL_INTERVAL': int(os.getenv('ZKTECO_POLL_INTERVAL', '60')),  # 60 seconds default
+    'ENABLED': os.getenv('ZKTECO_ENABLED', 'true').lower() == 'true'
+}
+
+# Global ZKTeco scheduler instance
+zkteco_scheduler = None
+
+def initialize_zkteco_sync():
+    """Initialize ZKTeco API synchronization"""
+    global zkteco_scheduler
+    
+    if not ZKTECO_CONFIG['ENABLED']:
+        logger.info("ZKTeco sync is disabled")
+        return
+    
+    if not ZKTECO_CONFIG['USERNAME'] or not ZKTECO_CONFIG['PASSWORD']:
+        logger.warning("ZKTeco credentials not configured, sync disabled")
+        return
+    
+    try:
+        # Create API client
+        api_client = ZKTecoAPIClient(
+            base_url=ZKTECO_CONFIG['BASE_URL'],
+            username=ZKTECO_CONFIG['USERNAME'],
+            password=ZKTECO_CONFIG['PASSWORD']
+        )
+        
+        # Test authentication
+        if not api_client.authenticate():
+            logger.error("Failed to authenticate with ZKTeco API, sync disabled")
+            return
+        
+        # Create and start scheduler
+        zkteco_scheduler = ZKTecoScheduler(
+            api_client=api_client,
+            poll_interval=ZKTECO_CONFIG['POLL_INTERVAL']
+        )
+        zkteco_scheduler.start()
+        
+        logger.info("ZKTeco attendance sync initialized successfully")
+        
+    except Exception as e:
+        logger.error(f"Failed to initialize ZKTeco sync: {str(e)}")
+
+def shutdown_zkteco_sync():
+    """Shutdown ZKTeco synchronization"""
+    global zkteco_scheduler
+    if zkteco_scheduler:
+        zkteco_scheduler.stop()
+        zkteco_scheduler = None
+
+# =============================================================================
+# ZKTeco Monitoring and Debugging Endpoints
+# =============================================================================
+
+@app.route('/api/zkteco/status', methods=['GET'])
+@login_required
+@require_permission('admin')
+def zkteco_status():
+    """Get ZKTeco sync status and statistics (admin only)"""
+    try:
+        global zkteco_scheduler
+        
+        session = get_db_session()
+        try:
+            # Get basic status
+            status = {
+                'enabled': ZKTECO_CONFIG['ENABLED'],
+                'scheduler_running': zkteco_scheduler is not None and zkteco_scheduler.running,
+                'poll_interval': ZKTECO_CONFIG['POLL_INTERVAL'],
+                'base_url': ZKTECO_CONFIG['BASE_URL'],
+                'username': ZKTECO_CONFIG['USERNAME'],
+                'last_sync_time': None,
+                'api_reachable': False,
+                'authenticated': False
+            }
+            
+            # Test API connectivity
+            if ZKTECO_CONFIG['ENABLED']:
+                try:
+                    api_client = ZKTecoAPIClient(
+                        base_url=ZKTECO_CONFIG['BASE_URL'],
+                        username=ZKTECO_CONFIG['USERNAME'],
+                        password=ZKTECO_CONFIG['PASSWORD']
+                    )
+                    status['api_reachable'] = True
+                    status['authenticated'] = api_client.authenticate()
+                except Exception as e:
+                    status['api_error'] = str(e)
+            
+            # Get punch logs statistics
+            total_punch_logs = session.query(ZKTecoPunchLog).count()
+            processed_logs = session.query(ZKTecoPunchLog).filter_by(processed=True).count()
+            unprocessed_logs = session.query(ZKTecoPunchLog).filter_by(processed=False).count()
+            
+            # Get recent punch logs
+            recent_logs = session.query(ZKTecoPunchLog).order_by(
+                ZKTecoPunchLog.created_at.desc()
+            ).limit(5).all()
+            
+            # Get today's statistics
+            today = date.today()
+            todays_logs = session.query(ZKTecoPunchLog).filter(
+                func.date(ZKTecoPunchLog.punch_time) == today
+            ).count()
+            
+            # Get attendance records created today
+            todays_attendance = session.query(Attendance).filter_by(date=today).count()
+            
+            status.update({
+                'punch_logs': {
+                    'total': total_punch_logs,
+                    'processed': processed_logs,
+                    'unprocessed': unprocessed_logs,
+                    'today': todays_logs
+                },
+                'attendance_records_today': todays_attendance,
+                'recent_logs': [
+                    {
+                        'emp_code': log.emp_code,
+                        'punch_time': log.punch_time.strftime('%Y-%m-%d %H:%M:%S'),
+                        'status': log.status,
+                        'processed': log.processed,
+                        'user_id': log.user_id,
+                        'error': log.error_message
+                    } for log in recent_logs
+                ]
+            })
+            
+            # Get last sync time from most recent log
+            if recent_logs:
+                status['last_sync_time'] = recent_logs[0].created_at.strftime('%Y-%m-%d %H:%M:%S')
+            
+            return jsonify(status)
+            
+        finally:
+            session.close()
+            
+    except Exception as e:
+        logger.error(f"Error getting ZKTeco status: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/zkteco/punch-logs', methods=['GET'])
+@login_required
+@require_permission('admin')
+def get_punch_logs():
+    """Get recent ZKTeco punch logs for debugging (admin only)"""
+    try:
+        session = get_db_session()
+        try:
+            # Get query parameters
+            limit = min(int(request.args.get('limit', 50)), 500)  # Max 500 records
+            processed_only = request.args.get('processed') == 'true'
+            emp_code = request.args.get('emp_code')
+            
+            # Build query
+            query = session.query(ZKTecoPunchLog)
+            
+            if processed_only:
+                query = query.filter_by(processed=True)
+            
+            if emp_code:
+                query = query.filter_by(emp_code=emp_code)
+            
+            # Get logs
+            logs = query.order_by(ZKTecoPunchLog.created_at.desc()).limit(limit).all()
+            
+            # Format response
+            logs_data = []
+            for log in logs:
+                logs_data.append({
+                    'id': log.id,
+                    'emp_code': log.emp_code,
+                    'punch_time': log.punch_time.strftime('%Y-%m-%d %H:%M:%S'),
+                    'status': log.status,
+                    'device_id': log.device_id,
+                    'processed': log.processed,
+                    'user_id': log.user_id,
+                    'error_message': log.error_message,
+                    'created_at': log.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+                    'processed_at': log.processed_at.strftime('%Y-%m-%d %H:%M:%S') if log.processed_at else None,
+                    'raw_data': json.loads(log.raw_data) if log.raw_data else None
+                })
+            
+            return jsonify({
+                'success': True,
+                'count': len(logs_data),
+                'logs': logs_data
+            })
+            
+        finally:
+            session.close()
+            
+    except Exception as e:
+        logger.error(f"Error getting punch logs: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/zkteco/sync-now', methods=['POST'])
+@login_required
+@require_permission('admin')
+def manual_zkteco_sync():
+    """Manually trigger ZKTeco sync (admin only)"""
+    try:
+        if not ZKTECO_CONFIG['ENABLED']:
+            return jsonify({'error': 'ZKTeco sync is disabled'}), 400
+        
+        # Create temporary API client for manual sync
+        api_client = ZKTecoAPIClient(
+            base_url=ZKTECO_CONFIG['BASE_URL'],
+            username=ZKTECO_CONFIG['USERNAME'],
+            password=ZKTECO_CONFIG['PASSWORD']
+        )
+        
+        if not api_client.authenticate():
+            return jsonify({'error': 'Failed to authenticate with ZKTeco API'}), 500
+        
+        session = get_db_session()
+        processor = ZKTecoDataProcessor()
+        
+        try:
+            # Fetch employees and transactions
+            employees = api_client.fetch_employees()
+            transactions = api_client.fetch_transactions()
+            
+            # Process employees first
+            employee_stats = {}
+            if employees:
+                employee_stats = processor.sync_employees(session, employees)
+            
+            # Process transactions
+            attendance_stats = {}
+            if transactions:
+                attendance_stats = processor.merge_with_attendance(session, transactions)
+            else:
+                return jsonify({
+                    'message': 'No transactions fetched', 
+                    'employee_stats': employee_stats,
+                    'attendance_stats': {},
+                    'sample_data': []
+                })
+            
+            return jsonify({
+                'message': 'Manual ZKTeco sync completed',
+                'employee_stats': employee_stats,
+                'attendance_stats': attendance_stats,
+                'sample_transactions': transactions[:3] if transactions else [],  # Show first 3 raw transactions
+                'sample_employees': employees[:3] if employees else []  # Show first 3 employees
+            })
+            
+        finally:
+            session.close()
+            
+    except Exception as e:
+        logger.error(f"Manual ZKTeco sync failed: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    # Initialize ZKTeco sync when app starts
+    initialize_zkteco_sync()
+    
+    try:
+        app.run(host='0.0.0.0', port=5000, debug=True)
+    finally:
+        # Cleanup on shutdown
+        shutdown_zkteco_sync()

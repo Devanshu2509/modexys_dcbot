@@ -34,6 +34,7 @@
         
         <div class="flex items-center space-x-3">
             <!-- Quick Check-in/Check-out -->
+            {% if can_checkin_checkout %}
             <div id="attendance-controls" class="flex items-center space-x-2">
                 <button id="checkin-btn" class="hidden px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors font-medium">
                     <svg class="w-4 h-4 mr-2 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -49,7 +50,8 @@
                 </button>
                 <span id="attendance-status" class="px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-800"></span>
             </div>
-            
+            {% endif %}
+
             <button type="button" onclick="location.reload()" class="inline-flex items-center justify-center px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors">
                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
@@ -63,7 +65,7 @@
 <!-- Enhanced Statistics Cards -->
 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
     <!-- Personal Task Statistics -->
-    <div class="bg-white rounded-xl p-6 border border-blue-200 shadow-sm hover:shadow-md transition-shadow">
+    <a href="{{ url_for('tasks') }}" class="block bg-white rounded-xl p-6 border border-blue-200 shadow-sm hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between">
             <div>
                 <p class="text-blue-600 text-sm font-medium uppercase tracking-wide">My Tasks</p>
@@ -81,18 +83,18 @@
             </div>
         </div>
         <div class="mt-4 bg-gray-100 rounded-full h-2">
-            <div class="bg-gradient-to-r from-blue-500 to-green-500 h-2 rounded-full w-3/4"></div>
+            <div class="bg-gradient-to-r from-blue-500 to-green-500 h-2 rounded-full" data-progress-percent="{{ (((user_task_stats.completed or 0) / (user_task_stats.total or 1)) * 100) | round(0, 'floor') }}"></div>
         </div>
-    </div>
+    </a>
     
     <!-- Attendance Statistics -->
-    <div class="bg-white rounded-xl p-6 border border-green-200 shadow-sm hover:shadow-md transition-shadow">
+    <a href="{{ url_for('attendance') }}" class="block bg-white rounded-xl p-6 border border-green-200 shadow-sm hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between">
             <div>
-                <p class="text-green-600 text-sm font-medium uppercase tracking-wide">This Month</p>
+                <p class="text-green-600 text-sm font-medium uppercase tracking-wide">Attendance This Month</p>
                 <p class="text-3xl font-bold text-gray-800">{{ attendance_stats.days_present or 0 }}</p>
                 <div class="mt-2 text-sm text-gray-600">
-                    of {{ attendance_stats.total_days or 0 }} days
+                    Present out of {{ attendance_stats.total_days or 0 }} working days
                 </div>
             </div>
             <div class="bg-green-100 p-3 rounded-lg">
@@ -102,12 +104,12 @@
             </div>
         </div>
         <div class="mt-4 bg-gray-100 rounded-full h-2">
-            <div class="bg-gradient-to-r from-green-500 to-emerald-500 h-2 rounded-full w-4/5"></div>
+            <div class="bg-gradient-to-r from-green-500 to-emerald-500 h-2 rounded-full" data-progress-percent="{{ (((attendance_stats.days_present or 0) / (attendance_stats.total_days or 1)) * 100) | round(0, 'floor') }}"></div>
         </div>
-    </div>
+    </a>
     
     <!-- Leave Balance -->
-    <div class="bg-white rounded-xl p-6 border border-yellow-200 shadow-sm hover:shadow-md transition-shadow">
+    <a href="{{ url_for('leaves') }}" class="block bg-white rounded-xl p-6 border border-yellow-200 shadow-sm hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between">
             <div>
                 <p class="text-yellow-600 text-sm font-medium uppercase tracking-wide">Leave Balance</p>
@@ -125,12 +127,12 @@
             </div>
         </div>
         <div class="mt-4 bg-gray-100 rounded-full h-2">
-            <div class="bg-gradient-to-r from-yellow-500 to-red-500 h-2 rounded-full w-1/2"></div>
+            <div class="bg-gradient-to-r from-yellow-500 to-red-500 h-2 rounded-full" data-progress-percent="{{ (((leave_balance.used or 0) / (leave_balance.total or 1)) * 100) | round(0, 'floor') }}"></div>
         </div>
-    </div>
+    </a>
     
     <!-- Reward Points -->
-    <div class="bg-white rounded-xl p-6 border border-purple-200 shadow-sm hover:shadow-md transition-shadow">
+    <a href="{{ url_for('rewards') }}" class="group block bg-white rounded-xl p-6 border border-purple-200 shadow-sm hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between">
             <div>
                 <p class="text-purple-600 text-sm font-medium uppercase tracking-wide">Reward Points</p>
@@ -147,15 +149,15 @@
         </div>
         <div class="mt-4 flex items-center justify-between text-sm">
             <span class="text-gray-600">Next reward at {{ reward_points.next_milestone or 1000 }}</span>
-            <a href="{{ url_for('rewards') }}" class="text-purple-600 hover:text-purple-800 font-medium">View →</a>
+            <span class="text-purple-600 group-hover:text-purple-800 font-medium">View →</span>
         </div>
-    </div>
+    </a>
 </div>
 
 {% if current_user.role in ['admin', 'hr', 'management'] %}
 <!-- Admin Statistics -->
 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-    <div class="bg-gradient-to-br from-blue-500 to-indigo-600 text-white rounded-xl p-6 shadow-lg hover:shadow-xl transition-all">
+    <a href="{{ url_for('employees') }}" class="block bg-gradient-to-br from-blue-500 to-indigo-600 text-white rounded-xl p-6 shadow-lg hover:shadow-xl transition-all">
         <div class="flex items-center justify-between">
             <div>
                 <p class="text-blue-100 text-sm font-medium uppercase tracking-wide">Total Employees</p>
@@ -170,9 +172,9 @@
                 </svg>
             </div>
         </div>
-    </div>
+    </a>
     
-    <div class="bg-white rounded-xl p-6 border border-yellow-200 shadow-sm hover:shadow-md transition-shadow">
+    <a href="{{ url_for('leaves') }}" class="block bg-white rounded-xl p-6 border border-yellow-200 shadow-sm hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between">
             <div>
                 <p class="text-yellow-600 text-sm font-medium uppercase tracking-wide">Pending Leaves</p>
@@ -187,9 +189,9 @@
                 </svg>
             </div>
         </div>
-    </div>
+    </a>
     
-    <div class="bg-white rounded-xl p-6 border border-green-200 shadow-sm hover:shadow-md transition-shadow">
+    <a href="{{ url_for('tasks') }}" class="block bg-white rounded-xl p-6 border border-green-200 shadow-sm hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between">
             <div>
                 <p class="text-green-600 text-sm font-medium uppercase tracking-wide">Active Tasks</p>
@@ -204,9 +206,9 @@
                 </svg>
             </div>
         </div>
-    </div>
+    </a>
     
-    <div class="bg-white rounded-xl p-6 border border-purple-200 shadow-sm hover:shadow-md transition-shadow">
+    <a href="{{ url_for('projects') }}" class="block bg-white rounded-xl p-6 border border-purple-200 shadow-sm hover:shadow-md transition-shadow">
         <div class="flex items-center justify-between">
             <div>
                 <p class="text-purple-600 text-sm font-medium uppercase tracking-wide">Total Projects</p>
@@ -221,7 +223,7 @@
                 </svg>
             </div>
         </div>
-    </div>
+    </a>
 </div>
 {% endif %}
 
@@ -492,34 +494,7 @@
     </div>
 </div>
 
-<!-- Welcome Message -->
-<div class="bg-blue-50 border border-blue-200 rounded-xl p-6">
-    <div class="flex items-start">
-        <div class="flex-shrink-0">
-            <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-            </svg>
-        </div>
-        <div class="ml-3">
-            <h3 class="text-sm font-medium text-blue-800">Welcome, {{ current_user.name }}!</h3>
-            <div class="mt-2 text-sm text-blue-700">
-                <p>You're logged in as <span class="font-semibold">{{ current_user.role.title() }}</span>. 
-                   This portal integrates with our Discord bot to provide a seamless experience for managing HR tasks.</p>
-            </div>
-            <div class="mt-4 pt-4 border-t border-blue-200">
-                <div class="flex items-start">
-                    <svg class="w-4 h-4 text-blue-600 mt-0.5 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
-                    </svg>
-                    <p class="text-sm text-blue-700">
-                        <span class="font-medium">Tip:</span> You can perform most actions both here and through Discord commands. 
-                        Changes made in either place will be reflected in both systems.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
+<!-- Removed non-essential welcome message to reduce clutter -->
 
 {% endblock %}
 
@@ -531,11 +506,17 @@ document.addEventListener('DOMContentLoaded', function() {
     updateTimeAndGreeting();
     setInterval(updateTimeAndGreeting, 1000);
     
-    // Load attendance status
-    loadAttendanceStatus();
-    
-    // Set up event listeners
-    setupEventListeners();
+    // Initialize progress bars
+    initializeProgressBars();
+
+    // Load attendance status only if controls exist (WFH users)
+    if (document.getElementById('attendance-controls')) {
+        loadAttendanceStatus();
+        // Set up event listeners
+        setupEventListeners();
+        // Refresh attendance status every minute
+        setInterval(loadAttendanceStatus, 60000);
+    }
 });
 
 function updateTimeAndGreeting() {
@@ -572,6 +553,14 @@ function updateTimeAndGreeting() {
             second: '2-digit'
         });
     }
+}
+
+function initializeProgressBars() {
+    const bars = document.querySelectorAll('[data-progress-percent]');
+    bars.forEach(bar => {
+        const percent = parseInt(bar.getAttribute('data-progress-percent') || '0', 10);
+        bar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    });
 }
 
 function loadAttendanceStatus() {
@@ -690,7 +679,6 @@ setInterval(function() {
     location.reload();
 }, 300000);
 
-// Refresh attendance status every minute
-setInterval(loadAttendanceStatus, 60000);
+// Attendance status refresh moved inside DOMContentLoaded guard
 </script>
 {% endblock %} 
