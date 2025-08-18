@@ -19,8 +19,8 @@ services:
     ports:
       - "8888:80"
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@admin.com
-      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_DEFAULT_EMAIL: admin@motionmodexys.com
+      PGADMIN_DEFAULT_PASSWORD: lNh+Vjt652DD
     volumes:
       - pgadmin-data:/var/lib/pgadmin
   hrms:
@@ -35,7 +35,32 @@ services:
       - .:/app  # live code updates in dev
     environment:
       - PYTHONUNBUFFERED=1
+  bot:
+    build:
+      context: .
+
+    command: uv run python bot.py
+    container_name: bot
+    restart: always
     
+    volumes:
+      - .:/app  # live code updates in dev
+    environment:
+      - PYTHONUNBUFFERED=1
+    
+  discord:
+    build:
+      context: .
+    
+    command: uv run python discord_service.py
+
+    container_name: discord
+    restart: always
+  
+    volumes:
+      - .:/app  # live code updates in dev
+    environment:
+      - PYTHONUNBUFFERED=1
 
 volumes:
   local_pgdata:

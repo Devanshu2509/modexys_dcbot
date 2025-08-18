@@ -1,33 +1,29 @@
-# ===== Stage 1: Build dependencies =====
-FROM python:3.13-slim AS builder
-
-WORKDIR /app
-
-# Install build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy all project files to builder
-COPY . .
-
-# Install dependencies into a temp folder
-RUN pip install --no-cache-dir --prefix=/install -r new_req.txt
-
-
-# ===== Stage 2: Runtime image =====
 FROM python:3.13-slim
 
 WORKDIR /app
 
-# Copy installed dependencies from builder stage
-COPY --from=builder /install /usr/local
+# Install curl for uv
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# Copy all project files to /app in runtime container
+# Ensure uv is in PATH
+ENV PATH="/root/.local/bin:${PATH}"
+
+# Copy dependency files first (for caching)
+COPY pyproject.toml uv.lock* ./
+
+# Create venv and sync dependencies
+RUN uv venv .venv && uv sync --frozen
+
+# Copy the rest of the project
 COPY . .
 
-# Expose port if needed
+# Use venv by default
+ENV PATH="/app/.venv/bin:${PATH}"
+
 EXPOSE 5000
 
-# Run the Python service
-CMD ["python", "start_services.py"]
+# Service is chosen at runtime by CMD
+CMD ["uv", "run", "python", "web_app.py"]

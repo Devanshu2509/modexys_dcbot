@@ -25,6 +25,10 @@ venv/
 ENV/
 env/
 
+alembic.ini
+alembic/
+.python-version
+
 # Environment Variables
 .env
 

@@ -9098,7 +9098,7 @@ class ZKTecoScheduler:
 
 # ZKTeco API Configuration (easily configurable)
 ZKTECO_CONFIG = {
-    'BASE_URL': 'http://ec2-13-232-211-247.ap-south-1.compute.amazonaws.com',
+    'BASE_URL': 'https://hrms.motionmodexys.com',
     'USERNAME': os.getenv('ZKTECO_USERNAME', 'admin'),  # Change this
     'PASSWORD': os.getenv('ZKTECO_PASSWORD', 'admin'),  # Change this
     'POLL_INTERVAL': int(os.getenv('ZKTECO_POLL_INTERVAL', '60')),  # 60 seconds default

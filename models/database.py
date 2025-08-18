@@ -59,14 +59,14 @@ class Task(Base):
     id = Column(Integer, primary_key=True)
     title = Column(String(200), nullable=False)
     description = Column(Text)
-    created_at = Column(DateTime, default=get_ist_now)
-    deadline = Column(DateTime)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    deadline = Column(DateTime(timezone=True))
     status = Column(String(50), default='pending')
     assigned_to = Column(String(100))  # Discord User ID
     created_by = Column(String(100))   # Discord User ID
     points = Column(Integer, default=0)  # For gamification
     priority = Column(String(50), default='medium')  # Task priority (low, medium, high)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
  
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False)
@@ -99,10 +99,10 @@ class Project(Base):
     name = Column(String(200), nullable=False)
     description = Column(Text)
     status = Column(String(50), default='planning')  
-    start_date = Column(DateTime)
-    end_date = Column(DateTime)
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    start_date = Column(DateTime(timezone=True))
+    end_date = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     created_by = Column(String(100)) 
     project_manager = Column(String(100))
@@ -193,7 +193,7 @@ class ProjectMember(Base):
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False)
     user_id = Column(String(100), nullable=False)  # Discord User ID
     role = Column(String(50), default='member')  # member, lead, manager
-    joined_at = Column(DateTime, default=get_ist_now)
+    joined_at = Column(DateTime(timezone=True), default=get_ist_now)
     
     # Relationships
     project = relationship("Project", back_populates="members")
@@ -217,8 +217,8 @@ class Department(Base):
     color = Column(String(7), default='#0066cc')
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Database indexes for performance
     __table_args__ = (
@@ -255,15 +255,15 @@ class LeaveRequest(Base):
     
     id = Column(Integer, primary_key=True)
     user_id = Column(String(100)) 
-    start_date = Column(DateTime, nullable=False)
-    end_date = Column(DateTime, nullable=False)
+    start_date = Column(DateTime(timezone=True), nullable=False)
+    end_date = Column(DateTime(timezone=True), nullable=False)
     reason = Column(Text)
     leave_type = Column(String(50), default='annual')  
     status = Column(String(50), default='pending')
     approved_by = Column(String(100)) 
     rejection_reason = Column(Text)
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     half_day = Column(Boolean, default=False) 
     half_day_type = Column(String(10)) 
     
@@ -313,8 +313,8 @@ class UserLeaveBalance(Base):
     casual_leaves_used = Column(Integer, default=0)
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Unique constraint to ensure one record per user per year
     __table_args__ = (
@@ -426,9 +426,9 @@ class WFHRequest(Base):
     rejection_reason = Column(Text, nullable=True)
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
-    approved_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
     
     # Database indexes for performance
     __table_args__ = (
@@ -470,8 +470,8 @@ class UserPoints(Base):
     user_id = Column(String(100))  # Discord User ID
     points = Column(Integer, default=0)
     level = Column(Integer, default=1)
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
 
 class Reward(Base):
     __tablename__ = 'rewards'
@@ -481,8 +481,8 @@ class Reward(Base):
     description = Column(Text)
     points_required = Column(Integer)
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Relationships
     redemptions = relationship("RewardRedemption", back_populates="reward", cascade="all, delete-orphan")
@@ -506,11 +506,11 @@ class RewardRedemption(Base):
     # Fulfillment tracking
     fulfilled_by = Column(String(100), nullable=True)  # Admin who fulfilled the reward
     fulfillment_notes = Column(Text, nullable=True)
-    fulfilled_at = Column(DateTime, nullable=True)
+    fulfilled_at = Column(DateTime(timezone=True), nullable=True)
     
     # Timestamps
-    redeemed_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    redeemed_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Relationships
     reward = relationship("Reward", back_populates="redemptions")
@@ -571,8 +571,8 @@ class SocialActivity(Base):
     category = Column(String(50), default='general')  # Category: general, food, emotion, etc.
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     def __repr__(self):
         return f"<SocialActivity(name='{self.name}', cost={self.points_cost})>"
@@ -589,7 +589,7 @@ class SocialActivityLog(Base):
     message = Column(Text, nullable=True)  # Optional custom message
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
     
     # Relationships
     activity = relationship("SocialActivity", foreign_keys=[activity_id])
@@ -621,7 +621,7 @@ class InteractionLog(Base):
     guild_name = Column(String(200))  # Discord Server Name
     status = Column(String(50))  # Success, Failed, etc.
     error_message = Column(Text, nullable=True) 
-    timestamp = Column(DateTime, default=get_ist_now)
+    timestamp = Column(DateTime(timezone=True), default=get_ist_now)
 
 # Unified User model synchronized with Discord Bot and Web App
 class User(Base):
@@ -727,13 +727,13 @@ class User(Base):
     wfh_allowed = Column(Boolean, default=False)  # Whether employee can check-in/checkout from portal
     wfh_reason = Column(Text, nullable=True)  # Reason for WFH approval (emergency, permanent, etc.)
     wfh_approved_by = Column(String(100), nullable=True)  # Discord ID of who approved WFH
-    wfh_approved_at = Column(DateTime, nullable=True)  # When WFH was approved
-    wfh_valid_until = Column(DateTime, nullable=True)  # WFH permission expiry date (optional)
+    wfh_approved_at = Column(DateTime(timezone=True), nullable=True)  # When WFH was approved
+    wfh_valid_until = Column(DateTime(timezone=True), nullable=True)  # WFH permission expiry date (optional)
     
     # System fields
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Flask-Login integration
     def is_authenticated(self):
@@ -1060,8 +1060,8 @@ class Payroll(Base):
     # Status tracking
     status = Column(String(50), default='pending')  # pending, processed, paid
     
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Relationships
     user = relationship("User", foreign_keys=[user_id], primaryjoin="Payroll.user_id == User.discord_id")
@@ -1149,8 +1149,8 @@ class SalarySlipTemplate(Base):
     company_name = Column(String(200), nullable=False, default='Your Company Name')
     company_address = Column(Text, nullable=True)
     is_default = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
 
 class EmployeeSalaryDetails(Base):
     __tablename__ = 'employee_salary_details'
@@ -1179,8 +1179,8 @@ class EmployeeSalaryDetails(Base):
     net_salary = Column(Float, default=0.0)
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Database constraints and indexes
     __table_args__ = (
@@ -1355,8 +1355,8 @@ class SalarySlip(Base):
     status = Column(String(50), default='generated')  # generated, sent, viewed
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Custom relationship that handles both types of IDs
     @property
@@ -1692,8 +1692,8 @@ class DiscordMessage(Base):
     error_message = Column(Text, nullable=True)
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    sent_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    sent_at = Column(DateTime(timezone=True), nullable=True)
     
     def __repr__(self):
         return f"<DiscordMessage(id={self.id}, user_id={self.user_id}, type={self.message_type}, sent={self.sent})>"
@@ -1721,16 +1721,16 @@ class WebNotification(Base):
     # Status tracking
     is_read = Column(Boolean, default=False)
     is_dismissed = Column(Boolean, default=False)
-    expires_at = Column(DateTime, nullable=True)  # Auto-expire notifications
+    expires_at = Column(DateTime(timezone=True), nullable=True)  # Auto-expire notifications
     
     # Metadata
     source = Column(String(100), default='system')  # system, discord, user, etc.
     related_id = Column(String(100), nullable=True)  # ID of related object (task_id, leave_id, etc.)
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    read_at = Column(DateTime, nullable=True)
-    dismissed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    read_at = Column(DateTime(timezone=True), nullable=True)
+    dismissed_at = Column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self):
         return f'<WebNotification {self.id}: {self.title} to {self.user_id}>'
@@ -1799,8 +1799,8 @@ class NotificationPreference(Base):
     quiet_hours_end = Column(String(5), default='08:00')
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
 
     def __repr__(self):
         return f'<NotificationPreference for user {self.user_id}>'
@@ -2563,8 +2563,8 @@ class JobOpening(Base):
     # External posting details
     external_platform = Column(String(100), nullable=True)  # linkedin, naukri, indeed, etc.
     external_url = Column(String(500), nullable=True)  # Link to external posting
-    posted_date = Column(DateTime, nullable=True)  # When posted externally
-    closing_date = Column(DateTime, nullable=True)
+    posted_date = Column(DateTime(timezone=True), nullable=True)  # When posted externally
+    closing_date = Column(DateTime(timezone=True), nullable=True)
     
     # Internal tracking
     status = Column(String(50), default='active')  # active, closed, on_hold, filled
@@ -2578,8 +2578,8 @@ class JobOpening(Base):
     budget_max = Column(Float, nullable=True)
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Relationships
     applications = relationship("JobApplication", back_populates="job_opening", cascade="all, delete-orphan")
@@ -2645,7 +2645,7 @@ class JobApplication(Base):
     
     # Interview Process
     interview_rounds_completed = Column(Integer, default=0)
-    next_interview_scheduled = Column(DateTime, nullable=True)
+    next_interview_scheduled = Column(DateTime(timezone=True), nullable=True)
     interview_feedback = Column(Text, nullable=True)  # JSON string for feedback from each round
     
     # Availability
@@ -2659,12 +2659,12 @@ class JobApplication(Base):
     certifications = Column(Text, nullable=True)  # JSON array of certifications
     
     # Communication History
-    last_contacted = Column(DateTime, nullable=True)
+    last_contacted = Column(DateTime(timezone=True), nullable=True)
     communication_log = Column(Text, nullable=True)  # JSON array of communication history
     
     # Timestamps
-    applied_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    applied_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Relationships
     job_opening = relationship("JobOpening", back_populates="applications")
@@ -2741,7 +2741,7 @@ class Interview(Base):
     title = Column(String(200), nullable=True)  # e.g., "Technical Round", "HR Discussion"
     
     # Scheduling
-    scheduled_date = Column(DateTime, nullable=True)
+    scheduled_date = Column(DateTime(timezone=True), nullable=True)
     duration_minutes = Column(Integer, default=60)
     location = Column(String(200), nullable=True)  # Office address or meeting link
     meeting_link = Column(String(500), nullable=True)  # Video call link
@@ -2766,9 +2766,9 @@ class Interview(Base):
     notes = Column(Text, nullable=True)  # Administrative notes
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
-    completed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
     
     # Relationships
     application = relationship("JobApplication", back_populates="interviews")
@@ -2823,8 +2823,8 @@ class ReferenceCheck(Base):
     would_rehire = Column(Boolean, nullable=True)
     
     # Timestamps
-    requested_at = Column(DateTime, default=get_ist_now)
-    completed_at = Column(DateTime, nullable=True)
+    requested_at = Column(DateTime(timezone=True), default=get_ist_now)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
     
     # Relationships
     application = relationship("JobApplication", back_populates="reference_checks")
@@ -2857,8 +2857,8 @@ class BackgroundCheck(Base):
     cost = Column(Float, nullable=True)
     
     # Timestamps
-    initiated_at = Column(DateTime, default=get_ist_now)
-    completed_at = Column(DateTime, nullable=True)
+    initiated_at = Column(DateTime(timezone=True), default=get_ist_now)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
     
     # Relationships
     application = relationship("JobApplication", back_populates="background_checks")
@@ -2906,7 +2906,7 @@ class SystemAuditLog(Base):
     error_message = Column(Text, nullable=True)
     
     # Timestamps
-    timestamp = Column(DateTime, default=get_ist_now)
+    timestamp = Column(DateTime(timezone=True), default=get_ist_now)
     
     # Database indexes for performance
     __table_args__ = (
@@ -2974,8 +2974,8 @@ class LoginLog(Base):
     requires_2fa = Column(Boolean, default=False)
     
     # Timestamps
-    login_time = Column(DateTime, default=get_ist_now)
-    logout_time = Column(DateTime, nullable=True)
+    login_time = Column(DateTime(timezone=True), default=get_ist_now)
+    logout_time = Column(DateTime(timezone=True), nullable=True)
     
     # Database indexes for performance
     __table_args__ = (
@@ -3761,10 +3761,10 @@ class BugReport(Base):
     duplicate_of = Column(Integer, ForeignKey('bug_reports.id'), nullable=True)  # If bug is duplicate
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
-    assigned_at = Column(DateTime, nullable=True)
-    closed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
+    assigned_at = Column(DateTime(timezone=True), nullable=True)
+    closed_at = Column(DateTime(timezone=True), nullable=True)
     
     # Relationships
     comments = relationship("BugComment", back_populates="bug_report", cascade="all, delete-orphan")
@@ -3894,8 +3894,8 @@ class BugComment(Base):
     new_value = Column(String(200), nullable=True)
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Relationships
     bug_report = relationship("BugReport", back_populates="comments")
@@ -3922,7 +3922,7 @@ class BugAttachment(Base):
     uploaded_by = Column(String(100), nullable=False)  # Discord User ID
     
     # Timestamps
-    uploaded_at = Column(DateTime, default=get_ist_now)
+    uploaded_at = Column(DateTime(timezone=True), default=get_ist_now)
     
     # Relationships
     bug_report = relationship("BugReport", back_populates="attachments")
@@ -4468,8 +4468,8 @@ class Holiday(Base):
     name = Column(String(200), nullable=False)
     date = Column(Date, nullable=False, unique=True)
     created_by = Column(String(100), nullable=True)  # Discord User ID of creator
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
 
     def __repr__(self):
         return f'<Holiday {self.name} on {self.date}>'
@@ -4495,9 +4495,9 @@ class Visitor(Base):
     department = Column(String(100), nullable=True)  # Department they're visiting
     
     # Timing
-    expected_arrival = Column(DateTime, nullable=True)  # Expected arrival time
-    actual_arrival = Column(DateTime, nullable=True)  # Actual arrival time
-    departure_time = Column(DateTime, nullable=True)  # When they left
+    expected_arrival = Column(DateTime(timezone=True), nullable=True)  # Expected arrival time
+    actual_arrival = Column(DateTime(timezone=True), nullable=True)  # Actual arrival time
+    departure_time = Column(DateTime(timezone=True), nullable=True)  # When they left
     
     # Status and tracking
     status = Column(String(50), default='expected')  # expected, arrived, departed, cancelled, no_show
@@ -4516,8 +4516,8 @@ class Visitor(Base):
     escorted_by = Column(String(100), nullable=True)  # Discord ID of escort
     
     # Timestamps
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Database indexes for performance
     __table_args__ = (
@@ -4573,13 +4573,13 @@ class Meeting(Base):
     title = Column(String(200), nullable=False)
     description = Column(Text, nullable=True)
     meeting_date = Column(Date, nullable=False)
-    start_time = Column(DateTime, nullable=False)
-    end_time = Column(DateTime, nullable=False)
+    start_time = Column(DateTime(timezone=True), nullable=False)
+    end_time = Column(DateTime(timezone=True), nullable=False)
     location = Column(String(200), nullable=True)  # Room or virtual link
     organizer_id = Column(String(100), nullable=False)  # Discord ID
     status = Column(String(50), default='scheduled')  # scheduled, completed, cancelled
-    created_at = Column(DateTime, default=get_ist_now)
-    updated_at = Column(DateTime, default=get_ist_now, onupdate=get_ist_now)
+    created_at = Column(DateTime(timezone=True), default=get_ist_now)
+    updated_at = Column(DateTime(timezone=True), default=get_ist_now, onupdate=get_ist_now)
     
     # Database indexes
     __table_args__ = (
