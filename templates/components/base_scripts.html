@@ -10,6 +10,11 @@
     const sidebarClose = document.getElementById("sidebar-close");
     const mobileOverlay = document.getElementById("mobile-overlay");
 
+    // Check if elements are found
+    if (!sidebar || !mobileMenuToggle || !mobileOverlay) {
+      return; // Exit if essential elements are missing
+    }
+
     // User dropdown functionality
     if (userMenuButton && userDropdown) {
       userMenuButton.addEventListener("click", function (e) {
@@ -51,20 +56,53 @@
     }
 
     // Mobile sidebar functionality
+    function toggleSidebar() {
+      if (sidebar && mobileOverlay) {
+        const isOpen = sidebar.classList.contains("sidebar-open");
+        if (isOpen) {
+          closeSidebar();
+        } else {
+          openSidebar();
+        }
+      }
+    }
+
     function openSidebar() {
-      sidebar.classList.remove("sidebar-hidden");
-      mobileOverlay.classList.remove("hidden");
-      document.body.classList.add("overflow-hidden");
+      if (sidebar && mobileOverlay) {
+        sidebar.classList.add("sidebar-open");
+        mobileOverlay.classList.remove("hidden");
+        document.body.classList.add("overflow-hidden");
+      }
     }
 
     function closeSidebar() {
-      sidebar.classList.add("sidebar-hidden");
-      mobileOverlay.classList.add("hidden");
-      document.body.classList.remove("overflow-hidden");
+      if (sidebar && mobileOverlay) {
+        sidebar.classList.remove("sidebar-open");
+        mobileOverlay.classList.add("hidden");
+        document.body.classList.remove("overflow-hidden");
+      }
     }
 
+    // Initialize sidebar state on page load
+    if (window.innerWidth < 1024) {
+      sidebar.classList.remove("sidebar-open");
+    } else {
+      sidebar.classList.add("sidebar-open");
+    }
+
+    // Handle window resize
+    window.addEventListener('resize', function() {
+      if (window.innerWidth >= 1024) {
+        sidebar.classList.add("sidebar-open");
+        mobileOverlay.classList.add("hidden");
+        document.body.classList.remove("overflow-hidden");
+      } else {
+        sidebar.classList.remove("sidebar-open");
+      }
+    });
+
     if (mobileMenuToggle) {
-      mobileMenuToggle.addEventListener("click", openSidebar);
+      mobileMenuToggle.addEventListener("click", toggleSidebar);
     }
 
     if (sidebarClose) {

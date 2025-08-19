@@ -8616,16 +8616,7 @@ def current_visitors_count():
 # =============================================================================
 
 class ZKTecoAPIClient:
-    """Simplified ZKTeco API client for employees and transactions"""
-    
     def __init__(self, base_url: str, username: str, password: str):
-        """Initialize ZKTeco API client with credentials
-        
-        Args:
-            base_url: Base URL of ZKTeco API (e.g., 'http://ec2-13-232-211-247.ap-south-1.compute.amazonaws.com')
-            username: API username
-            password: API password
-        """
         self.base_url = base_url.rstrip('/')
         self.username = username
         self.password = password
@@ -8635,11 +8626,6 @@ class ZKTecoAPIClient:
         self.session.timeout = 30  # 30 second timeout
         
     def authenticate(self) -> bool:
-        """Authenticate with ZKTeco API and store token
-        
-        Returns:
-            bool: True if authentication successful, False otherwise
-        """
         try:
             auth_url = f"{self.base_url}/api-token-auth/"
             auth_data = {
@@ -8660,7 +8646,7 @@ class ZKTecoAPIClient:
                     'Authorization': f'Token {self.token}',
                     'Content-Type': 'application/json'
                 })
-                self.token_expires = datetime.now() + timedelta(hours=24)  # Assume 24h expiry
+                self.token_expires = datetime.now() + timedelta(hours=24) 
                 logger.info("ZKTeco API authentication successful")
                 return True
             else:
@@ -8687,11 +8673,6 @@ class ZKTecoAPIClient:
         return True
     
     def fetch_employees(self) -> Optional[List[Dict]]:
-        """Fetch all employees from ZKTeco API
-        
-        Returns:
-            List of employee dictionaries or None if error
-        """
         call_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         logger.info(f"🔄 [API CALL] fetch_employees() called at {call_time}")
         
@@ -8712,7 +8693,6 @@ class ZKTecoAPIClient:
             logger.info(f"✅ [API RESPONSE] Status: {response.status_code}, Duration: {duration:.2f}s")
             
             data = response.json()
-            # Handle ZKTeco API structure: data is in 'data' field
             if 'data' in data:
                 employees = data['data']
             else:
@@ -8730,74 +8710,40 @@ class ZKTecoAPIClient:
             return None
     
     def fetch_transactions(self, limit: int = 1000) -> Optional[List[Dict]]:
-        """Fetch attendance transactions from ZKTeco API
-        
-        Args:
-            limit: Maximum number of records to fetch
-            
-        Returns:
-            List of transaction dictionaries or None if error
-        """
-        call_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        logger.info(f"🔄 [API CALL] fetch_transactions() called at {call_time}")
-        
         try:
             if not self.ensure_authenticated():
-                logger.error("Cannot fetch transactions: authentication failed")
                 return None
-            
-            transactions_url = f"{self.base_url}/iclock/api/transactions/"
-            params = {'limit': limit}
-            
-            logger.info(f"📡 [API REQUEST] GET {transactions_url} (limit: {limit})")
-            start_time = datetime.now()
-            response = self.session.get(transactions_url, params=params)
+
+            # Get last 24 hours of data
             end_time = datetime.now()
-            duration = (end_time - start_time).total_seconds()
+            start_time = end_time - timedelta(days=1)
             
+            url = f"{self.base_url}/iclock/api/transactions/"
+            params = {
+            'limit': limit,
+            'start_time': start_time.strftime('%Y-%m-%dT%H:%M:%S'),
+            'end_time': end_time.strftime('%Y-%m-%dT%H:%M:%S')
+            }
+    
+            query_params = f"?page_size={params.get('limit',0)}&start_time={params.get('start_time')}"
+            url+=query_params
+            response = self.session.get(url)
             response.raise_for_status()
-            logger.info(f"✅ [API RESPONSE] Status: {response.status_code}, Duration: {duration:.2f}s")
             
             data = response.json()
-            # Handle ZKTeco API structure: data is in 'data' field
             if 'data' in data:
-                transactions = data['data']
+                return data['data']
             else:
-                transactions = data.get('results', data) if isinstance(data, dict) else data
-            
-            logger.info(f"📊 [API DATA] Fetched {len(transactions)} transactions from ZKTeco API")
-            
-            # Log employee codes for monitoring
-            emp_codes = list(set([str(t.get('emp_code', '')) for t in transactions]))
-            logger.info(f"🏷️ [EMPLOYEE CODES] Found codes: {sorted(emp_codes)}")
-            
-            # Count transactions per employee
-            emp_code_counts = {}
-            for tx in transactions:
-                emp_code = str(tx.get('emp_code', ''))
-                emp_code_counts[emp_code] = emp_code_counts.get(emp_code, 0) + 1
-            
-            logger.info(f"📈 [TRANSACTION COUNTS] Per employee: {emp_code_counts}")
-            logger.debug(f"🔍 [DEBUG] Transaction data: {transactions}")
-            
-            return transactions
-            
-        except requests.exceptions.RequestException as e:
-            logger.error(f"❌ [API ERROR] Failed to fetch ZKTeco transactions: {str(e)}")
-            return None
+                return data.get('results', data) if isinstance(data, dict) else data
+                
         except Exception as e:
-            logger.error(f"❌ [UNEXPECTED ERROR] Error fetching ZKTeco transactions: {str(e)}")
+            logger.error(f"Failed to fetch transactions: {e}")
             return None
-
-
 class ZKTecoDataProcessor:
-    """Simple processor that syncs ZKTeco data with HRMS attendance"""
-    
     def __init__(self):
-        self.employee_cache = {}  # Cache for performance
+        self.employee_cache = {}  
 
     def _save_punch_log(self, session, transaction: Dict, user: Optional[User], punch_time: datetime) -> None:
-        """Insert or update a detailed punch log for each transaction (idempotent by external_id)."""
         try:
             external_id = transaction.get('id')
             existing = None
@@ -9248,7 +9194,6 @@ def zkteco_status():
 @login_required
 @require_permission('admin')
 def get_punch_logs():
-    """Get recent ZKTeco punch logs for debugging (admin only)"""
     try:
         session = get_db_session()
         try:

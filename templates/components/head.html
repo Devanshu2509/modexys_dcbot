@@ -76,10 +76,19 @@
     /* Mobile sidebar animation */
     .sidebar-transition {
       transition: transform 0.3s ease-in-out;
+      transform: translateX(-100%);
     }
 
-    .sidebar-hidden {
-      transform: translateX(-100%);
+    /* Show sidebar on large screens */
+    @media (min-width: 1024px) {
+      .sidebar-transition {
+        transform: translateX(0) !important;
+      }
+    }
+
+    /* When sidebar is open on mobile */
+    .sidebar-transition.sidebar-open {
+      transform: translateX(0) !important;
     }
 
     /* Dropdown animation */
@@ -98,6 +107,13 @@
     .mobile-overlay {
       background: rgba(0, 0, 0, 0.5);
       backdrop-filter: blur(4px);
+    }
+
+    /* Hide mobile overlay on large screens */
+    @media (min-width: 1024px) {
+      .mobile-overlay {
+        display: none !important;
+      }
     }
 
     /* Mobile responsive table improvements */

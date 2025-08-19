@@ -84,7 +84,7 @@
             class="text-base sm:text-lg font-semibold text-gray-900 mb-3"
           >
             {% if today_attendance and today_attendance.check_in %} {{
-            today_attendance.check_in.strftime('%H:%M') }} {% else %} Not
+            today_attendance.check_in.strftime('%I:%M %p IST') }} {% else %} Not
             clocked in {% endif %}
           </div>
           <button
@@ -129,7 +129,7 @@
             class="text-base sm:text-lg font-semibold text-gray-900 mb-3"
           >
             {% if today_attendance and today_attendance.check_out %} {{
-            today_attendance.check_out.strftime('%H:%M') }} {% else %} Not
+            today_attendance.check_out.strftime('%I:%M %p IST') }} {% else %} Not
             clocked out {% endif %}
           </div>
           <button
@@ -187,7 +187,7 @@
           <div class="text-xs sm:text-sm text-gray-500">
             {% if today_attendance and today_attendance.check_in and not
             today_attendance.check_out %} Since {{
-            today_attendance.check_in.strftime('%H:%M') }} {% else %} Current
+            today_attendance.check_in.strftime('%I:%M %p IST') }} {% else %} Current
             session {% endif %}
           </div>
         </div>
@@ -323,14 +323,14 @@
           <div>
             <span class="text-gray-500 block">Clock In:</span>
             <span class="font-medium"
-              >{{ record.check_in.strftime('%H:%M') if record.check_in else '-'
+              >{{ record.check_in.strftime('%I:%M %p IST') if record.check_in else '-'
               }}</span
             >
           </div>
           <div>
             <span class="text-gray-500 block">Clock Out:</span>
             <span class="font-medium"
-              >{{ record.check_out.strftime('%H:%M') if record.check_out else
+              >{{ record.check_out.strftime('%I:%M %p IST') if record.check_out else
               '-' }}</span
             >
           </div>
@@ -433,10 +433,10 @@
             {{ record.date.strftime('%Y-%m-%d') if record.date else 'N/A' }}
           </td>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-            {{ record.check_in.strftime('%H:%M') if record.check_in else '-' }}
+            {{ record.check_in.strftime('%I:%M %p IST') if record.check_in else '-' }}
           </td>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-            {{ record.check_out.strftime('%H:%M') if record.check_out else '-'
+            {{ record.check_out.strftime('%I:%M %p IST') if record.check_out else '-'
             }}
           </td>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
