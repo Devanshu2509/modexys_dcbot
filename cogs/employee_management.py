@@ -10,9 +10,9 @@ logger = logging.getLogger(__name__)
 
 # Visual constants for employee management
 EMPLOYEE_VISUALS = {
-    'create_gif': 'https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif',  # Welcome/new employee GIF
-    'update_gif': 'https://media.giphy.com/media/35HTaxVJWzp2QOShct/giphy.gif',  # Update/success GIF
-    'delete_gif': 'https://media.giphy.com/media/l378bu6ZYmzS6nBrW/giphy.gif',  # Delete/removal GIF
+    'create_gif': 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdDNscmNuaHk2M2l2bmk0cmdrNnU2M3BzcjhsOXJ6aTQ2ejkwbTRqZiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/Ae7SI3LoPYj8Q/giphy.gif',  # Welcome/new employee GIF
+    'update_gif': 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdm5tYTgwZjRvazJmaXBqMW41OWJxdml4OHEwejc0NXYwbzk0NXJhMSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/Q81NcsY6YxK7jxnr4v/giphy.gif',  # Update/success GIF
+    'delete_gif': 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbzI2ZmwyaGpsZnNwZ3FudDltZmg4bGhlMWpzdDN0ejlmaDRoNmxnYiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/gaRQFqBj7JrvBk6wkk/giphy.gif',  # Delete/removal GIF
     'profile_image': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800&h=400&fit=crop',
     'success_color': 0x27AE60,  # Green
     'info_color': 0x3498DB,     # Blue

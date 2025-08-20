@@ -9,11 +9,11 @@ logger = logging.getLogger(__name__)
 
 WELCOME_VISUALS = {
     'welcome_gifs': [
-        'https://media.giphy.com/media/Cmr1OMJ2FN0B2/giphy.gif',  # Welcome/hello GIF
-        'https://media.giphy.com/media/bcKmIWkUMCjVm/giphy.gif',  # Party celebration
-        'https://media.giphy.com/media/3oz8xAFtqoOUUrsh7W/giphy.gif',  # Confetti celebration
-        'https://media.giphy.com/media/l0MYGb1LuZ3n7dRnO/giphy.gif',  # Dancing celebration
-        'https://media.giphy.com/media/kyiEmUQp7eQHVE7ZTN/giphy.gif',  # Sparkle celebration
+        'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYTB5b25jN2FkeHlhbDhrZThxbTBpdG5maDI3dDFhODI2MnZxNWU2aCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l0MYC0LajbaPoEADu/giphy.gif',  # Welcome/hello GIF
+        'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYTB5b25jN2FkeHlhbDhrZThxbTBpdG5maDI3dDFhODI2MnZxNWU2aCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/hr4Ljjyj0L9RYlihLr/giphy.gif',  # Party celebration
+        'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYTB5b25jN2FkeHlhbDhrZThxbTBpdG5maDI3dDFhODI2MnZxNWU2aCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l4JyOCNEfXvVYEqB2/giphy.gif',  # Confetti celebration
+        'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYTB5b25jN2FkeHlhbDhrZThxbTBpdG5maDI3dDFhODI2MnZxNWU2aCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3NjABnBOieYQE4BpkP/giphy.gif',  # Dancing celebration
+        'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYTB5b25jN2FkeHlhbDhrZThxbTBpdG5maDI3dDFhODI2MnZxNWU2aCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/dUNNnf1vwvhRuGCBMb/giphy.gif',  # Sparkle celebration
     ],
     'background_images': [
         'https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=800&h=300&fit=crop',  # Team work

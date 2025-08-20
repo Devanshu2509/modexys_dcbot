@@ -72,75 +72,75 @@ class Treats(commands.Cog):
 
         # Better, more relevant GIF URLs
         self.chocolate_gifs = [
-            "https://media.giphy.com/media/xT8qBvgKeMvMGSJNgA/giphy.gif",  # Chocolate bar
-            "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif",  # Chocolate eating
-            "https://media.giphy.com/media/26gscNQHswYio5RBu/giphy.gif", # Chocolate melting
-            "https://media.giphy.com/media/3o7TKPdUkn2Ru0jP8s/giphy.gif", # Chocolate hearts
-            "https://media.giphy.com/media/xT9IgNOOyCwSJK8aFG/giphy.gif"  # Chocolate rain
+            "https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExM2pja3JpamcwMTh1aGo3ajZycHpqbjZseHI5NGx2OTA5cGo5eXQzcCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/I7njBQO2ByzoaV47cy/giphy.gif",  # Chocolate bar
+            "https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExY3BrbzFxY2Foc29kZmtwenk5NGYxYWdwdWMzOGZsbW9mMXE3MXIxaCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/133l9lMseIxhfy/giphy.gif",  # Chocolate eating
+            "https://media4.giphy.com/media/v1.Y2lkPTc5MGI3NjExeWMxcGprZW1kdnJ6cGJ3c2JoM3p6OW04M2pxdDdqcWRsMTFoaXFmeCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/U5CcCHZl51BJTtdzt8/giphy.gif", # Chocolate melting
+            "https://media4.giphy.com/media/v1.Y2lkPTc5MGI3NjExeWMxcGprZW1kdnJ6cGJ3c2JoM3p6OW04M2pxdDdqcWRsMTFoaXFmeCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/U5CcCHZl51BJTtdzt8/giphy.gif", # Chocolate hearts
+            "https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExeGV6azR6YWIxemo4am0zMDRsejgyd2dtd3V6aTlxMG0wMTc1MGN6aCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/UTFpG30HZGo9YeFwCG/giphy.gif"  # Chocolate rain
         ]
         
         self.icecream_gifs = [
-            "https://media.giphy.com/media/Pa7jufmXbdsHe/giphy.gif",      # Ice cream eating
-            "https://media.giphy.com/media/LmC8JTbQTvwYhF8Gwm/giphy.gif", # Ice cream cone
-            "https://media.giphy.com/media/3o7TKPdUkn2Ru0jP8s/giphy.gif", # Ice cream scoop
-            "https://media.giphy.com/media/l0HlHFRbmaZtBRhXG/giphy.gif", # Ice cream sundae
-            "https://media.giphy.com/media/26gscqh2LdfcUCgdW/giphy.gif"  # Ice cream truck
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMnQ1Z2dtaDQybnl2MTBlaW8wODJhc3prNnhlbGQyem5tOHg4YXh2aiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/YETgx0uvuP46nxRkzG/giphy.gif",      # Ice cream eating
+            "https://media4.giphy.com/media/v1.Y2lkPTc5MGI3NjExZ2dtaTA1aTA5dWZseHdncDRheGtrcGNwMjN6NXZmOTFkbG5nZm11NCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/WSg62WEypynPniNKTv/giphy.gif", # Ice cream cone
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMnQ1Z2dtaDQybnl2MTBlaW8wODJhc3prNnhlbGQyem5tOHg4YXh2aiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/EpRjnO3B1DBhxFCaWU/giphy.gif", # Ice cream scoop
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMnQ1Z2dtaDQybnl2MTBlaW8wODJhc3prNnhlbGQyem5tOHg4YXh2aiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/LrKgzkVoPcsWEHzsHV/giphy.gif", # Ice cream sundae
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMnQ1Z2dtaDQybnl2MTBlaW8wODJhc3prNnhlbGQyem5tOHg4YXh2aiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/Yx03F9O04BIjjz5TR2/giphy.gif"  # Ice cream truck
         ]
         
         self.coffee_gifs = [
-            "https://media.giphy.com/media/3o6UBlHJQT19wSgJQk/giphy.gif", # Coffee pouring
-            "https://media.giphy.com/media/6XHWT7J5mAda0/giphy.gif",      # Coffee cup steam
-            "https://media.giphy.com/media/3oEjHKvjqt5pssL99C/giphy.gif", # Coffee beans
-            "https://media.giphy.com/media/l0MYGzh7pUL2SOyty/giphy.gif",  # Coffee brewing
-            "https://media.giphy.com/media/26gscSULHGKzjNBew/giphy.gif"   # Coffee mug
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExcjJnMmxsZ3lyOHZsYTZnMnkydzBncjF2YjBndHB6NzhzM3gza3FlcCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/DrJm6F9poo4aA/giphy.gif", # Coffee pouring
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExY2Yya2VwdmJwN2phYWtmNGtxN3Y0YTRldDJlNWtnZnI2cWFqa2sxNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/OgVTaE82FWU7uTuI08/giphy.gif",      # Coffee cup steam
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExcjJnMmxsZ3lyOHZsYTZnMnkydzBncjF2YjBndHB6NzhzM3gza3FlcCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/4xG3FzauZFmUNMcTLy/giphy.gif", # Coffee beans
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExcjJnMmxsZ3lyOHZsYTZnMnkydzBncjF2YjBndHB6NzhzM3gza3FlcCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/RClGu1eVAdt2dmXQKI/giphy.gif",  # Coffee brewing
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExcjJnMmxsZ3lyOHZsYTZnMnkydzBncjF2YjBndHB6NzhzM3gza3FlcCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/hPTZgtzfRIB5Nfb5rL/giphy.gif"   # Coffee mug
         ]
         
         self.hug_gifs = [
-            "https://media.giphy.com/media/3M4NpbLCTxBqU/giphy.gif",      # Bear hug
-            "https://media.giphy.com/media/l2QDM9Jnim1YVILXa/giphy.gif",  # Group hug
-            "https://media.giphy.com/media/ZBQhoZC0nqknSviPqT/giphy.gif", # Warm hug
-            "https://media.giphy.com/media/llmZp6fCVb4ju/giphy.gif",      # Comfort hug
-            "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif"   # Virtual hug
+            "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3ZG50N3AyM3l6ZTgxbmwxYTh6ajV1eTBwdGYxc2I5dzIweGJlOGp3MiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l4FGpP4lxGGgK5CBW/giphy.gif",      # Bear hug
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbDRmMWpyMXowbGQ5cmd3Ym84aHZzODBlM3BmYzFndmYyc3V0MDE5ayZlcD12MV9naWZzX3NlYXJjaCZjdD1n/cYqizXRIaK8x0rUV9H/giphy.gif",  # Group hug
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbDRmMWpyMXowbGQ5cmd3Ym84aHZzODBlM3BmYzFndmYyc3V0MDE5ayZlcD12MV9naWZzX3NlYXJjaCZjdD1n/iRjB2mfESqgec/giphy.gif", # Warm hug
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbDRmMWpyMXowbGQ5cmd3Ym84aHZzODBlM3BmYzFndmYyc3V0MDE5ayZlcD12MV9naWZzX3NlYXJjaCZjdD1n/gHKnFHkGPUmG4GTzUt/giphy.gif",      # Comfort hug
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbDRmMWpyMXowbGQ5cmd3Ym84aHZzODBlM3BmYzFndmYyc3V0MDE5ayZlcD12MV9naWZzX3NlYXJjaCZjdD1n/UuB5lh1bL1Dl6svihe/giphy.gif"   # Virtual hug
         ]
         
         self.highfive_gifs = [
-            "https://media.giphy.com/media/g9582DNuQppxC/giphy.gif",      # High five
-            "https://media.giphy.com/media/BcPbK9ci4EU31qUTkR/giphy.gif", # Celebration high five
-            "https://media.giphy.com/media/l0MYzLLxlJDfYtzy0/giphy.gif",  # Success high five
-            "https://media.giphy.com/media/yoJC2El7xJkYCadlWE/giphy.gif", # Team high five
-            "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif"  # Epic high five
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZXU0Y3hiMmczczlsMnpjOHRyNGVnbXFkNnJ2MXJvZXdlc2RjZG56byZlcD12MV9naWZzX3NlYXJjaCZjdD1n/wrzf9P70YWLJK/giphy.gif",      # High five
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZXU0Y3hiMmczczlsMnpjOHRyNGVnbXFkNnJ2MXJvZXdlc2RjZG56byZlcD12MV9naWZzX3NlYXJjaCZjdD1n/WYyvz9PIhjLHgiyvR2/giphy.gif", # Celebration high five
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZXU0Y3hiMmczczlsMnpjOHRyNGVnbXFkNnJ2MXJvZXdlc2RjZG56byZlcD12MV9naWZzX3NlYXJjaCZjdD1n/s4VoCsFz8prlhSFCeS/giphy.gif",  # Success high five
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZXU0Y3hiMmczczlsMnpjOHRyNGVnbXFkNnJ2MXJvZXdlc2RjZG56byZlcD12MV9naWZzX3NlYXJjaCZjdD1n/ag3PWAeHrCdWV0tlkD/giphy.gif", # Team high five
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZXU0Y3hiMmczczlsMnpjOHRyNGVnbXFkNnJ2MXJvZXdlc2RjZG56byZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26ufgSwMRqauQWqL6/giphy.gif"  # Epic high five
         ]
         
         self.motivation_gifs = [
-            "https://media.giphy.com/media/3oKIPnAiaMCws8nOsE/giphy.gif", # You can do it
-            "https://media.giphy.com/media/l2Je66zG6mAAZxgqI/giphy.gif",  # Motivation
-            "https://media.giphy.com/media/3oEjI5VtIhHvK37WYo/giphy.gif", # Success
-            "https://media.giphy.com/media/VhWVAa7rUtT3CbNg5E/giphy.gif", # Achievement
-            "https://media.giphy.com/media/26gscqh2LdfcUCgdW/giphy.gif"   # Victory
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYXJnNXdwYXRpNDg5ZzZwdW5zZjAwbnFtNWNrYjY2cGVycHlxNjBjNSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/OZbGrdp7FiDiE/giphy.gif", # You can do it
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZXU0Y3hiMmczczlsMnpjOHRyNGVnbXFkNnJ2MXJvZXdlc2RjZG56byZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26ufgSwMRqauQWqL6/giphy.gif",  # Motivation
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYXJnNXdwYXRpNDg5ZzZwdW5zZjAwbnFtNWNrYjY2cGVycHlxNjBjNSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/6inPKJhYJVBmxgADMA/giphy.gif", # Success
+            "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3dzdibTl1YjlianoxbXNjNHZqemdpZWd6dWFyN3B6anlsZm1raWI4OCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/QGU6LmI1OVxSXPLFby/giphy.gif", # Achievement
+            "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3azJndzQ3cGpscGluajQzNG8yOTdkdjJybTFoZWF1ZWFpOHNmajlheSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/q3KNSzSUFJqXByzJb1/giphy.gif"   # Victory
         ]
         
         self.joke_gifs = [
-            "https://media.giphy.com/media/3oEjHLzm4BCF8zfPy0/giphy.gif", # Laughing
-            "https://media.giphy.com/media/l3q2K5jinAlChoCLS/giphy.gif",   # Funny reaction
-            "https://media.giphy.com/media/l0MYGb61gXzKAiQU0/giphy.gif",  # Giggling
-            "https://media.giphy.com/media/26gscqh2LdfcUCgdW/giphy.gif",  # LOL
-            "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif"  # Comedy
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN2VvNjJieW81NHp4ODVqMHRhd2R3Y3J0cnNlMmtrd3V5dWs0Z21tNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l0ExayQDzrI2xOb8A/giphy.gif", # Laughing
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN2VvNjJieW81NHp4ODVqMHRhd2R3Y3J0cnNlMmtrd3V5dWs0Z21tNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/wWue0rCDOphOE/giphy.gif",   # Funny reaction
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN2VvNjJieW81NHp4ODVqMHRhd2R3Y3J0cnNlMmtrd3V5dWs0Z21tNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/fUYhyT9IjftxrxJXcE/giphy.gif",  # Giggling
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN2VvNjJieW81NHp4ODVqMHRhd2R3Y3J0cnNlMmtrd3V5dWs0Z21tNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/qiMbLh4WHEZyw/giphy.gif",  # LOL
+            "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3Z2p4YzJiMmF3dmVkMWJianExOXlxYnJ4d2pxejE2cDk1Z2x0ZmRsbiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/reJOGQ43nNeGk/giphy.gif"  # Comedy
         ]
         
         self.cheer_gifs = [
-            "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif",  # Cheering
-            "https://media.giphy.com/media/3oEjI5VtIhHvK37WYo/giphy.gif", # Happy dance
-            "https://media.giphy.com/media/l0HlHFRbmaZtBRhXG/giphy.gif",  # Celebration
-            "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif",  # Joy
-            "https://media.giphy.com/media/3oz8xBwn8AU6Bp1hKM/giphy.gif"  # Happiness
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNXk5NjM4Nng5M2UwbjlxY2lhYTRzZGpqcTk4cnByd3BkcnpnbTBycSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/o75ajIFH0QnQC3nCeD/giphy.gif",  # Cheering
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNXk5NjM4Nng5M2UwbjlxY2lhYTRzZGpqcTk4cnByd3BkcnpnbTBycSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/11sBLVxNs7v6WA/giphy.gif", # Happy dance
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNXk5NjM4Nng5M2UwbjlxY2lhYTRzZGpqcTk4cnByd3BkcnpnbTBycSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/mp1JYId8n0t3y/giphy.gif",  # Celebration
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNXk5NjM4Nng5M2UwbjlxY2lhYTRzZGpqcTk4cnByd3BkcnpnbTBycSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/26gsngHsZLsGA92UM/giphy.gif",  # Joy
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNXk5NjM4Nng5M2UwbjlxY2lhYTRzZGpqcTk4cnByd3BkcnpnbTBycSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/rdma0nDFZMR32/giphy.gif"  # Happiness
         ]
 
         self.compliment_gifs = [
-            "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif", # You're awesome
-            "https://media.giphy.com/media/l0MYzLLxlJDfYtzy0/giphy.gif",  # Great job
-            "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif",  # Amazing
-            "https://media.giphy.com/media/3oz8xBwn8AU6Bp1hKM/giphy.gif", # Wonderful
-            "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif"   # Fantastic
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExd3piZWN4Zzl1Ym56ajFqNWhydjRvNHRnZHAzaHd6bW9kdmk1cHAwMyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/OhFuOJn2rbLsA/giphy.gif", # You're awesome
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExd3piZWN4Zzl1Ym56ajFqNWhydjRvNHRnZHAzaHd6bW9kdmk1cHAwMyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3i4xTtJQIJk0o/giphy.gif",  # Great job
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMng4NWkwYTVyaTNqaW1vbjF3OWIxNmdhNXd5bmgyNjA2eXZwM3FlcCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/Fkmgse8OMKn9C/giphy.gif",  # Amazing
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMng4NWkwYTVyaTNqaW1vbjF3OWIxNmdhNXd5bmgyNjA2eXZwM3FlcCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/KzM1lAfJjCWNq/giphy.gif", # Wonderful
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExMng4NWkwYTVyaTNqaW1vbjF3OWIxNmdhNXd5bmgyNjA2eXZwM3FlcCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/EdRgVzb2X3iJW/giphy.gif"   # Fantastic
         ]
 
         # Track users' joke history to avoid repetition
@@ -441,11 +441,11 @@ class Treats(commands.Cog):
             "🌸 A delicate flower for someone truly special!"
         ]
         flower_gifs = [
-            "https://media.giphy.com/media/l0MYGb61gXzKAiQU0/giphy.gif",
-            "https://media.giphy.com/media/3oz8xBwn8AU6Bp1hKM/giphy.gif",
-            "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif",
-            "https://media.giphy.com/media/l0HlHFRbmaZtBRhXG/giphy.gif",
-            "https://media.giphy.com/media/3oEjI5VtIhHvK37WYo/giphy.gif"
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExc21qbmNibXAybHNzY2x2ZndlbGR2OW5pbHRxc2dueXNwOGR0NHJsZiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/PCDrjJnpj0nutNvqkE/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExc21qbmNibXAybHNzY2x2ZndlbGR2OW5pbHRxc2dueXNwOGR0NHJsZiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/iF8zmKrFWTjpwVD8Hc/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExc21qbmNibXAybHNzY2x2ZndlbGR2OW5pbHRxc2dueXNwOGR0NHJsZiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/LYRSRTWa9oD8fdvV4C/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExc21qbmNibXAybHNzY2x2ZndlbGR2OW5pbHRxc2dueXNwOGR0NHJsZiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/LYRSRTWa9oD8fdvV4C/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3czAyN296eGw3bGthZ3Nqbm8wN256c3V6aDh6cmdxcTFhZmFxNTN5YSZlcD12MV9naWZzX3JlbGF0ZWQmY3Q9Zw/l0Ex8TAzURLBUITTi/giphy.gif"
         ]
         await self.send_social_activity_with_points(
             interaction, user, "flower", 
@@ -463,11 +463,11 @@ class Treats(commands.Cog):
             "🍰 The sweetest cake for the sweetest person!"
         ]
         cake_gifs = [
-            "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif",
-            "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif",
-            "https://media.giphy.com/media/l0HlHFRbmaZtBRhXG/giphy.gif",
-            "https://media.giphy.com/media/3oEjI5VtIhHvK37WYo/giphy.gif",
-            "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif"
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdTJnZDk3YjE1cGp6MnppYnl2c3k2dnJ5ZHZtNTVuNWNiM2lsMmhqNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/Im6d35ebkCIiGzonjI/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdTJnZDk3YjE1cGp6MnppYnl2c3k2dnJ5ZHZtNTVuNWNiM2lsMmhqNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/100faJJ1avrC7u/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3eHN6ejMweW42cGc0bHk1OXZibnltb2ZnNGcxcHZpeHp1dGtmMXp1aSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/QSLhmoYmLUEF2/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdTJnZDk3YjE1cGp6MnppYnl2c3k2dnJ5ZHZtNTVuNWNiM2lsMmhqNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/45gODt1krqCOI/giphy.gif  ",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExdTJnZDk3YjE1cGp6MnppYnl2c3k2dnJ5ZHZtNTVuNWNiM2lsMmhqNiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/He4wudo59enf2/giphy.gif"
         ]
         await self.send_social_activity_with_points(
             interaction, user, "cake", 
@@ -494,11 +494,11 @@ class Treats(commands.Cog):
             "⭐ You're a star - here's proof!"
         ]
         star_gifs = [
-            "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif",
-            "https://media.giphy.com/media/l0MYzLLxlJDfYtzy0/giphy.gif",
-            "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif",
-            "https://media.giphy.com/media/3oz8xBwn8AU6Bp1hKM/giphy.gif",
-            "https://media.giphy.com/media/VhWVAa7rUtT3CbNg5E/giphy.gif"
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExajd3ZDk5NnMyamt6cXJlemc3YXd5dzBrc3dieWh0cWo1M3dzazdubiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/l4pTeSVeMlLSXVhm0/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExajd3ZDk5NnMyamt6cXJlemc3YXd5dzBrc3dieWh0cWo1M3dzazdubiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/nFtGw3kDPKZcI2mN8V/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExajd3ZDk5NnMyamt6cXJlemc3YXd5dzBrc3dieWh0cWo1M3dzazdubiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/XaFhFM2lVRoVa/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3OXZmb3NiaGFsZm4xaTRsOGc5cHZyMWxreGdvbTNma28yam4wM3BmbyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/y1CzPTVlDOOGSi4zbw/giphy.gif",
+            "https://media1.giphy.com/media/v1.Y2lkPTc5MGI3NjExNWMxbHFyMDI0MGhraG5sc3M1aXhlYzVmcXQzeGFoZWhzbXllZ2JzdyZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/0bxbEgF8kR9BHfcHlX/giphy.gif"
         ]
         await self.send_social_activity_with_points(
             interaction, user, "star", 
@@ -516,11 +516,11 @@ class Treats(commands.Cog):
             "🍕 Hot, cheesy, and made with appreciation!"
         ]
         pizza_gifs = [
-            "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/giphy.gif",
-            "https://media.giphy.com/media/l0HlHFRbmaZtBRhXG/giphy.gif",
-            "https://media.giphy.com/media/26gscNpfLv4VRJqRW/giphy.gif",
-            "https://media.giphy.com/media/3oEjI5VtIhHvK37WYo/giphy.gif",
-            "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif"
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHN3cXhiNTJhZWc3dnd6NmQ2Y3F5Z2NnbHZoazlid3p2YW1tMThnZiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/9fuvOqZ8tbZOU/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHN3cXhiNTJhZWc3dnd6NmQ2Y3F5Z2NnbHZoazlid3p2YW1tMThnZiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/iJa6kOfJ3qN7a/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHN3cXhiNTJhZWc3dnd6NmQ2Y3F5Z2NnbHZoazlid3p2YW1tMThnZiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/Oiz9U1yySV2vxSDiH6/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExOHN3cXhiNTJhZWc3dnd6NmQ2Y3F5Z2NnbHZoazlid3p2YW1tMThnZiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/Oiz9U1yySV2vxSDiH6/giphy.gif",
+            "https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3eXlpaWp6cmlvZ2d4ZzU4dWxkcGlpeWQwYWF0bDl6MnNxOXp5aHp5ciZlcD12MV9naWZzX3NlYXJjaCZjdD1n/sT6vvwE0TFNxm/giphy.gif"
         ]
         await self.send_social_activity_with_points(
             interaction, user, "pizza", 

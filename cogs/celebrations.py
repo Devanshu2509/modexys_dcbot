@@ -12,9 +12,9 @@ logger = logging.getLogger(__name__)
 
 # Visual constants for celebrations
 CELEBRATION_VISUALS = {
-    'birthday_gif': 'https://media.giphy.com/media/g5zvwUa9720pO/giphy.gif',  # Birthday celebration GIF
-    'anniversary_gif': 'https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif',  # Anniversary celebration GIF
-    'calendar_gif': 'https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif',  # Calendar GIF
+    'birthday_gif': 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExNXp4bmUyZWJ6czc0YWllc2EwbDZheTFleXBwOTlub2dhdTZ0OWliaSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/pWO49XP9L7TxbgQVib/giphy.gif',  # Birthday celebration GIF
+    'anniversary_gif': 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZ3VkY3VpamlpOTByZjRkeGVqaDh4YTE5eXczNWNmM2l0dHhwbXRueiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/kyLYXonQYYfwYDIeZl/giphy.gif',  # Anniversary celebration GIF
+    'calendar_gif': 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZ3VkY3VpamlpOTByZjRkeGVqaDh4YTE5eXczNWNmM2l0dHhwbXRueiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/kyLYXonQYYfwYDIeZl/giphy.gif',  # Calendar GIF
     'party_image': 'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?w=800&h=400&fit=crop',
     'birthday_color': 0xE91E63,  # Pink
     'anniversary_color': 0x2196F3,  # Blue

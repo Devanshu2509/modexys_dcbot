@@ -29,8 +29,10 @@ class HelpSystem(commands.Cog):
             'my_leaves': {'roles': ['admin', 'hr', 'management', 'employee'], 'category': '📅 Leave Management'},
             'list_projects': {'roles': ['admin', 'hr', 'management', 'employee'], 'category': '📊 Project Tracking'},
             'salary_details': {'roles': ['admin', 'hr', 'management', 'employee'], 'category': '💰 Payroll'},
-    
             'report': {'roles': ['admin', 'hr', 'management', 'employee'], 'category': '📊 Reports'},
+            'report_bug': {'roles': ['admin', 'hr', 'management', 'employee'], 'category': '🐛 Bug Reporting'},
+            'my_bugs': {'roles': ['admin', 'hr', 'management', 'employee'], 'category': '🐛 Bug Reporting'},
+            'bug_status': {'roles': ['admin', 'hr', 'management', 'employee'], 'category': '🐛 Bug Reporting'},
             
             # Social/Treats commands available to ALL
             'give_chocolate': {'roles': ['admin', 'hr', 'management', 'employee'], 'category': '🍫 Social Treats'},
@@ -61,13 +63,12 @@ class HelpSystem(commands.Cog):
             'delete_employee': {'roles': ['admin', 'hr'], 'category': '👥 Employee Management'},
             'employee_profile': {'roles': ['admin', 'hr'], 'category': '👥 Employee Management'},
             'update_salary': {'roles': ['admin', 'hr'], 'category': '💰 Payroll'},
-    
             
             # Admin-only commands
             'admin_panel': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
-            'cog-status': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
-            'cog-disable': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
-            'cog-enable': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
+            'cog_status': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
+            'cog_disable': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
+            'cog_enable': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
             'command_status': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
             'command_disable': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
             'command_enable': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
@@ -80,7 +81,25 @@ class HelpSystem(commands.Cog):
             'create_reward': {'roles': ['admin'], 'category': '🎉 Gamification'},
             'delete_reward': {'roles': ['admin'], 'category': '🎉 Gamification'},
             'role_commands': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
+            'reload_settings': {'roles': ['admin'], 'category': '⚙️ Admin Controls'},
         }
+
+    def determine_user_role(self, user_id: str, session) -> str:
+        """Determine user's role from database or Discord permissions"""
+        try:
+            # First try to get role from database
+            user = get_user_by_discord_id(session, user_id)
+            if user and user.role:
+                return user.role
+            
+            # If not in database, check Discord permissions
+            # This would require the bot to have access to the guild
+            # For now, default to employee
+            return 'employee'
+            
+        except Exception as e:
+            logger.error(f"Error determining user role: {e}")
+            return 'employee'
 
     @app_commands.command(name="help", description="Show commands available to you based on your role")
     async def help(self, interaction: discord.Interaction):
@@ -88,14 +107,13 @@ class HelpSystem(commands.Cog):
             # Get user's role from database
             session = get_db_session()
             user_role = 'employee'  # Default role
+            
             try:
-                user = get_user_by_discord_id(session, str(interaction.user.id))
-                if user:
-                    user_role = user.role
-                else:
-                    # User not in database, check if they're an admin
-                    from role_management import determine_user_role
-                    user_role = determine_user_role(str(interaction.user.id))
+                user_role = self.determine_user_role(str(interaction.user.id), session)
+                logger.info(f"User {interaction.user.name} ({interaction.user.id}) has role: {user_role}")
+            except Exception as e:
+                logger.error(f"Error getting user role: {e}")
+                user_role = 'employee'  # Fallback to employee
             finally:
                 session.close()
             
@@ -138,22 +156,6 @@ class HelpSystem(commands.Cog):
                         cmd_text = f"**/{cmd_name}** - {description}"
                         allowed_commands[category].append(cmd_text)
             
-            # Add commands not in our predefined list (fallback)
-            all_bot_commands = self.bot.tree.get_commands()
-            for cmd in all_bot_commands:
-                if cmd.name not in self.command_permissions:
-                    # Default to showing to all users for unknown commands
-                    category = "⚙️ Other Commands"
-                    if category not in allowed_commands:
-                        allowed_commands[category] = []
-                    
-                    description = cmd.description
-                    if len(description) > 60:
-                        description = description[:60] + "..."
-                    
-                    cmd_text = f"**/{cmd.name}** - {description}"
-                    allowed_commands[category].append(cmd_text)
-            
             # Sort categories for consistent display
             category_order = [
                 '⚙️ System',
@@ -164,11 +166,11 @@ class HelpSystem(commands.Cog):
                 '👥 Employee Management',
                 '💰 Payroll',
                 '📊 Reports',
+                '🐛 Bug Reporting',
                 '🎉 Gamification',
                 '🎉 Celebrations',
                 '🍫 Social Treats',
                 '⚙️ Admin Controls',
-                '⚙️ Other Commands'
             ]
             
             if not allowed_commands:

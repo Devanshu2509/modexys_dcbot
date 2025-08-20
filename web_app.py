@@ -6,7 +6,7 @@ from werkzeug.security import  check_password_hash
 from datetime import datetime, timedelta, date
 import os
 from dotenv import load_dotenv
-from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name,  User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog,  get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,JobOpening, JobApplication,Interview,SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,cleanup_old_audit_logs, get_audit_log_stats,BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status,assign_bug, get_bug_statistics, get_bug_statistics_for_user, notify_bug_assignment, notify_bug_status_change, Holiday, Visitor, Meeting, WFHRequest, ZKTecoPunchLog)
+from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name,  User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog,  get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,JobOpening, JobApplication,Interview,SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,cleanup_old_audit_logs, get_audit_log_stats,BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status,assign_bug, get_bug_statistics, get_bug_statistics_for_user, notify_bug_assignment, notify_bug_status_change, Holiday, Visitor, Meeting, WFHRequest, ZKTecoPunchLog, get_department_names)
 from role_management import determine_user_role, can_access_hr_features, can_access_admin_panel
 from utils.timezone import get_ist_now,format_ist_time
 from utils.discord_messaging import send_leave_status_notification, send_task_assignment_notification
@@ -926,7 +926,10 @@ We're excited to have you on board! If you have any questions, feel free to reac
     finally:
         session_temp.close()
     
-    return render_template('add_employee.html', suggested_employee_id=suggested_id)
+    # Get active departments for the dropdown
+    departments = get_department_names(session_temp)
+    
+    return render_template('add_employee.html', suggested_employee_id=suggested_id, departments=departments)
 
 @app.route('/api/check-employee-id', methods=['POST'])
 @login_required
@@ -1847,7 +1850,10 @@ def edit_employee(employee_id):
         ).all()
         
         today = datetime.now().date()
-        return render_template('edit_employee.html', employee=employee, managers=managers, today=today)
+        # Get active departments for the dropdown
+        departments = get_department_names(session)
+        
+        return render_template('edit_employee.html', employee=employee, managers=managers, today=today, departments=departments)
     except Exception as e:
         session.rollback()
         flash(f'Error updating employee: {str(e)}', 'error')
@@ -8980,6 +8986,10 @@ class ZKTecoScheduler:
         
         logger.info(f"🔄 [SCHEDULER] ZKTeco polling loop started at {start_time.strftime('%Y-%m-%d %H:%M:%S')}")
         logger.info(f"⏱️ [SCHEDULER] Poll interval: {self.poll_interval} seconds")
+        logger.info(f"💤 [SCHEDULER] Waiting {self.poll_interval} seconds before first sync...")
+        
+        # Wait for the first interval before starting to sync
+        time.sleep(self.poll_interval)
         
         while self.running:
             try:

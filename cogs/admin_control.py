@@ -343,7 +343,7 @@ class AdminControl(commands.Cog):
                 return
 
             # Prevent disabling admin commands
-            admin_commands = ['admin_panel', 'cog-status', 'cog-enable', 'cog-disable', 'command_status', 'command_enable', 'command_disable', 'add_admin', 'remove_admin', 'reload_cog']
+            admin_commands = ['admin_panel', 'cog_status', 'cog_enable', 'cog_disable', 'command_status', 'command_enable', 'command_disable', 'add_admin', 'remove_admin', 'reload_cog']
             if command_name in admin_commands:
                 await interaction.response.send_message("❌ Cannot disable admin control commands.", ephemeral=True)
                 return

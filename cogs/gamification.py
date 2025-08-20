@@ -47,9 +47,9 @@ def load_rewards_settings():
 
 # Visual constants for gamification
 GAME_VISUALS = {
-    'points_gif': 'https://media.giphy.com/media/3oriNYQX2lC6dfW2Ji/giphy.gif',  # Coins/points GIF
-    'leaderboard_gif': 'https://media.giphy.com/media/26tPoyDhjiJ2g7rEs/giphy.gif',  # Trophy/winner GIF
-    'levelup_gif': 'https://media.giphy.com/media/35HTaxVJWzp2QOShct/giphy.gif',  # Level up celebration
+    'points_gif': 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbzNwdTV0dzczMDE1NmxybWc0M3RndnM4a2ZwMjB6N3FsdXJpd2ppaSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/1Sxi0VHTSfXNgjrLvt/giphy.gif',  # Coins/points GIF
+    'leaderboard_gif': 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbzNwdTV0dzczMDE1NmxybWc0M3RndnM4a2ZwMjB6N3FsdXJpd2ppaSZlcD12MV9naWZzX3NlYXJjaCZjdD1n/1Sxi0VHTSfXNgjrLvt/giphy.gif',  # Trophy/winner GIF
+    'levelup_gif': 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZTE1ZDlqMjVnNmJzbDFkZWwxdGxuMGV6eXZlMHFkdGg3NHI1NHZhaiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/E47JKwZnxvHuPjPkn1/giphy.gif',  # Level up celebration
     'crown_image': 'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=800&h=400&fit=crop',
     'gold_color': 0xFFD700,
     'silver_color': 0xC0C0C0,
@@ -345,7 +345,7 @@ class GamificationSystem(commands.Cog):
                 description="Couldn't fetch your points right now! 🔄",
                 color=0xFF6B6B
             )
-            error_embed.set_thumbnail(url="https://media.giphy.com/media/14uQ3cOFteDaU/giphy.gif")
+            error_embed.set_thumbnail(url="https://media.giphy.com/media/3oEjHCWdU7F4hkcudy/giphy.gif")
             await interaction.response.send_message(embed=error_embed, ephemeral=True)
 
     @app_commands.command(name="leaderboard", description="Show points leaderboard")

@@ -230,16 +230,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {{ text_field('designation', 'Job Title/Designation', employee.designation or '', 'e.g., Software Engineer, Manager') }}
                     
-                    {{ select_field('department', 'Department', [
-                        'IT',
-                        'HR',
-                        'Finance',
-                        'Marketing',
-                        'Operations',
-                        'Sales',
-                        'Support',
-                        'Management'
-                    ], employee.department or '', required=true) }}
+                    {{ select_field('department', 'Department', departments, employee.department or '', required=true) }}
                     
                     {{ select_field('employee_type', 'Employment Type', [
                         {'value': 'full_time', 'text': 'Full Time'},
