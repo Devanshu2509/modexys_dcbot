@@ -13,7 +13,7 @@
     {% endif %}
 {% endfor %}
 
-<div class="px-4 sm:px-6 lg:px-8">
+<div class="px-4 sm:px-6 lg:px-8 relative">
 <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center pt-3 pb-2 mb-3 border-b border-gray-200 space-y-4 sm:space-y-0">
     <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">
         {% if current_user.role == 'admin' %}
@@ -229,13 +229,18 @@
              data-status="{{ 'active' if employee.is_active else 'inactive' }}">
             
             <div class="flex items-start space-x-3 mb-3">
-                <div class="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0">
+                {% if employee.avatar_url %}
+                <img src="{{ employee.avatar_url }}" alt="{{ employee.name }}" class="w-12 h-12 rounded-full border-2 border-gray-200 object-cover flex-shrink-0">
+                {% else %}
+                <div class="w-12 h-12 bg-blue-600 text-white rounded-full flex items-center justify-center font-semibold flex-shrink-0">
                     {{ employee.name.split()[0][0] }}{{ employee.name.split()[-1][0] if employee.name.split()|length > 1 else '' }}
                 </div>
+                {% endif %}
                 <div class="flex-1 min-w-0">
-                    <h3 class="font-medium text-gray-900 truncate">{{ employee.name }}</h3>
-                    <p class="text-sm text-gray-600 truncate">{{ employee.email or 'No email' }}</p>
-                    <div class="flex items-center space-x-2 mt-1">
+                    <div class="flex items-center space-x-2 mb-1">
+                        <h3 class="font-semibold text-gray-900 {% if not employee.is_active %}text-gray-500{% endif %}">{{ employee.name }}</h3>
+                        {% if current_user.role in ['admin', 'hr'] %}
+                        <!-- Status indicator for admin and HR -->
                         {% if employee.is_active %}
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
                             Active
@@ -243,6 +248,49 @@
                         {% else %}
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
                             Inactive
+                        </span>
+                        {% endif %}
+                        {% endif %}
+                    </div>
+                    {% if employee.employee_id %}
+                    <p class="text-xs text-gray-500 font-mono mb-1">ID: {{ employee.employee_id }}</p>
+                    {% endif %}
+                    {% if employee.email %}
+                    <p class="text-sm text-gray-600 truncate mb-2">{{ employee.email }}</p>
+                    {% endif %}
+                    <div class="flex items-center space-x-2 flex-wrap gap-1">
+                        <!-- Role badge -->
+                        {% if employee.role == 'admin' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                            Admin
+                        </span>
+                        {% elif employee.role == 'hr' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                            HR
+                        </span>
+                        {% elif employee.role == 'management' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                            Management
+                        </span>
+                        {% elif employee.role == 'developer' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                            Developer
+                        </span>
+                        {% elif employee.role == 'designer' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-pink-100 text-pink-800">
+                            Designer
+                        </span>
+                        {% elif employee.role == 'tester' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                            Tester
+                        </span>
+                        {% elif employee.role == 'content_writer' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+                            Content Writer
+                        </span>
+                        {% else %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                            {{ employee.role.title() if employee.role else 'Employee' }}
                         </span>
                         {% endif %}
                         {% if employee.discord_id %}
@@ -254,44 +302,72 @@
                 </div>
             </div>
             
-            <div class="grid grid-cols-2 gap-4 text-sm mb-3">
-                <div>
-                    <span class="text-gray-500">Role:</span>
-                    <p class="font-medium">{{ employee.role.title() if employee.role else 'Not assigned' }}</p>
+            {% if employee.department or employee.join_date %}
+            <div class="flex items-center space-x-4 text-sm text-gray-600 mb-3 pt-2 border-t border-gray-100">
+                {% if employee.department %}
+                <div class="flex items-center space-x-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                    </svg>
+                    <span>{{ employee.department }}</span>
                 </div>
-                <div>
-                    <span class="text-gray-500">Department:</span>
-                    <p class="font-medium">{{ employee.department or 'Not assigned' }}</p>
+                {% endif %}
+                {% if employee.join_date %}
+                <div class="flex items-center space-x-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                    </svg>
+                    <span>{{ employee.join_date.strftime('%b %Y') }}</span>
                 </div>
-                <div>
-                    <span class="text-gray-500">Employee ID:</span>
-                    <p class="font-medium">{{ employee.employee_id or 'Not assigned' }}</p>
-                </div>
-                <div>
-                    <span class="text-gray-500">Join Date:</span>
-                    <p class="font-medium">{{ employee.join_date.strftime('%m/%d/%Y') if employee.join_date else 'N/A' }}</p>
-    </div>
-</div>
+                {% endif %}
+            </div>
+            {% endif %}
 
-            <div class="flex space-x-2">
+            <div class="flex flex-wrap gap-2">
                 <a href="{{ url_for('view_employee', employee_id=employee.id) }}" 
-                   class="flex-1 text-blue-600 hover:text-blue-900 text-sm font-medium py-2 px-3 border border-blue-200 rounded hover:bg-blue-50 transition-colors text-center">
+                   class="flex-1 min-w-0 text-blue-600 hover:text-blue-900 text-sm font-medium py-2 px-3 border border-blue-200 rounded hover:bg-blue-50 transition-colors text-center">
                     View
                 </a>
                 {% if current_user.role in ['admin', 'hr'] %}
                 <a href="{{ url_for('edit_employee', employee_id=employee.id) }}" 
-                   class="flex-1 text-green-600 hover:text-green-900 text-sm font-medium py-2 px-3 border border-green-200 rounded hover:bg-green-50 transition-colors text-center">
+                   class="flex-1 min-w-0 text-green-600 hover:text-green-900 text-sm font-medium py-2 px-3 border border-green-200 rounded hover:bg-green-50 transition-colors text-center">
                     Edit
                 </a>
+                {% if current_user.role == 'admin' %}
+                <button onclick="changeEmployeeRole('{{ employee.id }}', '{{ employee.name }}')" 
+                        class="flex-1 min-w-0 text-purple-600 hover:text-purple-900 text-sm font-medium py-2 px-3 border border-purple-200 rounded hover:bg-purple-50 transition-colors">
+                    Change Role
+                </button>
+                <button onclick="toggleEmployeeStatus('{{ employee.id }}', '{{ employee.name }}', {{ employee.is_active|lower }})" 
+                        class="flex-1 min-w-0 text-orange-600 hover:text-orange-900 text-sm font-medium py-2 px-3 border border-orange-200 rounded hover:bg-orange-50 transition-colors">
+                    {{ 'Deactivate' if employee.is_active else 'Activate' }}
+                </button>
+                {% elif current_user.role == 'hr' %}
+                <button onclick="toggleEmployeeStatus('{{ employee.id }}', '{{ employee.name }}', {{ employee.is_active|lower }})" 
+                        class="flex-1 min-w-0 text-orange-600 hover:text-orange-900 text-sm font-medium py-2 px-3 border border-orange-200 rounded hover:bg-orange-50 transition-colors">
+                    {{ 'Deactivate' if employee.is_active else 'Activate' }}
+                </button>
+                {% endif %}
                 {% endif %}
             </div>
+            
+            {% if employee.salary and current_user.role in ['admin', 'hr'] %}
+            <div class="pt-3 mt-3 border-t border-gray-100">
+                <div class="flex items-center space-x-2 text-sm text-green-600 font-medium">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/>
+                    </svg>
+                    <span>₹{{ "{:,.2f}".format(employee.salary) }}</span>
+                </div>
+            </div>
+            {% endif %}
         </div>
         {% endfor %}
     </div>
 
     <!-- Desktop Employee Table -->
-    <div class="hidden lg:block bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="employeesContainer">
+    <div class="hidden lg:block bg-white rounded-lg shadow-sm border border-gray-200">
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 relative" id="employeesContainer">
     {% for employee in employees %}
     <div class="employee-card bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-lg transition-shadow {% if not employee.is_active %}opacity-60 bg-gray-50{% endif %}" 
          data-employee-id="{{ employee.id }}"
@@ -368,13 +444,13 @@
                 </div>
             </div>
             {% if current_user.role in ['admin', 'hr'] %}
-            <div class="relative">
+            <div class="relative hidden lg:block">
                 <button class="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors dropdown-btn" onclick="toggleDropdown(event)">
                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
                         <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"/>
                     </svg>
                 </button>
-                <div class="dropdown-menu absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-gray-200 z-10 hidden">
+                <div class="dropdown-menu absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-gray-200 z-50 hidden" style="max-height: 300px; overflow-y: auto;">
                     <a href="{{ url_for('edit_employee', employee_id=employee.id) }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center space-x-2">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
@@ -550,6 +626,80 @@
 {% endblock %}
 
 {% block scripts %}
+<style>
+/* Ensure proper dropdown positioning */
+.employee-card {
+    position: relative;
+}
+
+.dropdown-menu {
+    position: absolute;
+    z-index: 1000;
+}
+
+/* Ensure dropdown doesn't get cut off */
+.dropdown-menu.flip-up {
+    bottom: 100%;
+    top: auto;
+    margin-bottom: 0.5rem;
+    margin-top: 0;
+}
+
+.dropdown-menu.flip-left {
+    right: 0;
+    left: auto;
+}
+
+/* Mobile-specific styles */
+@media (max-width: 1023px) {
+    .dropdown-btn {
+        display: none !important;
+    }
+    
+    /* Mobile button layout improvements */
+    .employee-row .flex.flex-wrap {
+        gap: 0.5rem;
+    }
+    
+    .employee-row .flex-1 {
+        min-width: 120px;
+        flex-basis: calc(50% - 0.25rem);
+        font-size: 0.875rem;
+        padding: 0.5rem 0.75rem;
+    }
+    
+    .employee-row .flex-1:last-child:nth-child(odd) {
+        flex-basis: 100%;
+    }
+    
+    /* Ensure buttons are touch-friendly on mobile */
+    .employee-row button,
+    .employee-row a {
+        min-height: 44px;
+        touch-action: manipulation;
+    }
+    
+    /* Mobile layout consistency improvements */
+    .employee-row {
+        transition: all 0.2s ease-in-out;
+    }
+    
+    .employee-row:hover {
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    
+    /* Ensure consistent spacing and typography */
+    .employee-row h3 {
+        font-size: 1.125rem;
+        line-height: 1.75rem;
+    }
+    
+    .employee-row .text-sm {
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+    }
+}
+</style>
 <script>
 // Filter functionality
 document.getElementById('searchEmployees').addEventListener('input', filterEmployees);
@@ -615,10 +765,38 @@ function toggleDropdown(event) {
     
     // Toggle current dropdown
     dropdown.classList.toggle('hidden');
+    
+    // If dropdown is visible, adjust positioning to prevent cutoff
+    if (!dropdown.classList.contains('hidden')) {
+        const rect = dropdown.getBoundingClientRect();
+        const viewportHeight = window.innerHeight;
+        const viewportWidth = window.innerWidth;
+        
+        // Remove any previous positioning classes
+        dropdown.classList.remove('flip-up', 'flip-left');
+        
+        // Check if dropdown would be cut off at bottom
+        if (rect.bottom > viewportHeight) {
+            dropdown.classList.add('flip-up');
+        }
+        
+        // Check if dropdown would be cut off at right side
+        if (rect.right > viewportWidth) {
+            dropdown.classList.add('flip-left');
+        }
+    }
 }
 
 // Close dropdowns when clicking outside
 document.addEventListener('click', function() {
+    document.querySelectorAll('.dropdown-menu').forEach(menu => {
+        menu.classList.add('hidden');
+    });
+});
+
+// Handle window resize to reposition dropdowns
+window.addEventListener('resize', function() {
+    // Close all dropdowns on resize to prevent positioning issues
     document.querySelectorAll('.dropdown-menu').forEach(menu => {
         menu.classList.add('hidden');
     });
