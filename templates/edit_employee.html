@@ -77,13 +77,13 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {{ text_field('name', 'Full Name', employee.name, 'Enter employee full name', required=true) }}
                     {{ email_field('email', 'Email Address', employee.email, 'employee@company.com', required=true) }}
-                    {{ text_field('employee_id', 'Employee ID', employee.employee_id or '', 'Company employee ID (e.g., EMP001)') }}
+                    {{ text_field('employee_id', 'Employee ID', employee.employee_id or '', 'Company employee ID (e.g., MM001)') }}
                     {{ text_field('phone_number', 'Phone Number', employee.phone_number or '', '+91 98765 43210', required=true) }}
                     {{ text_field('discord_id', 'Discord ID', employee.discord_id or '', 'Optional - for Discord integration') }}
                     {{ date_field('join_date', 'Join Date', employee.join_date.strftime('%Y-%m-%d') if employee.join_date else '', required=true) }}
                     {{ date_field('birth_date', 'Birth Date', employee.birth_date.strftime('%Y-%m-%d') if employee.birth_date else '') }}
                     
-                    <!-- Role Selection with Permissions -->
+                    <!-- Role Selection with Permissions -->    
                             <div class="space-y-1">
                                 <label class="block text-sm font-medium text-gray-700">Role</label>
                         {% if current_user.role == 'admin' %}

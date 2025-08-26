@@ -8751,6 +8751,7 @@ class ZKTecoDataProcessor:
 
     def _save_punch_log(self, session, transaction: Dict, user: Optional[User], punch_time: datetime) -> None:
         try:
+            user = session.merge(user) if user else None
             external_id = transaction.get('id')
             existing = None
             if external_id is not None:
@@ -8758,6 +8759,8 @@ class ZKTecoDataProcessor:
             if existing is None:
                 # Parse upload_time (fallback to punch_time)
                 upload_time_str = transaction.get('upload_time')
+                
+
                 upload_dt = self.parse_punch_time(upload_time_str) if upload_time_str else punch_time
                 log = ZKTecoPunchLog(
                     external_id=external_id if isinstance(external_id, int) else None,
@@ -8829,19 +8832,15 @@ class ZKTecoDataProcessor:
             'errors': 0,
             'fallback_filled': 0
         }
-        # Track earliest and latest punches per user per day
-        daily_bounds: Dict[Tuple[str, date], Dict[str, datetime]] = {}
+        # Track earliest and latest punches per user per day, separated by punch state
+        daily_bounds: Dict[Tuple[str, date], Dict[str, Dict[str, datetime]]] = {}
         
         for transaction in transactions:
             try:
                 emp_code = str(transaction.get('emp_code', '')).strip()
                 punch_time_str = transaction.get('punch_time', '')
-                punch_state_raw = transaction.get('punch_state', 0)
-                try:
-                    punch_state = int(punch_state_raw)
-                except (ValueError, TypeError):
-                    punch_state = 0
-                
+                punch_state = int(transaction.get('punch_state', 0))
+
                 if not emp_code or not punch_time_str:
                     stats['errors'] += 1
                     continue
@@ -8855,10 +8854,12 @@ class ZKTecoDataProcessor:
                 # Find user
                 user = self.find_user_by_emp_code(session, emp_code)
                 # Save punch log regardless of whether the user is found, so we retain raw data
+                user = session.merge(user)
                 self._save_punch_log(session, transaction, user, punch_time)
                 if not user:
                     stats['user_not_found'] += 1
                     continue
+                user=session.merge(user)
                 
                 # Get/create attendance record
                 attendance_date = punch_time.date()
@@ -8873,16 +8874,6 @@ class ZKTecoDataProcessor:
                     stats['attendance_records_created'] += 1
                 else:
                     stats['attendance_records_updated'] += 1
-                
-                # Normalize existing times to timezone-aware IST for safe comparison
-                try:
-                    from utils.timezone import IST
-                    if attendance.check_in is not None and attendance.check_in.tzinfo is None:
-                        attendance.check_in = IST.localize(attendance.check_in)
-                    if attendance.check_out is not None and attendance.check_out.tzinfo is None:
-                        attendance.check_out = IST.localize(attendance.check_out)
-                except Exception:
-                    pass
 
                 # Update times based on punch_state (0=in, 1=out)
                 if punch_state == 0:  # Check-in
@@ -8892,16 +8883,21 @@ class ZKTecoDataProcessor:
                     if not attendance.check_out or punch_time > attendance.check_out:
                         attendance.check_out = punch_time
 
-                # Track bounds for fallback when all punches are state '0'
+                # Track bounds for fallback, separated by punch state
                 key = (user.discord_id, attendance_date)
-                current_bounds = daily_bounds.get(key)
-                if current_bounds is None:
-                    daily_bounds[key] = {'first': punch_time, 'last': punch_time}
-                else:
-                    if punch_time < current_bounds['first']:
-                        current_bounds['first'] = punch_time
-                    if punch_time > current_bounds['last']:
-                        current_bounds['last'] = punch_time
+                if key not in daily_bounds:
+                    daily_bounds[key] = {'checkin': {}, 'checkout': {}}
+                
+                if punch_state == 0:  # Check-in punches
+                    if 'first' not in daily_bounds[key]['checkin'] or punch_time < daily_bounds[key]['checkin']['first']:
+                        daily_bounds[key]['checkin']['first'] = punch_time
+                    if 'last' not in daily_bounds[key]['checkin'] or punch_time > daily_bounds[key]['checkin']['last']:
+                        daily_bounds[key]['checkin']['last'] = punch_time
+                else:  # Check-out punches
+                    if 'first' not in daily_bounds[key]['checkout'] or punch_time < daily_bounds[key]['checkout']['first']:
+                        daily_bounds[key]['checkout']['first'] = punch_time
+                    if 'last' not in daily_bounds[key]['checkout'] or punch_time > daily_bounds[key]['checkout']['last']:
+                        daily_bounds[key]['checkout']['last'] = punch_time
                 
                 # Calculate hours
                 if attendance.check_in and attendance.check_out:
@@ -8915,8 +8911,7 @@ class ZKTecoDataProcessor:
                 logger.error(f"Error processing transaction: {e}")
                 stats['errors'] += 1
         
-        # Fallback: If a user's day has no checkout recorded but has multiple punches,
-        # use first punch as check-in and last punch as check-out
+        # Fallback: Only use check-in punches for check-in and check-out punches for check-out
         for (discord_user_id, day), bounds in daily_bounds.items():
             try:
                 attendance = session.query(Attendance).filter_by(
@@ -8926,13 +8921,17 @@ class ZKTecoDataProcessor:
                 if not attendance:
                     continue
                 changed = False
-                if attendance.check_in is None and bounds.get('first') is not None:
-                    attendance.check_in = bounds['first']
+                
+                # Only set check_in from check-in punches (state 0)
+                if attendance.check_in is None and bounds['checkin'].get('first') is not None:
+                    attendance.check_in = bounds['checkin']['first']
                     changed = True
-                if attendance.check_out is None and bounds.get('last') is not None and (
-                    attendance.check_in is None or bounds['last'] > attendance.check_in
+                
+                # Only set check_out from check-out punches (state 1)
+                if attendance.check_out is None and bounds['checkout'].get('last') is not None and (
+                    attendance.check_in is None or bounds['checkout']['last'] > attendance.check_in
                 ):
-                    attendance.check_out = bounds['last']
+                    attendance.check_out = bounds['checkout']['last']
                     changed = True
                 if changed and attendance.check_in and attendance.check_out:
                     duration = attendance.check_out - attendance.check_in
