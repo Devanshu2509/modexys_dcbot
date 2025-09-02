@@ -2013,7 +2013,7 @@ def change_employee_role(employee_id):
     data = request.get_json()
     new_role = data.get('role')
     
-    if new_role not in ['employee', 'developer', 'designer', 'tester', 'content_writer', 'hr', 'management', 'admin']:
+    if new_role not in ['employee', 'developer', 'designer', 'tester', 'content_writer', 'hr', 'management', 'admin' ,'receptionist']:
         return jsonify({'success': False, 'message': 'Invalid role specified'}), 400
     
     session = get_db_session()
@@ -8834,8 +8834,12 @@ class ZKTecoDataProcessor:
         }
         # Track earliest and latest punches per user per day, separated by punch state
         daily_bounds: Dict[Tuple[str, date], Dict[str, Dict[str, datetime]]] = {}
+        # Track per-user per-day transaction sequence counts
+        daily_transaction_counts: Dict[Tuple[str, date], int] = {}
+        # Process transactions chronologically by punch_time
+        transactions_sorted = sorted(transactions, key=lambda t: t.get('punch_time', ''))
         
-        for transaction in transactions:
+        for transaction in transactions_sorted:
             try:
                 emp_code = str(transaction.get('emp_code', '')).strip()
                 punch_time_str = transaction.get('punch_time', '')
@@ -8874,30 +8878,48 @@ class ZKTecoDataProcessor:
                     stats['attendance_records_created'] += 1
                 else:
                     stats['attendance_records_updated'] += 1
-
-                # Update times based on punch_state (0=in, 1=out)
-                if punch_state == 0:  # Check-in
-                    if not attendance.check_in or punch_time < attendance.check_in:
-                        attendance.check_in = punch_time
-                else:  # Check-out
-                    if not attendance.check_out or punch_time > attendance.check_out:
-                        attendance.check_out = punch_time
-
-                # Track bounds for fallback, separated by punch state
+                
+                # Determine whether this punch should be treated as check-in or check-out
                 key = (user.discord_id, attendance_date)
                 if key not in daily_bounds:
                     daily_bounds[key] = {'checkin': {}, 'checkout': {}}
-                
-                if punch_state == 0:  # Check-in punches
+                transaction_index_for_day = daily_transaction_counts.get(key, 0)
+
+                is_checkout = False
+                # Force check-out if machine reports punch_state = 1
+                if punch_state == 1:
+                    is_checkout = True
+                else:
+                    # First transaction of the day -> check-in
+                    if transaction_index_for_day == 0:
+                        is_checkout = False
+                    else:
+                        # Second+ transactions: after 4 PM -> check-out, else check-in
+                        is_checkout = punch_time.hour >= 16
+
+                # Apply determined action with check-in protection
+                if is_checkout:
+                    if not attendance.check_out or punch_time > attendance.check_out:
+                        attendance.check_out = punch_time
+                else:
+                    # Keep first check-in; only update if new time is earlier AND after 4 PM
+                    if not attendance.check_in or (punch_time < attendance.check_in and punch_time.hour >= 16):
+                        attendance.check_in = punch_time
+
+                # Track bounds for fallback based on determined action
+                if not is_checkout:  # treated as check-in
                     if 'first' not in daily_bounds[key]['checkin'] or punch_time < daily_bounds[key]['checkin']['first']:
                         daily_bounds[key]['checkin']['first'] = punch_time
                     if 'last' not in daily_bounds[key]['checkin'] or punch_time > daily_bounds[key]['checkin']['last']:
                         daily_bounds[key]['checkin']['last'] = punch_time
-                else:  # Check-out punches
+                else:  # treated as check-out
                     if 'first' not in daily_bounds[key]['checkout'] or punch_time < daily_bounds[key]['checkout']['first']:
                         daily_bounds[key]['checkout']['first'] = punch_time
                     if 'last' not in daily_bounds[key]['checkout'] or punch_time > daily_bounds[key]['checkout']['last']:
                         daily_bounds[key]['checkout']['last'] = punch_time
+
+                # Increment daily transaction count for this user and date
+                daily_transaction_counts[key] = transaction_index_for_day + 1
                 
                 # Calculate hours
                 if attendance.check_in and attendance.check_out:
