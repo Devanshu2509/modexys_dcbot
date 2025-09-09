@@ -11,7 +11,7 @@
         <svg
           class="w-8 h-8 text-blue-600"
           fill="none"
-          stroke="currentColor"
+          stroke="currentColor" 
           viewBox="0 0 24 24"
         >
           <path
@@ -25,6 +25,30 @@
       <h1 class="text-4xl font-bold text-gray-900 mb-2">Request Time Off</h1>
       <p class="text-xl text-gray-600">
         Take the break you deserve - we've got you covered
+      </p>
+    </div>
+
+    <!-- Policy Information -->
+    <div class="bg-blue-50 border border-blue-200 rounded-xl p-6 mb-8">
+      <h3 class="text-lg font-semibold text-blue-900 mb-4 flex items-center">
+        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        Leave Policy - MODEXYS PVT.LTD.
+      </h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-blue-800">
+        <div>
+          <p><strong>Earned Leave (EL/PL):</strong> 10 days/year, 80% attendance required, up to 7 days carry forward</p>
+          <p><strong>Casual Leave (CL):</strong> 7 days/year, 1-day advance notice</p>
+        </div>
+        <div>
+          <p><strong>Sick Leave (SL):</strong> 7 days/year, medical certificate required for 2+ days</p>
+          <p><strong>Comp-Off:</strong> For weekend/holiday work, use within 30 days</p>
+        </div>
+      </div>
+      <p class="text-xs text-blue-600 mt-3">
+        <strong>Note:</strong> All leave requests require 2-day advance notice and manager approval. 
+        Leave Without Pay (LWP) available when paid leaves are exhausted.
       </p>
     </div>
 
@@ -150,13 +174,11 @@
                   name="leave_type"
                   required
                 >
-                  <option value="annual">Annual Leave</option>
-                  <option value="sick">Sick Leave</option>
-                  <option value="personal">Personal Leave</option>
-                  <option value="emergency">Emergency Leave</option>
-                  <option value="comp_off">Comp Off</option>
-                  <option value="lwp">Leave Without Pay</option>
-                  <option value="other">Other</option>
+                  <option value="earned_leave">Earned Leave (EL) / Privilege Leave (PL)</option>
+                  <option value="casual_leave">Casual Leave (CL)</option>
+                  <option value="sick_leave">Sick Leave (SL)</option>
+                  <option value="comp_off">Compensatory Off</option>
+                  <option value="lwp">Leave Without Pay (LWP)</option>
                 </select>
               </div>
               <div class="space-y-2">
@@ -336,26 +358,47 @@
           </h3>
           <div class="space-y-4">
             {% if user_stats %}
-            <div
-              class="flex items-center justify-between p-3 bg-green-50 rounded-lg"
-            >
-              <span class="text-sm font-medium text-green-800"
-                >Total Leave Days</span
-              >
-              <span class="text-lg font-bold text-green-600"
-                >{{ '%.1f'|format(user_stats.leave_days_total) }}</span
-              >
-            </div>
+            <!-- Individual Leave Types -->
             <div
               class="flex items-center justify-between p-3 bg-blue-50 rounded-lg"
             >
               <span class="text-sm font-medium text-blue-800"
-                >Used This Year</span
+                >Earned Leave (EL)</span
               >
               <span class="text-lg font-bold text-blue-600"
-                >{{ '%.1f'|format(user_stats.leave_days_used) }}</span
+                >{{ '%.1f'|format(user_stats.earned_leave_remaining or 0) }}/{{ '%.1f'|format(user_stats.earned_leave_total or 0) }}</span
               >
             </div>
+            <div
+              class="flex items-center justify-between p-3 bg-green-50 rounded-lg"
+            >
+              <span class="text-sm font-medium text-green-800"
+                >Casual Leave (CL)</span
+              >
+              <span class="text-lg font-bold text-green-600"
+                >{{ '%.1f'|format(user_stats.casual_leave_remaining or 0) }}/{{ '%.1f'|format(user_stats.casual_leave_total or 0) }}</span
+              >
+            </div>
+            <div
+              class="flex items-center justify-between p-3 bg-red-50 rounded-lg"
+            >
+              <span class="text-sm font-medium text-red-800"
+                >Sick Leave (SL)</span
+              >
+              <span class="text-lg font-bold text-red-600"
+                >{{ '%.1f'|format(user_stats.sick_leave_remaining or 0) }}/{{ '%.1f'|format(user_stats.sick_leave_total or 0) }}</span
+              >
+            </div>
+            <div
+              class="flex items-center justify-between p-3 bg-purple-50 rounded-lg"
+            >
+              <span class="text-sm font-medium text-purple-800">Compensatory Off (CO)</span>
+              <span class="text-lg font-bold text-purple-600"
+                >{{ '%.1f'|format(user_stats.comp_off_remaining or 0) }}/{{ '%.1f'|format(user_stats.comp_off_total or 0) }}</span
+              >
+            </div>
+            
+            {% if user_stats.leave_days_pending and user_stats.leave_days_pending > 0 %}
             <div
               class="flex items-center justify-between p-3 bg-orange-50 rounded-lg"
             >
@@ -366,14 +409,7 @@
                 >{{ '%.1f'|format(user_stats.leave_days_pending) }}</span
               >
             </div>
-            <div
-              class="flex items-center justify-between p-3 bg-purple-50 rounded-lg"
-            >
-              <span class="text-sm font-medium text-purple-800">Available</span>
-              <span class="text-lg font-bold text-purple-600"
-                >{{ '%.1f'|format(user_stats.leave_days_remaining) }}</span
-              >
-            </div>
+            {% endif %}
             {% else %}
             <div
               class="flex items-center justify-between p-3 bg-green-50 rounded-lg"
@@ -381,7 +417,7 @@
               <span class="text-sm font-medium text-green-800"
                 >Total Leave Days</span
               >
-              <span class="text-lg font-bold text-green-600">21</span>
+              <span class="text-lg font-bold text-green-600">24</span>
             </div>
             <div
               class="flex items-center justify-between p-3 bg-blue-50 rounded-lg"
@@ -403,7 +439,7 @@
               class="flex items-center justify-between p-3 bg-purple-50 rounded-lg"
             >
               <span class="text-sm font-medium text-purple-800">Available</span>
-              <span class="text-lg font-bold text-purple-600">21</span>
+              <span class="text-lg font-bold text-purple-600">24</span>
             </div>
             {% endif %}
           </div>

@@ -43,7 +43,7 @@ ENV PATH="/root/.local/bin:${PATH}"
 COPY pyproject.toml uv.lock* ./
 
 # Create venv and sync dependencies
-RUN uv venv .venv && uv sync --frozen
+RUN uv venv myenv && uv sync --active --frozen
 
 # Copy the rest of the project
 COPY . .
@@ -52,7 +52,7 @@ RUN uv run pip install playwright==1.48.0 \
  && uv run playwright install chromium
 
 # Use venv by default
-ENV PATH="/app/.venv/bin:${PATH}"
+ENV PATH="/app/myenv/bin:${PATH}"
 
 EXPOSE 5000
 

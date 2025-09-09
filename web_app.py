@@ -389,14 +389,37 @@ def profile():
             total_attendance = session.query(Attendance).filter_by(user_id=user_id).count()
             attendance_rate = min(95, max(75, 85 + (total_attendance * 2)))  
             
+            # Calculate total leave statistics
+            total_allocated = (leave_balance.earned_leaves_allocated + 
+                              leave_balance.casual_leaves_allocated + 
+                              leave_balance.sick_leaves_allocated)
+            total_used = (leave_balance.earned_leaves_used + 
+                         leave_balance.casual_leaves_used + 
+                         leave_balance.sick_leaves_used)
+            total_pending = (leave_balance.earned_leaves_pending + 
+                            leave_balance.casual_leaves_pending + 
+                            leave_balance.sick_leaves_pending)
+            total_remaining = (leave_balance.earned_leaves_remaining + 
+                              leave_balance.casual_leaves_remaining + 
+                              leave_balance.sick_leaves_remaining)
+            
             stats = {
                 'active_tasks': active_tasks,
                 'completed_tasks': completed_tasks,
-                'leave_days_used': leave_balance.leaves_used,
-                'leave_days_total': leave_balance.total_leaves_allocated,
-                'leave_days_pending': leave_balance.leaves_pending,
-                'leave_days_remaining': leave_balance.leaves_remaining,
-                'attendance_rate': attendance_rate
+                'leave_days_used': total_used,
+                'leave_days_total': total_allocated,
+                'leave_days_pending': total_pending,
+                'leave_days_remaining': total_remaining,
+                'attendance_rate': attendance_rate,
+                # Individual leave types
+                'earned_leave_remaining': leave_balance.earned_leaves_remaining,
+                'earned_leave_total': leave_balance.earned_leaves_allocated + leave_balance.earned_leaves_carried_forward,
+                'casual_leave_remaining': leave_balance.casual_leaves_remaining,
+                'casual_leave_total': leave_balance.casual_leaves_allocated,
+                'sick_leave_remaining': leave_balance.sick_leaves_remaining,
+                'sick_leave_total': leave_balance.sick_leaves_allocated,
+                'comp_off_remaining': leave_balance.comp_off_remaining,
+                'comp_off_total': leave_balance.comp_off_available
             }
             
             # Get user points and gamification data
@@ -488,7 +511,7 @@ def profile():
             ] if completed_tasks > 0 else []
             
         else:
-            stats = {'active_tasks': 0, 'completed_tasks': 0, 'leave_days_used': 0, 'leave_days_total': 25, 'attendance_rate': 0}
+            stats = {'active_tasks': 0, 'completed_tasks': 0, 'leave_days_used': 0, 'leave_days_total': 24, 'attendance_rate': 0}
             user_points = None
             available_rewards = []
             years_of_service = 0
@@ -599,14 +622,29 @@ def dashboard():
             current_year = date.today().year
             user_balance = get_or_create_user_leave_balance(session, current_user.discord_id, current_year)
             
-            leave_balance['annual_leave'] = user_balance.total_leaves_allocated
-            leave_balance['used_annual'] = user_balance.leaves_used
-            leave_balance['remaining_annual'] = user_balance.leaves_remaining
+            # Update leave balance with new MODEXYS policy structure
+            leave_balance['earned_leave'] = ((user_balance.earned_leaves_allocated  or 0 )+ (user_balance.earned_leaves_carried_forward or 0 ))
+            leave_balance['used_earned'] = user_balance.earned_leaves_used
+            leave_balance['remaining_earned'] = user_balance.earned_leaves_remaining
+            leave_balance['carried_forward'] = user_balance.earned_leaves_carried_forward
+            
+            leave_balance['casual_leave'] = user_balance.casual_leaves_allocated
+            leave_balance['used_casual'] = user_balance.casual_leaves_used
+            leave_balance['remaining_casual'] = user_balance.casual_leaves_remaining
+            
+            leave_balance['sick_leave'] = user_balance.sick_leaves_allocated
             leave_balance['used_sick'] = user_balance.sick_leaves_used
-            leave_balance['remaining_sick'] = max(0, 10 - user_balance.sick_leaves_used)  
-            leave_balance['total'] = user_balance.total_leaves_allocated
-            leave_balance['used'] = user_balance.leaves_used
-            leave_balance['remaining'] = user_balance.leaves_remaining
+            leave_balance['remaining_sick'] = user_balance.sick_leaves_remaining
+            
+            leave_balance['comp_off_available'] = user_balance.comp_off_available
+            leave_balance['comp_off_used'] = user_balance.comp_off_used
+            leave_balance['comp_off_remaining'] = user_balance.comp_off_remaining
+            
+            leave_balance['lwp_used'] = user_balance.lwp_days_used
+            
+            # Total paid leaves
+            leave_balance['total_paid_remaining'] = user_balance.total_paid_leaves_remaining
+            leave_balance['probation_completed'] = current_user.probation_completed
         
         # Get reward points
         reward_points = {
@@ -2337,13 +2375,12 @@ def request_leave():
             half_day_type = request.form.get('half_day_type') if half_day else None
             reason = request.form['reason']
 
-            # Allow LWP/Comp Off even if no paid leaves or during probation
             allow_without_balance = leave_type in ['lwp', 'comp_off']
-            # Check probation (if user is in probation, only allow LWP/Comp Off)
-            if getattr(current_user, 'probation_period_months', None) and getattr(current_user, 'confirmation_date', None) is None:
-                if not allow_without_balance:
-                    flash('During probation, only Leave Without Pay or Comp Off is allowed.', 'error')
-                    return redirect(url_for('request_leave'))
+            
+            # Check probation - if user hasn't completed probation, only allow LWP/Comp Off
+            if not current_user.probation_completed and not allow_without_balance:
+                flash('Paid leaves are only available after the probation period is completed. Contact HR for any issues', 'error')
+                return redirect(url_for('request_leave'))
 
             # Use a temporary LeaveRequest to check duration for balance check
             temp_leave_request = LeaveRequest(
@@ -2358,8 +2395,20 @@ def request_leave():
             
             duration_days = temp_leave_request.get_duration_days()
             leave_balance = get_or_create_user_leave_balance(session, user_id, start_date.year)
-            if not allow_without_balance and not leave_balance.can_apply_leave(duration_days):
-                flash(f'Insufficient leave balance. You have {leave_balance.leaves_remaining} days remaining.', 'error')
+            
+            # Check leave balance based on leave type
+            if not allow_without_balance and not leave_balance.can_apply_leave(leave_type, duration_days, current_user):
+                if leave_type == 'earned_leave':
+                    if not current_user.probation_completed:
+                        flash('Earned Leave is only available after probation completion.', 'error')
+                    else:
+                        flash(f'Insufficient Earned Leave balance. You have {leave_balance.earned_leaves_remaining} days remaining.', 'error')
+                elif leave_type == 'casual_leave':
+                    flash(f'Insufficient Casual Leave balance. You have {leave_balance.casual_leaves_remaining} days remaining.', 'error')
+                elif leave_type == 'sick_leave':
+                    flash(f'Insufficient Sick Leave balance. You have {leave_balance.sick_leaves_remaining} days remaining.', 'error')
+                elif leave_type == 'comp_off':
+                    flash(f'Insufficient Compensatory Off balance. You have {leave_balance.comp_off_remaining} days remaining.', 'error')
                 return redirect(url_for('request_leave'))
 
             # Now create and add the real LeaveRequest
@@ -2379,17 +2428,17 @@ def request_leave():
 
             # Update leave balance (add to pending) only for paid leaves
             if not allow_without_balance:
-                update_leave_balance_on_request(session, user_id, duration_days, start_date.year)
+                update_leave_balance_on_request(session, user_id, leave_type, duration_days, start_date.year)
 
             session.commit()
 
             # Send Discord notification to HR/Admin about new leave request
             try:
                 from utils.discord_messaging import send_discord_notification
-                # Calculate leave duration
+                # Calculate leave duration using the proper method
                 start_date_val = leave_request.start_date
                 end_date_val = leave_request.end_date
-                duration = (end_date_val - start_date_val).days + 1
+                duration = leave_request.get_duration_days()
                 hr_admins = session.query(User).filter(
                     User.role.in_(['admin', 'hr', 'management']),
                     User.discord_id.isnot(None),
@@ -2401,9 +2450,9 @@ def request_leave():
                         'description': f'A new leave request has been submitted and requires your review.',
                         'fields': [
                             {'name': '👤 Employee', 'value': current_user.name, 'inline': True},
-                            {'name': '📅 Duration', 'value': f'{duration} day{"s" if duration != 1 else ""}', 'inline': True},
+                            {'name': '📅 Duration', 'value': f'{duration} day{"s" if duration != 1 and duration != 0.5 else ""}', 'inline': True},
                             {'name': '📊 Dates', 'value': f'{start_date_val.strftime("%b %d")} - {end_date_val.strftime("%b %d, %Y")}', 'inline': False},
-                            {'name': '🏷️ Type', 'value': leave_type.title(), 'inline': True},
+                            {'name': '🏷️ Type', 'value': f'{leave_type.title()}{" (Half Day)" if leave_request.half_day else ""}', 'inline': True},
                             {'name': '📝 Reason', 'value': leave_request.reason[:200] + ('...' if len(leave_request.reason) > 200 else ''), 'inline': False},
                             {'name': '🔗 Action Required', 'value': 'Please review and approve/reject this request in the HR Portal', 'inline': False}
                         ],
@@ -2451,11 +2500,41 @@ def request_leave():
         # For GET request, get user's leave statistics
         user_id = current_user.discord_id or str(current_user.id)
         leave_balance = get_or_create_user_leave_balance(session, user_id)
+        
+        # Calculate total allocated leaves (EL + CL + SL)
+        total_allocated = (leave_balance.earned_leaves_allocated + 
+                          leave_balance.casual_leaves_allocated + 
+                          leave_balance.sick_leaves_allocated)
+        
+        # Calculate total used leaves
+        total_used = (leave_balance.earned_leaves_used + 
+                     leave_balance.casual_leaves_used + 
+                     leave_balance.sick_leaves_used)
+        
+        # Calculate total pending leaves
+        total_pending = (leave_balance.earned_leaves_pending + 
+                        leave_balance.casual_leaves_pending + 
+                        leave_balance.sick_leaves_pending)
+        
+        # Calculate total remaining leaves
+        total_remaining = (leave_balance.earned_leaves_remaining + 
+                          leave_balance.casual_leaves_remaining + 
+                          leave_balance.sick_leaves_remaining)
+        
         user_stats = {
-            'leave_days_used': leave_balance.leaves_used,
-            'leave_days_total': leave_balance.total_leaves_allocated,
-            'leave_days_pending': leave_balance.leaves_pending,
-            'leave_days_remaining': leave_balance.leaves_remaining
+            'leave_days_used': total_used,
+            'leave_days_total': total_allocated,
+            'leave_days_pending': total_pending,
+            'leave_days_remaining': total_remaining,
+            # Individual leave types
+            'earned_leave_remaining': leave_balance.earned_leaves_remaining,
+            'earned_leave_total': leave_balance.earned_leaves_allocated + leave_balance.earned_leaves_carried_forward,
+            'casual_leave_remaining': leave_balance.casual_leaves_remaining,
+            'casual_leave_total': leave_balance.casual_leaves_allocated,
+            'sick_leave_remaining': leave_balance.sick_leaves_remaining,
+            'sick_leave_total': leave_balance.sick_leaves_allocated,
+            'comp_off_remaining': leave_balance.comp_off_remaining,
+            'comp_off_total': leave_balance.comp_off_available
         }
         return render_template('request_leave.html', user_stats=user_stats)
     except Exception as e:
@@ -5013,7 +5092,7 @@ def approve_leave(leave_id):
         # Update leave balance - move from pending to used
         duration_days = leave_request.get_duration_days()
         leave_year = leave_request.start_date.year
-        update_leave_balance_on_approval(session, leave_request.user_id, duration_days, leave_year)
+        update_leave_balance_on_approval(session, leave_request.user_id, leave_request.leave_type, duration_days, leave_year)
         
         session.commit()
         logger.info(f"Leave request {leave_id} approved successfully")
@@ -5089,7 +5168,7 @@ def reject_leave(leave_id):
         balance = session.query(UserLeaveBalance).filter_by(user_id=leave_request.user_id, year=leave_year).first()
         print("Before rejection: pending =", balance.leaves_pending if balance else "No balance row")
 
-        update_leave_balance_on_rejection(session, leave_request.user_id, duration_days, leave_year)
+        update_leave_balance_on_rejection(session, leave_request.user_id, leave_request.leave_type, duration_days, leave_year)
 
         balance = session.query(UserLeaveBalance).filter_by(user_id=leave_request.user_id, year=leave_year).first()
         print("After rejection: pending =", balance.leaves_pending if balance else "No balance row")
@@ -5158,7 +5237,7 @@ def delete_leave(leave_id):
         duration_days = leave_request.get_duration_days()
         leave_year = leave_request.start_date.year
         
-        update_leave_balance_on_rejection(session, leave_request.user_id, duration_days, leave_year)
+        update_leave_balance_on_rejection(session, leave_request.user_id, leave_request.leave_type, duration_days, leave_year)
         
         session.delete(leave_request)
         session.commit()
@@ -5253,7 +5332,7 @@ def cancel_leave(leave_id):
         # Update leave balance - remove from pending
         duration_days = leave_request.get_duration_days()
         leave_year = leave_request.start_date.year
-        update_leave_balance_on_rejection(session, leave_request.user_id, duration_days, leave_year)
+        update_leave_balance_on_rejection(session, leave_request.user_id, leave_request.leave_type, duration_days, leave_year)
         
         session.commit()
         logger.info(f"Leave request {leave_id} cancelled successfully")

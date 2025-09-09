@@ -296,21 +296,38 @@ class LeaveRequest(Base):
     )
 
 class UserLeaveBalance(Base):
-    """Model to track user leave balances consistently"""
+    """Model to track user leave balances according to MODEXYS leave policy"""
     __tablename__ = 'user_leave_balances'
     
     id = Column(Integer, primary_key=True)
     user_id = Column(String(100), nullable=False) 
     year = Column(Integer, nullable=False)  
     
-    # Leave allocations and usage
-    total_leaves_allocated = Column(Integer, default=21)  
-    leaves_used = Column(Integer, default=0) 
-    leaves_pending = Column(Integer, default=0)  
+    # Earned Leave / Privilege Leave (EL/PL) - 10 days per year
+    earned_leaves_allocated = Column(Float, default=10.0)
+    earned_leaves_used = Column(Float, default=0.0)
+    earned_leaves_pending = Column(Float, default=0.0)
+    earned_leaves_carried_forward = Column(Float, default=0.0)  # Up to 7 days
     
-    # Additional leave types (for future expansion)
-    sick_leaves_used = Column(Integer, default=0)
-    casual_leaves_used = Column(Integer, default=0)
+    # Casual Leave (CL) - 7 days per year
+    casual_leaves_allocated = Column(Float, default=7.0)
+    casual_leaves_used = Column(Float, default=0.0)
+    casual_leaves_pending = Column(Float, default=0.0)
+    
+    # Sick Leave (SL) - 7 days per year
+    sick_leaves_allocated = Column(Float, default=7.0)
+    sick_leaves_used = Column(Float, default=0.0)
+    sick_leaves_pending = Column(Float, default=0.0)
+    
+    # Compensatory Off
+    comp_off_available = Column(Float, default=0.0)
+    comp_off_used = Column(Float, default=0.0)
+    
+    # Leave Without Pay
+    lwp_days_used = Column(Integer, default=0)
+    
+    # Attendance tracking for EL/PL eligibility (80% requirement)
+    monthly_attendance_percentage = Column(Float, default=0.0)
     
     # Timestamps
     created_at = Column(DateTime(timezone=True), default=get_ist_now)
@@ -322,44 +339,119 @@ class UserLeaveBalance(Base):
     )
     
     @property
-    def leaves_remaining(self):
-        """Calculate remaining leaves (total - used - pending)"""
-        return self.total_leaves_allocated - self.leaves_used - self.leaves_pending
+    def earned_leaves_remaining(self):
+        """Calculate remaining earned leaves including carry forward"""
+        total_available = self.earned_leaves_allocated + self.earned_leaves_carried_forward
+        return total_available - self.earned_leaves_used - self.earned_leaves_pending
     
     @property
-    def leaves_available(self):
-        """Calculate available leaves (total - used)"""
-        return self.total_leaves_allocated - self.leaves_used
+    def casual_leaves_remaining(self):
+        """Calculate remaining casual leaves"""
+        return self.casual_leaves_allocated - self.casual_leaves_used - self.casual_leaves_pending
     
-    def can_apply_leave(self, days_requested):
-        """Check if user can apply for requested days"""
-        return self.leaves_remaining >= days_requested
+    @property
+    def sick_leaves_remaining(self):
+        """Calculate remaining sick leaves"""
+        return self.sick_leaves_allocated - self.sick_leaves_used - self.sick_leaves_pending
     
-    def add_pending_leave(self, days):
-        """Add pending leave days"""
-        self.leaves_pending += days
+    @property
+    def comp_off_remaining(self):
+        """Calculate remaining compensatory off days"""
+        return self.comp_off_available - self.comp_off_used
     
-    def remove_pending_leave(self, days):
-        """Remove pending leave days"""
-        self.leaves_pending = max(0, self.leaves_pending - days)
+    @property
+    def total_paid_leaves_remaining(self):
+        """Calculate total remaining paid leaves"""
+        return (self.earned_leaves_remaining + 
+                self.casual_leaves_remaining + 
+                self.sick_leaves_remaining + 
+                self.comp_off_remaining)
     
-    def approve_leave(self, days):
-        """Move pending leave to used leave"""
-        self.leaves_pending = max(0, self.leaves_pending - days)
-        self.leaves_used += days
+    def can_apply_leave(self, leave_type, days_requested, user=None):
+        """Check if user can apply for requested days based on leave type"""
+        if leave_type == 'earned_leave':
+            probation_completed = user.probation_completed if user else False
+            return self.earned_leaves_remaining >= days_requested and probation_completed
+        elif leave_type == 'casual_leave':
+            return self.casual_leaves_remaining >= days_requested
+        elif leave_type == 'sick_leave':
+            return self.sick_leaves_remaining >= days_requested
+        elif leave_type == 'comp_off':
+            return self.comp_off_remaining >= days_requested
+        elif leave_type == 'lwp':
+            return True  # LWP is always available
+        return False
     
-    def reject_leave(self, days):
+    def add_pending_leave(self, leave_type, days):
+        """Add pending leave days for specific leave type"""
+        if leave_type == 'earned_leave':
+            self.earned_leaves_pending += days
+        elif leave_type == 'casual_leave':
+            self.casual_leaves_pending += days
+        elif leave_type == 'sick_leave':
+            self.sick_leaves_pending += days
+    
+    def remove_pending_leave(self, leave_type, days):
+        """Remove pending leave days for specific leave type"""
+        if leave_type == 'earned_leave':
+            self.earned_leaves_pending = max(0, self.earned_leaves_pending - days)
+        elif leave_type == 'casual_leave':
+            self.casual_leaves_pending = max(0, self.casual_leaves_pending - days)
+        elif leave_type == 'sick_leave':
+            self.sick_leaves_pending = max(0, self.sick_leaves_pending - days)
+    
+    def approve_leave(self, leave_type, days):
+        """Move pending leave to used leave for specific leave type"""
+        if leave_type == 'earned_leave':
+            self.earned_leaves_pending = max(0, self.earned_leaves_pending - days)
+            self.earned_leaves_used += days
+        elif leave_type == 'casual_leave':
+            self.casual_leaves_pending = max(0, self.casual_leaves_pending - days)
+            self.casual_leaves_used += days
+        elif leave_type == 'sick_leave':
+            self.sick_leaves_pending = max(0, self.sick_leaves_pending - days)
+            self.sick_leaves_used += days
+        elif leave_type == 'comp_off':
+            self.comp_off_used += days
+        elif leave_type == 'lwp':
+            self.lwp_days_used += days
+    
+    def reject_leave(self, leave_type, days):
         """Remove pending leave days when rejected"""
-        self.leaves_pending = max(0, self.leaves_pending - days)
+        self.remove_pending_leave(leave_type, days)
     
     def get_leave_summary(self):
-        """Get a summary of leave status"""
+        """Get a summary of all leave types status"""
         return {
-            'total_allocated': self.total_leaves_allocated,
-            'used': self.leaves_used,
-            'pending': self.leaves_pending,
-            'remaining': self.leaves_remaining,
-            'available': self.leaves_available
+            'earned_leave': {
+                'allocated': self.earned_leaves_allocated,
+                'carried_forward': self.earned_leaves_carried_forward,
+                'used': self.earned_leaves_used,
+                'pending': self.earned_leaves_pending,
+                'remaining': self.earned_leaves_remaining
+            },
+            'casual_leave': {
+                'allocated': self.casual_leaves_allocated,
+                'used': self.casual_leaves_used,
+                'pending': self.casual_leaves_pending,
+                'remaining': self.casual_leaves_remaining
+            },
+            'sick_leave': {
+                'allocated': self.sick_leaves_allocated,
+                'used': self.sick_leaves_used,
+                'pending': self.sick_leaves_pending,
+                'remaining': self.sick_leaves_remaining
+            },
+            'comp_off': {
+                'available': self.comp_off_available,
+                'used': self.comp_off_used,
+                'remaining': self.comp_off_remaining
+            },
+            'lwp': {
+                'used': self.lwp_days_used
+            },
+            'total_paid_remaining': self.total_paid_leaves_remaining,
+            'attendance_percentage': self.monthly_attendance_percentage
         }
 
 # Attendance Models
@@ -702,6 +794,7 @@ class User(Base):
     work_location = Column(String(200), nullable=True)  # Work location/office
     probation_period_months = Column(Integer, nullable=True)  # Probation period in months
     confirmation_date = Column(Date, nullable=True)  # Date of confirmation after probation
+    probation_completed = Column(Boolean, default=False)  # Whether probation period is completed
     
     # Educational Information
     highest_qualification = Column(String(100), nullable=True)  # Highest education qualification
@@ -1967,7 +2060,7 @@ def get_user_by_discord_id(session, discord_id):
     return session.query(User).filter_by(discord_id=str(discord_id)).first()
 
 def get_or_create_user_leave_balance(session, user_id, year=None):
-    """Get or create user leave balance for a specific year"""
+    """Get or create user leave balance for a specific year according to MODEXYS policy"""
     if year is None:
         from datetime import datetime
         year = datetime.now().year
@@ -1979,49 +2072,66 @@ def get_or_create_user_leave_balance(session, user_id, year=None):
     ).first()
     
     if not balance:
-        # Create new balance record
+        # Create new balance record with MODEXYS policy defaults
         balance = UserLeaveBalance(
             user_id=str(user_id),
             year=year,
-            total_leaves_allocated=21,  # Standard allocation
-            leaves_used=0,
-            leaves_pending=0
+            # EL/PL: 10 days per year
+            earned_leaves_allocated=10.0,
+            earned_leaves_used=0.0,
+            earned_leaves_pending=0.0,
+            earned_leaves_carried_forward=0.0,
+            # CL: 7 days per year
+            casual_leaves_allocated=7.0,
+            casual_leaves_used=0.0,
+            casual_leaves_pending=0.0,
+            # SL: 7 days per year
+            sick_leaves_allocated=7.0,
+            sick_leaves_used=0.0,
+            sick_leaves_pending=0.0,
+            # Comp-Off and LWP
+            comp_off_available=0.0,
+            comp_off_used=0.0,
+            lwp_days_used=0,
+            # Attendance tracking
+            monthly_attendance_percentage=0.0
         )
         session.add(balance)
         session.flush()  # Flush to get the ID without committing
     
     return balance
 
-def update_leave_balance_on_request(session, user_id, days, year=None):
+def update_leave_balance_on_request(session, user_id, leave_type, days, year=None):
     """Update leave balance when a leave request is submitted"""
     balance = get_or_create_user_leave_balance(session, user_id, year)
-    balance.add_pending_leave(days)
+    balance.add_pending_leave(leave_type, days)
     balance.updated_at = get_ist_now()
     return balance
 
-def update_leave_balance_on_approval(session, user_id, days, year=None):
+def update_leave_balance_on_approval(session, user_id, leave_type, days, year=None):
     """Update leave balance when a leave request is approved"""
     balance = get_or_create_user_leave_balance(session, user_id, year)
-    balance.approve_leave(days)
+    balance.approve_leave(leave_type, days)
     balance.updated_at = get_ist_now()
     return balance
 
-def update_leave_balance_on_rejection(session, user_id, days, year=None):
+def update_leave_balance_on_rejection(session, user_id, leave_type, days, year=None):
     """Update leave balance when a leave request is rejected"""
     balance = get_or_create_user_leave_balance(session, user_id, year)
-    balance.reject_leave(days)
+    balance.reject_leave(leave_type, days)
     balance.updated_at = get_ist_now()
     return balance
+
 
 def migrate_existing_leave_data(session):
     """
     Migration function to populate UserLeaveBalance from existing LeaveRequest data
-    This should be run once to migrate existing data
+    This should be run once to migrate existing data to the new MODEXYS policy structure
     """
     from datetime import datetime
     current_year = datetime.now().year
     
-    print("Starting leave balance migration...")
+    print("Starting leave balance migration to MODEXYS policy...")
     
     # Get all unique users who have made leave requests
     users_with_leaves = session.query(LeaveRequest.user_id).distinct().all()
@@ -2031,11 +2141,6 @@ def migrate_existing_leave_data(session):
             continue
             
         print(f"Migrating data for user: {user_id}")
-        
-        # Process each year that has leave requests
-        years_with_requests = session.query(
-            session.query(LeaveRequest.start_date).filter_by(user_id=user_id).subquery().c.start_date.label('year')
-        ).distinct().all()
         
         # Get unique years from leave requests
         leave_years = set()
@@ -2051,33 +2156,73 @@ def migrate_existing_leave_data(session):
             # Get or create balance for this year
             balance = get_or_create_user_leave_balance(session, user_id, year)
             
-            # Calculate used and pending leaves for this year
+            # Calculate used and pending leaves for this year by leave type
             year_requests = session.query(LeaveRequest).filter(
                 LeaveRequest.user_id == user_id,
                 LeaveRequest.start_date >= datetime(year, 1, 1),
                 LeaveRequest.start_date < datetime(year + 1, 1, 1)
             ).all()
             
-            used_days = 0
-            pending_days = 0
+            # Initialize counters for each leave type
+            earned_used = 0
+            earned_pending = 0
+            casual_used = 0
+            casual_pending = 0
+            sick_used = 0
+            sick_pending = 0
+            comp_off_used = 0
+            lwp_used = 0
             
             for request in year_requests:
                 duration = request.get_duration_days()
+                leave_type = request.leave_type or 'annual'  # Default to annual for old records
+                
+                # Map old leave types to new ones
+                if leave_type in ['annual', 'personal', 'emergency']:
+                    leave_type = 'earned_leave'
+                elif leave_type == 'sick':
+                    leave_type = 'sick_leave'
+                elif leave_type == 'comp_off':
+                    leave_type = 'comp_off'
+                elif leave_type == 'lwp':
+                    leave_type = 'lwp'
+                else:
+                    leave_type = 'earned_leave'  # Default fallback
+                
                 if request.status == 'approved':
-                    used_days += duration
+                    if leave_type == 'earned_leave':
+                        earned_used += duration
+                    elif leave_type == 'casual_leave':
+                        casual_used += duration
+                    elif leave_type == 'sick_leave':
+                        sick_used += duration
+                    elif leave_type == 'comp_off':
+                        comp_off_used += duration
+                    elif leave_type == 'lwp':
+                        lwp_used += duration
                 elif request.status == 'pending':
-                    pending_days += duration
-                # rejected requests don't count
+                    if leave_type == 'earned_leave':
+                        earned_pending += duration
+                    elif leave_type == 'casual_leave':
+                        casual_pending += duration
+                    elif leave_type == 'sick_leave':
+                        sick_pending += duration
             
-            # Update the balance
-            balance.leaves_used = used_days
-            balance.leaves_pending = pending_days
+            # Update the balance with new structure
+            balance.earned_leaves_used = earned_used
+            balance.earned_leaves_pending = earned_pending
+            balance.casual_leaves_used = casual_used
+            balance.casual_leaves_pending = casual_pending
+            balance.sick_leaves_used = sick_used
+            balance.sick_leaves_pending = sick_pending
+            balance.comp_off_used = comp_off_used
+            balance.lwp_days_used = lwp_used
             balance.updated_at = get_ist_now()
             
-            print(f"  Year {year}: Used={used_days}, Pending={pending_days}, Remaining={balance.leaves_remaining}")
+            print(f"  Year {year}: EL(Used={earned_used}, Pending={earned_pending}), CL(Used={casual_used}, Pending={casual_pending}), SL(Used={sick_used}, Pending={sick_pending}), CompOff={comp_off_used}, LWP={lwp_used}")
     
     session.commit()
-    print("Leave balance migration completed!")
+    print("Leave balance migration to MODEXYS policy completed!")
 
 def create_tables():
     """Create all database tables"""

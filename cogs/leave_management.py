@@ -127,9 +127,17 @@ class LeaveManagementSystem(commands.Cog):
     @app_commands.describe(
         start_date="Start date (YYYY-MM-DD)",
         end_date="End date (YYYY-MM-DD)", 
+        leave_type="Type of leave",
         reason="Reason for leave"
     )
-    async def request_leave(self, interaction: discord.Interaction, start_date: str, end_date: str, reason: str):
+    @app_commands.choices(leave_type=[
+        app_commands.Choice(name="Earned Leave (EL/PL)", value="earned_leave"),
+        app_commands.Choice(name="Casual Leave (CL)", value="casual_leave"),
+        app_commands.Choice(name="Sick Leave (SL)", value="sick_leave"),
+        app_commands.Choice(name="Compensatory Off", value="comp_off"),
+        app_commands.Choice(name="Leave Without Pay (LWP)", value="lwp")
+    ])
+    async def request_leave(self, interaction: discord.Interaction, start_date: str, end_date: str, leave_type: str, reason: str):
         try:
             # Parse dates
             start_dt = datetime.strptime(start_date, "%Y-%m-%d")
@@ -164,20 +172,52 @@ class LeaveManagementSystem(commands.Cog):
             # Check leave balance before creating request
             leave_balance = get_or_create_user_leave_balance(session, user_id, start_dt.year)
             
-            if not leave_balance.can_apply_leave(days):
+            # Allow LWP/Comp Off even if no paid leaves
+            allow_without_balance = leave_type in ['lwp', 'comp_off']
+            
+            if not allow_without_balance and not leave_balance.can_apply_leave(leave_type, days):
                 error_embed = discord.Embed(
                     title="⚠️ Insufficient Leave Balance",
-                    description=f"**Sorry!** You don't have enough leave days available. 📊",
+                    description=f"**Sorry!** You don't have enough {leave_type.replace('_', ' ').title()} days available. 📊",
                     color=LEAVE_VISUALS['error_color']
                 )
-                error_embed.add_field(
-                    name="📊 Your Leave Status", 
-                    value=f"```yaml\nTotal Allocated: {leave_balance.total_leaves_allocated} days\nUsed: {leave_balance.leaves_used} days\nPending: {leave_balance.leaves_pending} days\nAvailable: {leave_balance.leaves_remaining} days\nRequested: {days} days```", 
-                    inline=False
-                )
+                
+                # Show specific leave type balance
+                if leave_type == 'earned_leave':
+                    if not leave_balance.probation_completed:
+                        error_embed.add_field(
+                            name="🚫 Probation Status", 
+                            value="Earned Leave is only available after probation completion.", 
+                            inline=False
+                        )
+                    else:
+                        error_embed.add_field(
+                            name="📊 Earned Leave Status", 
+                            value=f"```yaml\nAllocated: {leave_balance.earned_leaves_allocated} days\nCarried Forward: {leave_balance.earned_leaves_carried_forward} days\nUsed: {leave_balance.earned_leaves_used} days\nPending: {leave_balance.earned_leaves_pending} days\nAvailable: {leave_balance.earned_leaves_remaining} days\nRequested: {days} days```", 
+                            inline=False
+                        )
+                elif leave_type == 'casual_leave':
+                    error_embed.add_field(
+                        name="📊 Casual Leave Status", 
+                        value=f"```yaml\nAllocated: {leave_balance.casual_leaves_allocated} days\nUsed: {leave_balance.casual_leaves_used} days\nPending: {leave_balance.casual_leaves_pending} days\nAvailable: {leave_balance.casual_leaves_remaining} days\nRequested: {days} days```", 
+                        inline=False
+                    )
+                elif leave_type == 'sick_leave':
+                    error_embed.add_field(
+                        name="📊 Sick Leave Status", 
+                        value=f"```yaml\nAllocated: {leave_balance.sick_leaves_allocated} days\nUsed: {leave_balance.sick_leaves_used} days\nPending: {leave_balance.sick_leaves_pending} days\nAvailable: {leave_balance.sick_leaves_remaining} days\nRequested: {days} days```", 
+                        inline=False
+                    )
+                elif leave_type == 'comp_off':
+                    error_embed.add_field(
+                        name="📊 Compensatory Off Status", 
+                        value=f"```yaml\nAvailable: {leave_balance.comp_off_available} days\nUsed: {leave_balance.comp_off_used} days\nRemaining: {leave_balance.comp_off_remaining} days\nRequested: {days} days```", 
+                        inline=False
+                    )
+                
                 error_embed.add_field(
                     name="💡 What you can do", 
-                    value="• Wait for pending requests to be processed\n• Request fewer days\n• Contact HR for special circumstances", 
+                    value="• Wait for pending requests to be processed\n• Request fewer days\n• Use Leave Without Pay (LWP)\n• Contact HR for special circumstances", 
                     inline=False
                 )
                 error_embed.set_thumbnail(url="https://media.giphy.com/media/14uQ3cOFteDaU/giphy.gif")
@@ -189,14 +229,16 @@ class LeaveManagementSystem(commands.Cog):
                 start_date=start_dt,
                 end_date=end_dt,
                 reason=reason,
+                leave_type=leave_type,
                 status="pending",
                 created_at=datetime.utcnow()
             )
             
             session.add(new_request)
             
-            # Update leave balance (add to pending)
-            update_leave_balance_on_request(session, user_id, days, start_dt.year)
+            # Update leave balance (add to pending) only for paid leaves
+            if not allow_without_balance:
+                update_leave_balance_on_request(session, user_id, leave_type, days, start_dt.year)
             
             session.commit()
             embed = create_leave_status_embed(start_date, end_date, reason, days, "pending")

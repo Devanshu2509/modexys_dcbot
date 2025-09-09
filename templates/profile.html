@@ -299,20 +299,32 @@
                         <span class="text-sm text-gray-600">Completed Tasks</span>
                         <span class="font-semibold text-green-600">{{ user_stats.completed_tasks }}</span>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm text-gray-600">Leave Days Used</span>
-                        <span class="font-semibold text-orange-600">{{ user_stats.leave_days_used }}/{{ user_stats.leave_days_total }}</span>
+                    <!-- Individual Leave Types -->
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-gray-600">Earned Leave (EL)</span>
+                            <span class="font-semibold text-blue-600">{{ user_stats.earned_leave_remaining or 0 }}/{{ user_stats.earned_leave_total or 0 }}</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-gray-600">Casual Leave (CL)</span>
+                            <span class="font-semibold text-green-600">{{ user_stats.casual_leave_remaining or 0 }}/{{ user_stats.casual_leave_total or 0 }}</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-gray-600">Sick Leave (SL)</span>
+                            <span class="font-semibold text-red-600">{{ user_stats.sick_leave_remaining or 0 }}/{{ user_stats.sick_leave_total or 0 }}</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-gray-600">Compensatory Off (CO)</span>
+                            <span class="font-semibold text-purple-600">{{ user_stats.comp_off_remaining or 0 }}/{{ user_stats.comp_off_total or 0 }}</span>
+                        </div>
                     </div>
+                    
                     {% if user_stats.leave_days_pending and user_stats.leave_days_pending > 0 %}
                     <div class="flex items-center justify-between">
                         <span class="text-sm text-gray-600">Pending Approval</span>
                         <span class="font-semibold text-yellow-600">{{ user_stats.leave_days_pending }} days</span>
                     </div>
                     {% endif %}
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm text-gray-600">Leave Days Remaining</span>
-                        <span class="font-semibold text-green-600">{{ user_stats.leave_days_remaining }} days</span>
-                    </div>
                     <div class="flex items-center justify-between">
                         <span class="text-sm text-gray-600">Attendance Rate</span>
                         <span class="font-semibold text-green-600">{{ user_stats.attendance_rate }}%</span>
