@@ -214,11 +214,11 @@
     "attendance.daily": ["admin", "hr", "management"],
 
     "_comment_wfh_management": "=== WFH MANAGEMENT ===",
-    "wfh.assign": ["admin", "hr"],
-    "wfh.revoke": ["admin", "hr"],
-    "wfh.approve": ["admin", "hr"],
-    "wfh.reject": ["admin", "hr"],
-    "wfh.current": ["admin", "hr"],
+    "wfh.assign": ["admin"],
+    "wfh.revoke": ["admin"],
+    "wfh.approve": ["admin"],
+    "wfh.reject": ["admin"],
+    "wfh.current": ["admin"],
 
     "_comment_payroll_salary": "=== PAYROLL & SALARY MANAGEMENT ===",
     "payroll": ["admin", "hr", "management"],

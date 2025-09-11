@@ -1809,7 +1809,7 @@ def edit_employee(employee_id):
                     
                 elif current_user.role == 'hr':
                     # HR restrictions: can only manage employee roles
-                    if target_user_level >= current_user_level:
+                    if target_user_level > current_user_level:
                         flash('You cannot modify roles of management or admin users.', 'error')
                         return redirect(url_for('edit_employee', employee_id=employee_id))
                     
@@ -2552,14 +2552,53 @@ def request_leave():
 def attendance():
     session = get_db_session()
     try:
+        # Pagination parameters
+        page = request.args.get('page', 1, type=int)
+        per_page = 20  # Show 20 records per page
+        
+        # Base query
         if current_user.role in ['admin', 'hr', 'management']:
-            attendance_records = session.query(Attendance).order_by(Attendance.date.desc()).limit(100).all()
+            base_query = session.query(Attendance).order_by(Attendance.date.desc())
         else:
-            attendance_records = session.query(Attendance).filter_by(user_id=current_user.discord_id).order_by(Attendance.date.desc()).limit(50).all()
+            base_query = session.query(Attendance).filter_by(user_id=current_user.discord_id).order_by(Attendance.date.desc())
+        
+        # Get total count for pagination
+        total = base_query.count()
+        
+        # Calculate offset
+        offset = (page - 1) * per_page
+        
+        # Get paginated results
+        attendance_records = base_query.offset(offset).limit(per_page).all()
+        
+        # Create pagination object manually
+        class PaginationHelper:
+            def __init__(self, page, per_page, total, items):
+                self.page = page
+                self.per_page = per_page
+                self.total = total
+                self.items = items
+                self.pages = (total + per_page - 1) // per_page
+                self.has_prev = page > 1
+                self.has_next = page < self.pages
+                self.prev_num = page - 1 if self.has_prev else None
+                self.next_num = page + 1 if self.has_next else None
+            
+            def iter_pages(self, left_edge=2, left_current=2, right_current=3, right_edge=2):
+                last = self.pages
+                for num in range(1, last + 1):
+                    if num <= left_edge or \
+                       (num > self.page - left_current - 1 and num < self.page + right_current) or \
+                       num > last - right_edge:
+                        yield num
+        
+        attendance_records = PaginationHelper(page, per_page, total, attendance_records)
         
         # Add user names to attendance records
-        for record in attendance_records:
+        for record in attendance_records.items:
             record.user_name = get_user_display_name(session, record.user_id)
+            record.employee_code= (session.query(User).filter_by(discord_id=record.user_id).first()).employee_id
+            
         
         # Get today's attendance record for current user
         today_attendance = None

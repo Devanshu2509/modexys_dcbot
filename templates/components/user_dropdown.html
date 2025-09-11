@@ -24,7 +24,7 @@
     <div class="hidden sm:block text-left">
       <div class="font-medium text-sm">{{ current_user.name }}</div>
       <div class="text-xs text-gray-500">
-        {{ current_user.role.title() }}
+        {{ "HR" if current_user.role.title().lower() == "hr" else current_user.role.title() }}
       </div>
     </div>
     <svg
