@@ -385,21 +385,13 @@
                         <div>
                             <label class="block text-sm font-medium text-gray-500">Aadhar Number</label>
                             <p class="mt-1 text-sm text-gray-900">
-                                {% if employee.aadhar_number %}
-                                    ****-****-{{ employee.aadhar_number[-4:] if employee.aadhar_number|length > 4 else employee.aadhar_number }}
-                                {% else %}
-                                    Not provided
-                                {% endif %}
+                                {{ employee.aadhar_number or 'Not provided'}}
                             </p>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-500">PAN Number</label>
                             <p class="mt-1 text-sm text-gray-900">
-                                {% if employee.pan_number %}
-                                    {{ employee.pan_number[:3] }}****{{ employee.pan_number[-1:] if employee.pan_number|length > 3 else employee.pan_number }}
-                                {% else %}
-                                    Not provided
-                                {% endif %}
+                                {{ employee.pan_number  or 'Not provided' }}
                             </p>
                         </div>
                         <div>
@@ -434,7 +426,7 @@
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-500">Reporting Manager</label>
-                        <p class="mt-1 text-sm text-gray-900">{{ employee.reporting_manager_id or 'Not assigned' }}</p>
+                        <p class="mt-1 text-sm text-gray-900">{{ employee.report_manager_name or 'Not assigned' }}</p>
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-500">Work Location</label>

@@ -1941,7 +1941,7 @@ def view_employee(employee_id):
         recent_tasks = session.query(Task).filter(
             Task.assigned_to == employee.discord_id
         ).order_by(Task.updated_at.desc()).limit(5).all()
-        
+        employee.report_manager_name = get_user_display_name(session , employee.reporting_manager_id)
         return render_template('view_employee.html', 
                              employee=employee, 
                              today=today,
@@ -2554,13 +2554,50 @@ def attendance():
     try:
         # Pagination parameters
         page = request.args.get('page', 1, type=int)
-        per_page = 20  # Show 20 records per page
+        per_page = 20
+        
+        # Filter parameters
+        search_query = request.args.get('search', '').strip()
+        date_from = request.args.get('date_from', '').strip()
+        date_to = request.args.get('date_to', '').strip()
         
         # Base query
         if current_user.role in ['admin', 'hr', 'management']:
-            base_query = session.query(Attendance).order_by(Attendance.date.desc())
+            base_query = session.query(Attendance)
         else:
-            base_query = session.query(Attendance).filter_by(user_id=current_user.discord_id).order_by(Attendance.date.desc())
+            base_query = session.query(Attendance).filter_by(user_id=current_user.discord_id)
+        
+        # Apply search filter (only for admin/hr/management)
+        if search_query and current_user.role in ['admin', 'hr', 'management']:
+            # Get user IDs that match the search query
+            matching_users = session.query(User.discord_id).filter(
+                User.name.ilike(f'%{search_query}%')
+            ).all()
+            user_ids = [user[0] for user in matching_users]
+            
+            if user_ids:
+                base_query = base_query.filter(Attendance.user_id.in_(user_ids))
+            else:
+                # No matching users, return empty result
+                base_query = base_query.filter(Attendance.user_id == None)
+        
+        # Apply date range filters
+        if date_from:
+            try:
+                date_from_obj = datetime.strptime(date_from, '%Y-%m-%d').date()
+                base_query = base_query.filter(Attendance.date >= date_from_obj)
+            except ValueError:
+                pass
+        
+        if date_to:
+            try:
+                date_to_obj = datetime.strptime(date_to, '%Y-%m-%d').date()
+                base_query = base_query.filter(Attendance.date <= date_to_obj)
+            except ValueError:
+                pass
+        
+        # Order by date descending
+        base_query = base_query.order_by(Attendance.date.desc())
         
         # Get total count for pagination
         total = base_query.count()
@@ -2569,16 +2606,16 @@ def attendance():
         offset = (page - 1) * per_page
         
         # Get paginated results
-        attendance_records = base_query.offset(offset).limit(per_page).all()
+        attendance_items = base_query.offset(offset).limit(per_page).all()
         
-        # Create pagination object manually
+        # Create pagination object
         class PaginationHelper:
             def __init__(self, page, per_page, total, items):
                 self.page = page
                 self.per_page = per_page
                 self.total = total
                 self.items = items
-                self.pages = (total + per_page - 1) // per_page
+                self.pages = (total + per_page - 1) // per_page if total > 0 else 1
                 self.has_prev = page > 1
                 self.has_next = page < self.pages
                 self.prev_num = page - 1 if self.has_prev else None
@@ -2591,14 +2628,16 @@ def attendance():
                        (num > self.page - left_current - 1 and num < self.page + right_current) or \
                        num > last - right_edge:
                         yield num
+                    elif num == self.page - left_current - 1 or num == self.page + right_current:
+                        yield None
         
-        attendance_records = PaginationHelper(page, per_page, total, attendance_records)
+        attendance_records = PaginationHelper(page, per_page, total, attendance_items)
         
         # Add user names to attendance records
         for record in attendance_records.items:
             record.user_name = get_user_display_name(session, record.user_id)
-            record.employee_code= (session.query(User).filter_by(discord_id=record.user_id).first()).employee_id
-            
+            user = session.query(User).filter_by(discord_id=record.user_id).first()
+            record.employee_code = user.employee_id if user else 'N/A'
         
         # Get today's attendance record for current user
         today_attendance = None
@@ -2610,7 +2649,6 @@ def attendance():
                 date=get_ist_now().date()
             ).first()
             
-            # Check if user can use check-in/checkout functionality
             from models.database import can_user_checkin_checkout
             can_checkin_checkout = can_user_checkin_checkout(session, current_user.discord_id)
         
@@ -2619,14 +2657,18 @@ def attendance():
         if current_user.role in ['admin', 'hr', 'management']:
             all_users = session.query(User).filter_by(is_active=True).order_by(User.name).all()
         
-        return render_template('attendance.html', 
+        return render_template('attendance.html',
                              attendance_records=attendance_records,
                              today_attendance=today_attendance,
                              all_users=all_users,
-                             can_checkin_checkout=can_checkin_checkout)
+                             can_checkin_checkout=can_checkin_checkout,
+                             search_query=search_query,
+                             date_from=date_from,
+                             date_to=date_to)
     finally:
         session.close()
 
+        
 @app.route('/api/attendance/checkin', methods=['POST'])
 @login_required
 @require_permission('attendance.checkin')
