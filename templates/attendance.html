@@ -31,6 +31,23 @@
     {% endif %}
   </div>
 </div>
+<!-- Flash Messages -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="mb-6 space-y-2">
+      {% for category, message in messages %}
+      <div class="rounded-lg p-4 {% if category == 'error' %}bg-red-50 border border-red-200 text-red-800{% elif category == 'warning' %}bg-yellow-50 border border-yellow-200 text-yellow-800{% elif category == 'success' %}bg-green-50 border border-green-200 text-green-800{% else %}bg-blue-50 border border-blue-200 text-blue-800{% endif %}">
+        <div class="flex items-start">
+          <svg class="w-5 h-5 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          <p class="text-sm">{{ message }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
 
 <!-- Employee Clock In/Out Section -->
 <div class="mb-6">
@@ -204,7 +221,10 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {% if current_user.role in ['admin', 'hr', 'management'] %}
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-2 sm:hidden">Search Employee</label>
+          <label class="block text-sm font-medium text-gray-700 mb-2">
+            Search Employee
+            
+          </label>
           <input
             type="text"
             class="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm sm:text-base"
@@ -216,7 +236,7 @@
         </div>
         {% endif %}
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-2 sm:hidden">From Date</label>
+          <label class="block text-sm font-medium text-gray-700 mb-2">From Date</label>
           <input
             type="date"
             class="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm sm:text-base"
@@ -226,7 +246,7 @@
           />
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-2 sm:hidden">To Date</label>
+          <label class="block text-sm font-medium text-gray-700 mb-2">To Date</label>
           <input
             type="date"
             class="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm sm:text-base"
@@ -237,6 +257,7 @@
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-2 sm:hidden">Actions</label>
+          <label class="hidden sm:block text-sm font-medium text-gray-700 mb-2">&nbsp;</label>
           <button
             type="submit"
             class="w-full px-3 sm:px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center justify-center space-x-2 transition-colors text-sm"
@@ -249,6 +270,7 @@
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-2 sm:hidden">&nbsp;</label>
+          <label class="hidden sm:block text-sm font-medium text-gray-700 mb-2">&nbsp;</label>
           <button
             type="button"
             class="w-full px-3 sm:px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center justify-center space-x-2 transition-colors text-sm"
@@ -263,6 +285,7 @@
         </div>
       </div>
     </form>
+
     
     <!-- Active Filters Display -->
     {% if search_query or date_from or date_to %}
@@ -285,16 +308,168 @@
       {% endif %}
     </div>
     {% endif %}
+    
+    <!-- Info box for date range view -->
+    {% if current_user.role in ['admin', 'hr', 'management'] %}
+    <div class="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+      <p class="text-xs text-blue-800">
+        <strong>Tip:</strong> Select both date filters and search for a specific employee to see a complete date range view with missing days highlighted.
+      </p>
+    </div>
+    {% elif not date_from or not date_to %}
+    <div class="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+      <p class="text-xs text-blue-800">
+        <strong>Tip:</strong> Select both "From Date" and "To Date" to see a complete view including days without attendance records.
+      </p>
+    </div>
+    {% endif %}
   </div>
 </div>
+</div>
+<!-- Attendance Statistics (shown in range view only) -->
+{% if is_range_view and stats %}
+<div class="mb-6">
+  <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-base sm:text-lg font-semibold text-gray-900">
+        Attendance Statistics
+        {% if viewed_user_name %}
+        <span class="text-sm font-normal text-gray-600">- {{ viewed_user_name }}</span>
+        {% endif %}
+      </h3>
+      <span class="text-xs text-gray-500">{{ date_from }} to {{ date_to }}</span>
+    </div>
 
+    <!-- Statistics Grid -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      <!-- Total Days -->
+      <div class="bg-gray-50 rounded-lg p-3 sm:p-4 border border-gray-200">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs sm:text-sm text-gray-600">Total Days</span>
+          <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold text-gray-900">{{ stats.total_days }}</div>
+      </div>
+
+      <!-- Working Days -->
+      <div class="bg-blue-50 rounded-lg p-3 sm:p-4 border border-blue-200">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs sm:text-sm text-blue-600">Working Days</span>
+          <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold text-blue-900">{{ stats.working_days }}</div>
+        <div class="text-xs text-blue-600 mt-1">Excl. weekends</div>
+      </div>
+
+      <!-- Present Days -->
+      <div class="bg-green-50 rounded-lg p-3 sm:p-4 border border-green-200">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs sm:text-sm text-green-600">Present</span>
+          <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold text-green-900">{{ stats.present_days }}</div>
+        <div class="text-xs text-green-600 mt-1">
+          {{ "%.1f"|format(stats.attendance_percentage) }}% attendance
+        </div>
+      </div>
+
+      <!-- Absent Days -->
+      <div class="bg-red-50 rounded-lg p-3 sm:p-4 border border-red-200">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs sm:text-sm text-red-600">Absent</span>
+          <svg class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold text-red-900">{{ stats.absent_days }}</div>
+        <div class="text-xs text-red-600 mt-1">
+          {{ "%.1f"|format((stats.absent_days / stats.working_days * 100) if stats.working_days > 0 else 0) }}% of working days
+        </div>
+      </div>
+
+      <!-- Total Hours -->
+      <div class="bg-purple-50 rounded-lg p-3 sm:p-4 border border-purple-200">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs sm:text-sm text-purple-600">Total Hours</span>
+          <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold text-purple-900">{{ "%.1f"|format(stats.total_hours) }}</div>
+        <div class="text-xs text-purple-600 mt-1">hours worked</div>
+      </div>
+
+      <!-- Average Hours -->
+      <div class="bg-indigo-50 rounded-lg p-3 sm:p-4 border border-indigo-200">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs sm:text-sm text-indigo-600">Avg Hours/Day</span>
+          <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold text-indigo-900">{{ "%.1f"|format(stats.avg_hours) }}</div>
+        <div class="text-xs text-indigo-600 mt-1">per present day</div>
+      </div>
+    </div>
+
+    <!-- Additional Stats Row -->
+    <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-gray-200">
+      <!-- Weekend Days -->
+      <div class="text-center">
+        <div class="text-xs text-gray-500 mb-1">Weekend Days</div>
+        <div class="text-lg font-semibold text-gray-700">{{ stats.weekend_days }}</div>
+      </div>
+
+      <!-- Complete Attendance -->
+      <div class="text-center">
+        <div class="text-xs text-gray-500 mb-1">Complete Days</div>
+        <div class="text-lg font-semibold text-green-700">{{ stats.complete_attendance }}</div>
+        <div class="text-xs text-gray-500">(In + Out)</div>
+      </div>
+
+      <!-- Partial Attendance -->
+      <div class="text-center">
+        <div class="text-xs text-gray-500 mb-1">Partial Days</div>
+        <div class="text-lg font-semibold text-yellow-700">{{ stats.partial_attendance }}</div>
+        <div class="text-xs text-gray-500">(In only)</div>
+      </div>
+
+      <!-- Attendance Rate -->
+      <div class="text-center">
+        <div class="text-xs text-gray-500 mb-1">Attendance Rate</div>
+        <div class="text-lg font-semibold {{ 'text-green-700' if stats.attendance_percentage >= 90 else 'text-yellow-700' if stats.attendance_percentage >= 75 else 'text-red-700' }}">
+          {{ "%.1f"|format(stats.attendance_percentage) }}%
+        </div>
+        <div class="text-xs text-gray-500">
+          {% if stats.attendance_percentage >= 90 %}
+          Excellent
+          {% elif stats.attendance_percentage >= 75 %}
+          Good
+          {% elif stats.attendance_percentage >= 60 %}
+          Fair
+          {% else %}
+          Needs Improvement
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 <!-- Attendance Records -->
-<div
-  class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden"
->
+<div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
   <div class="px-4 sm:px-6 py-4 border-b border-gray-200">
     <h3 class="text-base sm:text-lg font-semibold text-gray-900">
       Attendance Records
+      {% if is_range_view %}
+      <span class="ml-2 text-sm font-normal text-gray-500">(Complete Date Range)</span>
+      {% endif %}
     </h3>
   </div>
 
@@ -303,20 +478,16 @@
   <div class="block lg:hidden">
     <div class="divide-y divide-gray-200">
       {% for record in attendance_records.items %}
-      <div
-        class="p-4 space-y-3 attendance-row"
+      <div class="p-4 space-y-3 attendance-row {% if record.is_empty %}{% if record.is_weekend %}bg-gray-50{% else %}bg-yellow-50{% endif %}{% endif %}"
         data-employee-name="{{ record.user_name.lower() if record.user_name else '' }}"
-        data-date="{{ record.date.isoformat() if record.date else '' }}"
-      >
+        data-date="{{ record.date.isoformat() if record.date else '' }}">
+        
         <!-- Employee Info -->
         <div class="flex items-center space-x-3">
-          <div
-            class="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium"
-          >
-            {% if record.user_name and record.user_name != 'Unknown User' %} {{
-            record.user_name.split()[0][0] }}{{ record.user_name.split()[-1][0]
-            if record.user_name.split()|length > 1 else '' }} {% else %} ? {%
-            endif %}
+          <div class="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium">
+            {% if record.user_name and record.user_name != 'Unknown User' %}
+            {{ record.user_name.split()[0][0] }}{{ record.user_name.split()[-1][0] if record.user_name.split()|length > 1 else '' }}
+            {% else %} ? {% endif %}
           </div>
           <div class="flex-1 min-w-0">
             <div class="text-sm font-medium text-gray-900 truncate">
@@ -325,24 +496,22 @@
             <div class="text-xs text-gray-500">ID: {{ record.employee_code }}</div>
           </div>
           <div>
-            {% if record.check_out %}
-            <span
-              class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800"
-            >
-              Complete
-            </span>
+            {% if record.is_empty %}
+              <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium {% if record.is_weekend %}bg-gray-100 text-gray-600{% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                {% if record.is_weekend %}Weekend{% else %}No Record{% endif %}
+              </span>
+            {% elif record.check_out %}
+              <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                Complete
+              </span>
             {% elif record.check_in %}
-            <span
-              class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800"
-            >
-              Clocked In
-            </span>
+              <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                Clocked In
+              </span>
             {% else %}
-            <span
-              class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800"
-            >
-              Absent
-            </span>
+              <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                Absent
+              </span>
             {% endif %}
           </div>
         </div>
@@ -351,46 +520,36 @@
         <div class="grid grid-cols-2 gap-4 text-sm">
           <div>
             <span class="text-gray-500 block">Date:</span>
-            <span class="font-medium"
-              >{{ record.date.strftime('%Y-%m-%d') if record.date else 'N/A'
-              }}</span
-            >
+            <span class="font-medium">{{ record.date.strftime('%Y-%m-%d') if record.date else 'N/A' }}</span>
           </div>
           <div>
             <span class="text-gray-500 block">Hours:</span>
             <span class="font-medium">
-              {% if record.total_hours %}{{ "%.1f"|format(record.total_hours)
-              }}h{% else %}-{% endif %}
+              {% if record.is_empty %}-{% elif record.total_hours %}{{ "%.1f"|format(record.total_hours) }}h{% else %}-{% endif %}
             </span>
           </div>
           <div>
             <span class="text-gray-500 block">Clock In:</span>
-            <span class="font-medium"
-              >{{ record.check_in.strftime('%I:%M %p IST') if record.check_in else '-'
-              }}</span
-            >
+            <span class="font-medium">
+              {% if record.is_empty %}-{% elif record.check_in %}{{ record.check_in.strftime('%I:%M %p IST') }}{% else %}-{% endif %}
+            </span>
           </div>
           <div>
             <span class="text-gray-500 block">Clock Out:</span>
-            <span class="font-medium"
-              >{{ record.check_out.strftime('%I:%M %p IST') if record.check_out else
-              '-' }}</span
-            >
+            <span class="font-medium">
+              {% if record.is_empty %}-{% elif record.check_out %}{{ record.check_out.strftime('%I:%M %p IST') }}{% else %}-{% endif %}
+            </span>
           </div>
         </div>
 
-        {% if current_user.role in ['admin', 'hr', 'management'] %}
+        {% if current_user.role in ['admin', 'hr', 'management'] and not record.is_empty %}
         <div class="flex flex-wrap gap-2 pt-2 border-t border-gray-100">
-          <button
-            class="flex-1 px-3 py-1 text-xs bg-blue-100 text-blue-800 rounded hover:bg-blue-200 transition-colors"
-            onclick="editAttendance('{{ record.user_id }}', '{{ record.date.isoformat() }}', '{{ record.check_in.strftime("%H:%M") if record.check_in else "" }}', '{{ record.check_out.strftime("%H:%M") if record.check_out else "" }}')"
-          >
+          <button class="flex-1 px-3 py-1 text-xs bg-blue-100 text-blue-800 rounded hover:bg-blue-200 transition-colors"
+            onclick="editAttendance('{{ record.user_id }}', '{{ record.date.isoformat() }}', '{{ record.check_in.strftime("%H:%M") if record.check_in else "" }}', '{{ record.check_out.strftime("%H:%M") if record.check_out else "" }}')">
             Edit
           </button>
-          <button
-            class="flex-1 px-3 py-1 text-xs bg-red-100 text-red-800 rounded hover:bg-red-200 transition-colors"
-            onclick="deleteAttendance('{{ record.id }}')"
-          >
+          <button class="flex-1 px-3 py-1 text-xs bg-red-100 text-red-800 rounded hover:bg-red-200 transition-colors"
+            onclick="deleteAttendance('{{ record.id }}')">
             Delete
           </button>
         </div>
@@ -405,40 +564,28 @@
     <table class="min-w-full divide-y divide-gray-200">
       <thead class="bg-gray-50">
         <tr>
-          <th
-            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-          >
+          {% if current_user.role in ['admin', 'hr', 'management'] %}
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
             Employee
           </th>
-          <th
-            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-          >
+          {% endif %}
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
             Date
           </th>
-          <th
-            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-          >
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
             Clock In
           </th>
-          <th
-            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-          >
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
             Clock Out
           </th>
-          <th
-            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-          >
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
             Hours
           </th>
-          <th
-            class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-          >
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
             Status
           </th>
           {% if current_user.role in ['admin', 'hr', 'management'] %}
-          <th
-            class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
-          >
+          <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
             Actions
           </th>
           {% endif %}
@@ -446,22 +593,17 @@
       </thead>
       <tbody class="bg-white divide-y divide-gray-200" id="attendanceTableBody">
         {% for record in attendance_records.items %}
-        
-        <tr
-          class="attendance-row hover:bg-gray-50"
+        <tr class="attendance-row hover:bg-gray-50 {% if record.is_empty %}{% if record.is_weekend %}bg-gray-50{% else %}bg-yellow-50{% endif %}{% endif %}"
           data-employee-name="{{ record.user_name.lower() if record.user_name else '' }}"
-          data-date="{{ record.date.isoformat() if record.date else '' }}"
-        >
+          data-date="{{ record.date.isoformat() if record.date else '' }}">
+          
+          {% if current_user.role in ['admin', 'hr', 'management'] %}
           <td class="px-6 py-4 whitespace-nowrap">
             <div class="flex items-center">
-              <div
-                class="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium"
-              >
+              <div class="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium">
                 {% if record.user_name and record.user_name != 'Unknown User' %}
-                {{ record.user_name.split()[0][0] }}{{
-                record.user_name.split()[-1][0] if
-                record.user_name.split()|length > 1 else '' }} {% else %} ? {%
-                endif %}
+                {{ record.user_name.split()[0][0] }}{{ record.user_name.split()[-1][0] if record.user_name.split()|length > 1 else '' }}
+                {% else %} ? {% endif %}
               </div>
               <div class="ml-4">
                 <div class="text-sm font-medium text-gray-900">
@@ -473,51 +615,57 @@
               </div>
             </div>
           </td>
-          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+          {% endif %}
+          
+          <td class="px-6 py-4 whitespace-nowrap text-sm {% if record.is_empty %}text-gray-500{% else %}text-gray-900{% endif %}">
             {{ record.date.strftime('%Y-%m-%d') if record.date else 'N/A' }}
-          </td>
-          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-            {{ record.check_in.strftime('%I:%M %p IST') if record.check_in else '-' }}
-          </td>
-          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-            {{ record.check_out.strftime('%I:%M %p IST') if record.check_out else '-'
-            }}
-          </td>
-          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-            {% if record.total_hours %} {{ "%.1f"|format(record.total_hours) }}h
-            {% else %} - {% endif %}
-          </td>
-          <td class="px-6 py-4 whitespace-nowrap">
-            {% if record.check_out %}
-            <span
-              class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800"
-            >
-              Complete
-            </span>
-            {% elif record.check_in %}
-            <span
-              class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800"
-            >
-              Clocked In
-            </span>
-            {% else %}
-            <span
-              class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800"
-            >
-              Absent
-            </span>
+            {% if record.is_weekend %}
+            <span class="ml-2 text-xs text-gray-500">(Weekend)</span>
             {% endif %}
           </td>
+          
+          <td class="px-6 py-4 whitespace-nowrap text-sm {% if record.is_empty %}text-gray-400{% else %}text-gray-900{% endif %}">
+            {% if record.is_empty %}-{% elif record.check_in %}{{ record.check_in.strftime('%I:%M %p IST') }}{% else %}-{% endif %}
+          </td>
+          
+          <td class="px-6 py-4 whitespace-nowrap text-sm {% if record.is_empty %}text-gray-400{% else %}text-gray-900{% endif %}">
+            {% if record.is_empty %}-{% elif record.check_out %}{{ record.check_out.strftime('%I:%M %p IST') }}{% else %}-{% endif %}
+          </td>
+          
+          <td class="px-6 py-4 whitespace-nowrap text-sm {% if record.is_empty %}text-gray-400{% else %}text-gray-900{% endif %}">
+            {% if record.is_empty %}-{% elif record.total_hours %}{{ "%.1f"|format(record.total_hours) }}h{% else %}-{% endif %}
+          </td>
+          
+          <td class="px-6 py-4 whitespace-nowrap">
+            {% if record.is_empty %}
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {% if record.is_weekend %}bg-gray-100 text-gray-600{% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                {% if record.is_weekend %}Weekend{% else %}No Record{% endif %}
+              </span>
+            {% elif record.check_out %}
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                Complete
+              </span>
+            {% elif record.check_in %}
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                Clocked In
+              </span>
+            {% else %}
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                Absent
+              </span>
+            {% endif %}
+          </td>
+          
           {% if current_user.role in ['admin', 'hr', 'management'] %}
-          <td
-            class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium"
-          >
-            <button
-              class="text-blue-600 hover:text-blue-900 mr-3"
-              onclick="editAttendance('{{ record.user_id }}', '{{ record.date.isoformat() }}', '{{ record.check_in.strftime("%H:%M") if record.check_in else "" }}', '{{ record.check_out.strftime("%H:%M") if record.check_out else "" }}')"
-            >
+          <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+            {% if not record.is_empty %}
+            <button class="text-blue-600 hover:text-blue-900 mr-3"
+              onclick="editAttendance('{{ record.user_id }}', '{{ record.date.isoformat() }}', '{{ record.check_in.strftime("%H:%M") if record.check_in else "" }}', '{{ record.check_out.strftime("%H:%M") if record.check_out else "" }}')">
               Edit
             </button>
+            {% else %}
+            <span class="text-gray-400">-</span>
+            {% endif %}
           </td>
           {% endif %}
         </tr>
@@ -526,104 +674,98 @@
     </table>
   </div>
   
-<!-- Pagination Controls -->
-{% if attendance_records.pages > 1 %}
-<div class="bg-white px-4 sm:px-6 py-3 border-t border-gray-200">
-  <div class="flex items-center justify-between">
-    <div class="flex-1 flex justify-between sm:hidden">
-      {% if attendance_records.has_prev %}
-      <a href="{{ url_for('attendance', page=attendance_records.prev_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
-         class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
-        Previous
-      </a>
-      {% endif %}
-      {% if attendance_records.has_next %}
-      <a href="{{ url_for('attendance', page=attendance_records.next_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
-         class="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
-        Next
-      </a>
-      {% endif %}
-    </div>
-    <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
-      <div>
-        <p class="text-sm text-gray-700">
-          Showing
-          <span class="font-medium">{{ (attendance_records.page - 1) * attendance_records.per_page + 1 }}</span>
-          to
-          <span class="font-medium">{{ attendance_records.page * attendance_records.per_page if attendance_records.page * attendance_records.per_page < attendance_records.total else attendance_records.total }}</span>
-          of
-          <span class="font-medium">{{ attendance_records.total }}</span>
-          results
-        </p>
+  <!-- Pagination Controls -->
+  {% if attendance_records.pages > 1 %}
+  <div class="bg-white px-4 sm:px-6 py-3 border-t border-gray-200">
+    <div class="flex items-center justify-between">
+      <div class="flex-1 flex justify-between sm:hidden">
+        {% if attendance_records.has_prev %}
+        <a href="{{ url_for('attendance', page=attendance_records.prev_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
+           class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+          Previous
+        </a>
+        {% endif %}
+        {% if attendance_records.has_next %}
+        <a href="{{ url_for('attendance', page=attendance_records.next_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
+           class="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+          Next
+        </a>
+        {% endif %}
       </div>
-      <div>
-        <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
-          {% if attendance_records.has_prev %}
-          <a href="{{ url_for('attendance', page=attendance_records.prev_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
-             class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
-            <span class="sr-only">Previous</span>
-            <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
-              <path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" />
-            </svg>
-          </a>
-          {% endif %}
-          
-          {% for page_num in attendance_records.iter_pages() %}
-            {% if page_num %}
-              {% if page_num != attendance_records.page %}
-              <a href="{{ url_for('attendance', page=page_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
-                 class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
-                {{ page_num }}
-              </a>
+      <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+        <div>
+          <p class="text-sm text-gray-700">
+            Showing
+            <span class="font-medium">{{ (attendance_records.page - 1) * attendance_records.per_page + 1 }}</span>
+            to
+            <span class="font-medium">{{ attendance_records.page * attendance_records.per_page if attendance_records.page * attendance_records.per_page < attendance_records.total else attendance_records.total }}</span>
+            of
+            <span class="font-medium">{{ attendance_records.total }}</span>
+            results
+          </p>
+        </div>
+        <div>
+          <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
+            {% if attendance_records.has_prev %}
+            <a href="{{ url_for('attendance', page=attendance_records.prev_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
+               class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+              <span class="sr-only">Previous</span>
+              <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" />
+              </svg>
+            </a>
+            {% endif %}
+            
+            {% for page_num in attendance_records.iter_pages() %}
+              {% if page_num %}
+                {% if page_num != attendance_records.page %}
+                <a href="{{ url_for('attendance', page=page_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
+                   class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+                  {{ page_num }}
+                </a>
+                {% else %}
+                <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-blue-50 text-sm font-medium text-blue-600">
+                  {{ page_num }}
+                </span>
+                {% endif %}
               {% else %}
-              <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-blue-50 text-sm font-medium text-blue-600">
-                {{ page_num }}
+              <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700">
+                ...
               </span>
               {% endif %}
-            {% else %}
-            <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700">
-              ...
-            </span>
+            {% endfor %}
+            
+            {% if attendance_records.has_next %}
+            <a href="{{ url_for('attendance', page=attendance_records.next_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
+               class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+              <span class="sr-only">Next</span>
+              <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" />
+              </svg>
+            </a>
             {% endif %}
-          {% endfor %}
-          
-          {% if attendance_records.has_next %}
-          <a href="{{ url_for('attendance', page=attendance_records.next_num, search=search_query, date_from=date_from, date_to=date_to) }}" 
-             class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
-            <span class="sr-only">Next</span>
-            <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
-              <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" />
-            </svg>
-          </a>
-          {% endif %}
-        </nav>
+          </nav>
+        </div>
       </div>
     </div>
   </div>
-</div>
   {% endif %}
+  
   {% else %}
+  <!-- No records found -->
   <div class="text-center py-8 sm:py-12">
-    <svg
-      class="w-16 h-16 sm:w-24 sm:h-24 mx-auto text-gray-300"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-    >
-      <path
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width="1"
-        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-      />
+    <svg class="w-16 h-16 sm:w-24 sm:h-24 mx-auto text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
     <h3 class="mt-4 sm:mt-6 text-base sm:text-lg font-medium text-gray-900">
       No attendance records found
     </h3>
     <p class="mt-2 text-sm sm:text-base text-gray-500">
-      {% if current_user.role in ['admin', 'hr', 'management'] %} Start by
-      adding the first attendance record. {% else %} Use the clock in/out
-      buttons above to start tracking your attendance. {% endif %}
+      {% if current_user.role in ['admin', 'hr', 'management'] %}
+      Start by adding the first attendance record.
+      {% else %}
+      Use the clock in/out buttons above to start tracking your attendance.
+      {% endif %}
     </p>
   </div>
   {% endif %}

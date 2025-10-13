@@ -2561,15 +2561,56 @@ def attendance():
         date_from = request.args.get('date_from', '').strip()
         date_to = request.args.get('date_to', '').strip()
         
-        # Base query
+        # Show range view with empty records when BOTH date filters are applied
+        # This works for both admin/HR and regular employees
+        show_range_view = date_from and date_to
+        
+        if show_range_view:
+            # Determine which user(s) to show
+            if current_user.role in ['admin', 'hr', 'management'] and search_query:
+                # Admin searching for specific employee
+                matching_user = session.query(User).filter(
+                    User.name.ilike(f'%{search_query}%')
+                ).first()
+                
+                if matching_user:
+                    return render_date_range_view(
+                        session, 
+                        matching_user.discord_id, 
+                        date_from, 
+                        date_to,
+                        current_user
+                    )
+                else:
+                    flash('No employee found matching your search.', 'warning')
+                    return redirect(url_for('attendance'))
+            elif current_user.role in ['admin', 'hr', 'management']:
+                # Admin without specific employee search - show message
+                flash('Please search for a specific employee to view date range.', 'info')
+                return redirect(url_for('attendance'))
+            else:
+                # Regular employee viewing their own data
+                return render_date_range_view(
+                    session, 
+                    current_user.discord_id, 
+                    date_from, 
+                    date_to,
+                    current_user
+                )
+        
+        # Regular paginated view for admin/HR or employee without date filters
         if current_user.role in ['admin', 'hr', 'management']:
             base_query = session.query(Attendance)
+            
+            # If no date filters applied, default to last 3 days for performance
+            if not date_from and not date_to:
+                three_days_ago = (get_ist_now() - timedelta(days=3)).date()
+                base_query = base_query.filter(Attendance.date >= three_days_ago)
         else:
             base_query = session.query(Attendance).filter_by(user_id=current_user.discord_id)
         
         # Apply search filter (only for admin/hr/management)
         if search_query and current_user.role in ['admin', 'hr', 'management']:
-            # Get user IDs that match the search query
             matching_users = session.query(User.discord_id).filter(
                 User.name.ilike(f'%{search_query}%')
             ).all()
@@ -2578,7 +2619,6 @@ def attendance():
             if user_ids:
                 base_query = base_query.filter(Attendance.user_id.in_(user_ids))
             else:
-                # No matching users, return empty result
                 base_query = base_query.filter(Attendance.user_id == None)
         
         # Apply date range filters
@@ -2638,6 +2678,7 @@ def attendance():
             record.user_name = get_user_display_name(session, record.user_id)
             user = session.query(User).filter_by(discord_id=record.user_id).first()
             record.employee_code = user.employee_id if user else 'N/A'
+            record.is_empty = False  # Mark as actual record
         
         # Get today's attendance record for current user
         today_attendance = None
@@ -2664,10 +2705,148 @@ def attendance():
                              can_checkin_checkout=can_checkin_checkout,
                              search_query=search_query,
                              date_from=date_from,
-                             date_to=date_to)
+                             date_to=date_to,
+                             is_range_view=False,
+                             stats=None)
     finally:
         session.close()
 
+
+def render_date_range_view(session, user_id, date_from, date_to, current_user):
+    """Show complete date range view with empty records and statistics"""
+    try:
+        start = datetime.strptime(date_from, '%Y-%m-%d').date()
+        end = datetime.strptime(date_to, '%Y-%m-%d').date()
+    except ValueError:
+        flash('Invalid date format. Please select valid dates.', 'error')
+        return redirect(url_for('attendance'))
+    
+    # Ensure start is before end
+    if start > end:
+        start, end = end, start
+    
+    # Limit to reasonable range (90 days)
+    if (end - start).days > 90:
+        flash('Please select a date range of 90 days or less', 'warning')
+        end = start + timedelta(days=89)
+    
+    # Fetch actual records
+    actual_records = session.query(Attendance).filter(
+        Attendance.user_id == user_id,
+        Attendance.date.between(start, end)
+    ).all()
+    
+    # Create lookup dictionary
+    records_dict = {r.date: r for r in actual_records}
+    
+    # Get user info
+    user = session.query(User).filter_by(discord_id=user_id).first()
+    user_name = user.name if user else 'Unknown User'
+    employee_code = user.employee_id if user else 'N/A'
+    
+    # Generate complete date range
+    complete_records = []
+    current = start
+    while current <= end:
+        if current in records_dict:
+            record = records_dict[current]
+            record.user_name = user_name
+            record.employee_code = employee_code
+            record.is_empty = False
+            record.is_weekend = current.weekday() >= 5
+            complete_records.append(record)
+        else:
+            # Create empty record for display only
+            empty_record = type('EmptyAttendance', (), {
+                'id': None,
+                'date': current,
+                'user_id': user_id,
+                'user_name': user_name,
+                'employee_code': employee_code,
+                'check_in': None,
+                'check_out': None,
+                'total_hours': None,
+                'is_weekend': current.weekday() >= 5,
+                'is_empty': True
+            })()
+            complete_records.append(empty_record)
+        
+        current += timedelta(days=1)
+    
+    # Sort by date descending
+    complete_records.sort(key=lambda x: x.date, reverse=True)
+    
+    # Calculate statistics
+    total_days = len(complete_records)
+    weekend_days = sum(1 for r in complete_records if r.is_weekend)
+    working_days = total_days - weekend_days
+    
+    present_days = sum(1 for r in complete_records if not r.is_empty and not r.is_weekend)
+    absent_days = working_days - present_days
+    
+    complete_attendance = sum(1 for r in complete_records 
+                             if not r.is_empty and r.check_in and r.check_out)
+    partial_attendance = sum(1 for r in complete_records 
+                            if not r.is_empty and r.check_in and not r.check_out)
+    
+    total_hours = sum(r.total_hours for r in complete_records 
+                     if not r.is_empty and r.total_hours)
+    avg_hours = total_hours / present_days if present_days > 0 else 0
+    
+    attendance_percentage = (present_days / working_days * 100) if working_days > 0 else 0
+    
+    stats = {
+        'total_days': total_days,
+        'working_days': working_days,
+        'weekend_days': weekend_days,
+        'present_days': present_days,
+        'absent_days': absent_days,
+        'complete_attendance': complete_attendance,
+        'partial_attendance': partial_attendance,
+        'total_hours': total_hours,
+        'avg_hours': avg_hours,
+        'attendance_percentage': attendance_percentage
+    }
+    
+    # Create simple pagination (no actual pagination for range view)
+    class SimplePagination:
+        def __init__(self, items):
+            self.items = items
+            self.total = len(items)
+            self.pages = 1
+            self.page = 1
+            self.per_page = len(items)
+            self.has_prev = False
+            self.has_next = False
+        
+        def iter_pages(self):
+            return []
+    
+    # Get today's attendance
+    today_attendance = session.query(Attendance).filter_by(
+        user_id=user_id,
+        date=get_ist_now().date()
+    ).first()
+    
+    from models.database import can_user_checkin_checkout
+    can_checkin_checkout = can_user_checkin_checkout(session, user_id)
+    
+    # Get all users for HR manual attendance management
+    all_users = []
+    if current_user.role in ['admin', 'hr', 'management']:
+        all_users = session.query(User).filter_by(is_active=True).order_by(User.name).all()
+    
+    return render_template('attendance.html',
+                         attendance_records=SimplePagination(complete_records),
+                         today_attendance=today_attendance,
+                         all_users=all_users,
+                         can_checkin_checkout=can_checkin_checkout,
+                         search_query='',
+                         date_from=date_from,
+                         date_to=date_to,
+                         is_range_view=True,
+                         stats=stats,
+                         viewed_user_name=user_name)
         
 @app.route('/api/attendance/checkin', methods=['POST'])
 @login_required
@@ -2714,7 +2893,7 @@ def api_checkin():
         # Send notifications to admin/HR about check-in
         try:
             admin_users = session.query(User).filter(
-                User.role.in_(['admin', 'hr']),
+                User.role.in_(['admin']),
                 User.is_active == True
             ).all()
             
@@ -2834,7 +3013,7 @@ def api_checkout():
         # Send notifications to admin/HR about check-out
         try:
             admin_users = session.query(User).filter(
-                User.role.in_(['admin', 'hr']),
+                User.role.in_(['admin']),
                 User.is_active == True
             ).all()
             
@@ -4970,7 +5149,7 @@ def update_task_status(task_id):
         
         old_status = task.status
         task.status = new_status
-        task.updated_at = get_ist_now()
+        task.updated_at = get_ist_now().replace(tzinfo=None)
         session.commit()
         
         # Send Discord notification for task status updates
