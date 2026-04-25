@@ -354,7 +354,7 @@
                 d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
               ></path>
             </svg>
-            Quick Info
+            Available Leaves
           </h3>
           <div class="space-y-4">
             {% if user_stats %}
@@ -366,7 +366,7 @@
                 >Earned Leave (EL)</span
               >
               <span class="text-lg font-bold text-blue-600"
-                >{{ '%.1f'|format(user_stats.earned_leave_remaining or 0) }}/{{ '%.1f'|format(user_stats.earned_leave_total or 0) }}</span
+                >{{ '%.1f'|format(user_stats.earned_leave_remaining or 0) }}</span
               >
             </div>
             <div
@@ -376,7 +376,7 @@
                 >Casual Leave (CL)</span
               >
               <span class="text-lg font-bold text-green-600"
-                >{{ '%.1f'|format(user_stats.casual_leave_remaining or 0) }}/{{ '%.1f'|format(user_stats.casual_leave_total or 0) }}</span
+                >{{ '%.1f'|format(user_stats.casual_leave_remaining or 0) }}</span
               >
             </div>
             <div
@@ -386,7 +386,7 @@
                 >Sick Leave (SL)</span
               >
               <span class="text-lg font-bold text-red-600"
-                >{{ '%.1f'|format(user_stats.sick_leave_remaining or 0) }}/{{ '%.1f'|format(user_stats.sick_leave_total or 0) }}</span
+                >{{ '%.1f'|format(user_stats.sick_leave_remaining or 0) }}</span
               >
             </div>
             <div
@@ -394,7 +394,7 @@
             >
               <span class="text-sm font-medium text-purple-800">Compensatory Off (CO)</span>
               <span class="text-lg font-bold text-purple-600"
-                >{{ '%.1f'|format(user_stats.comp_off_remaining or 0) }}/{{ '%.1f'|format(user_stats.comp_off_total or 0) }}</span
+                >{{ '%.1f'|format(user_stats.comp_off_remaining or 0) }}</span
               >
             </div>
             

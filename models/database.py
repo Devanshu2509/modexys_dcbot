@@ -2,14 +2,14 @@ from sqlalchemy import create_engine, Column, Integer, String, DateTime, Boolean
 from sqlalchemy.sql import expression
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship, sessionmaker
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date ,timezone
 import os
 import logging
-from dotenv import load_dotenv
+# from dotenv import load_dotenv
 from utils.timezone import get_ist_now, convert_to_ist
 import pytz
 
-load_dotenv()
+# load_dotenv()
 
 Base = declarative_base()
 logger = logging.getLogger(__name__)
@@ -161,7 +161,8 @@ class Project(Base):
             }
         
         from datetime import datetime
-        current_time = datetime.utcnow()
+        IST = pytz.timezone("Asia/Kolkata")
+        current_time = datetime.now(IST)
         
         stats = {
             'total': len(self.tasks),
@@ -1232,6 +1233,32 @@ class Payroll(Base):
         else:
             data.pop('payment_date', None)
         self.set_payroll_data(data)
+    
+    @property
+    def paid_days(self):
+        """Get paid days from payroll data"""
+        data = self.get_payroll_data()
+        return data.get('paid_days', 30.0)
+    
+    @paid_days.setter
+    def paid_days(self, value):
+        """Set paid days in payroll data"""
+        data = self.get_payroll_data()
+        data['paid_days'] = float(value) if value else 30.0
+        self.set_payroll_data(data)
+    
+    @property
+    def lop_days(self):
+        """Get LOP days from payroll data"""
+        data = self.get_payroll_data()
+        return data.get('lop_days', 0.0)
+    
+    @lop_days.setter
+    def lop_days(self, value):
+        """Set LOP days in payroll data"""
+        data = self.get_payroll_data()
+        data['lop_days'] = float(value) if value else 0.0
+        self.set_payroll_data(data)
 
 # Enhanced Salary Slip Models for detailed payroll management
 class SalarySlipTemplate(Base):
@@ -1431,8 +1458,8 @@ class SalarySlip(Base):
     pay_date = Column(Date, nullable=False)
     
     # Attendance details
-    paid_days = Column(Integer, default=30)
-    lop_days = Column(Integer, default=0)
+    paid_days = Column(Float, default=30.0)
+    lop_days = Column(Float, default=0.0)
     
     # JSON Storage for all salary data (flexible and future-proof)
     earnings_snapshot = Column(Text, nullable=False, default='{}')  # JSON snapshot of earnings
@@ -2100,6 +2127,35 @@ def get_or_create_user_leave_balance(session, user_id, year=None):
         session.flush()  # Flush to get the ID without committing
     
     return balance
+
+def get_suggested_carry_forward(session, user_id, year):
+    """
+    Calculate suggested carry-forward amount from previous year's unused EL
+    Returns the suggested carry-forward (max 7 days as per policy)
+    Returns None if no previous year data exists
+    """
+    previous_year = year - 1
+    prev_balance = session.query(UserLeaveBalance).filter_by(
+        user_id=str(user_id),
+        year=previous_year
+    ).first()
+    
+    if not prev_balance:
+        return None
+    
+    # Calculate unused EL from previous year
+    # Remaining = (allocated + carried_forward) - used - pending
+    total_available = prev_balance.earned_leaves_allocated + prev_balance.earned_leaves_carried_forward
+    unused_el = total_available - prev_balance.earned_leaves_used - prev_balance.earned_leaves_pending
+    
+    # Policy: Maximum 7 days can be carried forward
+    suggested = min(unused_el, 7.0)
+    
+    # Only return if there's something to carry forward
+    if suggested > 0:
+        return round(suggested, 1)
+    
+    return 0.0
 
 def update_leave_balance_on_request(session, user_id, leave_type, days, year=None):
     """Update leave balance when a leave request is submitted"""
@@ -3788,10 +3844,17 @@ def can_user_checkin_checkout(session, user_id):
     
     # Check if user has WFH permissions
     if user.wfh_allowed:
-        # Check if WFH is still valid (if expiry date is set)
+        # If expiry date is set, validate it safely
         if user.wfh_valid_until:
-            from datetime import datetime
-            return datetime.now() <= user.wfh_valid_until
+            now_utc = datetime.now(timezone.utc)
+
+            # If DB datetime is naive, assume UTC
+            valid_until = user.wfh_valid_until
+            if valid_until.tzinfo is None:
+                valid_until = valid_until.replace(tzinfo=timezone.utc)
+
+            return now_utc <= valid_until
+
         return True
     
     return False

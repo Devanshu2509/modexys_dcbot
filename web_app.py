@@ -6,7 +6,7 @@ from werkzeug.security import  check_password_hash
 from datetime import datetime, timedelta, date
 import os
 from dotenv import load_dotenv
-from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name,  User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog,  get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,JobOpening, JobApplication,Interview,SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,cleanup_old_audit_logs, get_audit_log_stats,BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status,assign_bug, get_bug_statistics, get_bug_statistics_for_user, notify_bug_assignment, notify_bug_status_change, Holiday, Visitor, Meeting, WFHRequest, ZKTecoPunchLog, get_department_names)
+from models.database import (get_db_session, Task, LeaveRequest, Attendance, Project, ProjectMember, UserPoints, Reward, Payroll, get_user_display_name,  User, EmployeeSalaryDetails, SalarySlip, SalarySlipTemplate, get_or_create_employee_salary_details, number_to_words, UserLeaveBalance, get_or_create_user_leave_balance, get_suggested_carry_forward, update_leave_balance_on_request, update_leave_balance_on_approval, update_leave_balance_on_rejection, SocialActivity, SocialActivityLog,  get_user_social_stats, initialize_default_social_activities, WebNotification, NotificationPreference, create_web_notification, get_or_create_notification_preferences, get_user_notifications, mark_notification_as_read, dismiss_notification, get_unread_notification_count, notify_task_assigned, notify_leave_status, notify_reward_redeemed, notify_social_activity, notify_system_message,JobOpening, JobApplication,Interview,SystemAuditLog, LoginLog, create_audit_log, create_login_log, create_smart_audit_log,cleanup_old_audit_logs, get_audit_log_stats,BugReport, BugComment, BugAttachment, create_bug_report, create_bug_comment, update_bug_status,assign_bug, get_bug_statistics, get_bug_statistics_for_user, notify_bug_assignment, notify_bug_status_change, Holiday, Visitor, Meeting, WFHRequest, ZKTecoPunchLog, get_department_names)
 from role_management import determine_user_role, can_access_hr_features, can_access_admin_panel
 from utils.timezone import get_ist_now,format_ist_time
 from utils.discord_messaging import send_leave_status_notification, send_task_assignment_notification
@@ -2253,16 +2253,55 @@ def leaves():
         page = request.args.get('page', 1, type=int)
         per_page = 10  # Number of leaves per page
         
+        # Get filter parameters
+        search = request.args.get('search', '').strip()
+        status_filter = request.args.get('status', '').strip()
+        type_filter = request.args.get('type', '').strip()
+        start_date_filter = request.args.get('start_date', '').strip()
+        end_date_filter = request.args.get('end_date', '').strip()
+        
         # Get base query based on user role
         if current_user.role in ['admin', 'hr', 'management']:
             base_query = session.query(LeaveRequest)
         else:
             base_query = session.query(LeaveRequest).filter_by(user_id=current_user.discord_id)
         
+        # Apply filters
+        if search:
+            # Join with User table for name search, using distinct to avoid duplicates
+            base_query = base_query.join(User, LeaveRequest.user_id == User.discord_id).filter(
+                User.name.ilike(f'%{search}%')
+            ).distinct()
+        
+        if status_filter:
+            base_query = base_query.filter(LeaveRequest.status == status_filter)
+        
+        if type_filter:
+            base_query = base_query.filter(LeaveRequest.leave_type == type_filter)
+        
+        # Date range filtering
+        if start_date_filter or end_date_filter:
+            from datetime import datetime
+            if start_date_filter:
+                try:
+                    start_date = datetime.strptime(start_date_filter, '%Y-%m-%d')
+                    base_query = base_query.filter(LeaveRequest.end_date >= start_date)
+                except ValueError:
+                    pass
+            if end_date_filter:
+                try:
+                    end_date = datetime.strptime(end_date_filter, '%Y-%m-%d')
+                    # Add one day to include the full end date
+                    from datetime import timedelta
+                    end_date = end_date + timedelta(days=1)
+                    base_query = base_query.filter(LeaveRequest.start_date < end_date)
+                except ValueError:
+                    pass
+        
         # Apply ordering
         base_query = base_query.order_by(LeaveRequest.created_at.desc())
         
-        # Get total count for pagination
+        # Get total count for pagination (before pagination)
         total = base_query.count()
         
         # Apply pagination
@@ -2347,16 +2386,33 @@ def leaves():
         if current_user.role in ['admin', 'hr', 'management']:
             employees = session.query(User).filter_by(is_active=True).order_by(User.name).all()
 
+        # Pass filter values to template for preserving in pagination links
+        filter_params = {
+            'search': search,
+            'status': status_filter,
+            'type': type_filter,
+            'start_date': start_date_filter,
+            'end_date': end_date_filter
+        }
+
         return render_template('leaves.html', 
                              leaves=leaves,
                              pagination=pagination,
                              leave_statistics=leave_statistics,
-                             employees=employees)
+                             employees=employees,
+                             filter_params=filter_params)
                              
     except Exception as e:
         logger.error(f"Error loading leaves page: {str(e)}", exc_info=True)
         flash(f'Error loading leaves: {str(e)}', 'error')
-        return render_template('leaves.html', leaves=[], pagination=None, leave_statistics=None, employees=[])
+        filter_params = {
+            'search': '',
+            'status': '',
+            'type': '',
+            'start_date': '',
+            'end_date': ''
+        }
+        return render_template('leaves.html', leaves=[], pagination=None, leave_statistics=None, employees=[], filter_params=filter_params)
     finally:
         session.close()
 
@@ -3369,8 +3425,8 @@ def api_wfh_assign():
                             {'name': 'Type', 'value': wfh_type.title(), 'inline': True},
                             {'name': 'Approved By', 'value': current_user.name, 'inline': True}
                         ] + ([
-                            {'name': 'Valid From', 'value': start_date, 'inline': True},
-                            {'name': 'Valid Until', 'value': end_date, 'inline': True}
+                            # {'name': 'Valid From', 'value': start_date, 'inline': True},
+                            # {'name': 'Valid Until', 'value': end_date, 'inline': True}
                         ] if wfh_type == 'temporary' else [])
                     },
                     priority='high'
@@ -3741,8 +3797,8 @@ def save_payroll():
         payroll.set_deductions_data(deductions_data)
         
         # Set attendance details
-        payroll.paid_days = int(data.get('paid_days', 30))
-        payroll.lop_days = int(data.get('lop_days', 0))
+        payroll.paid_days = float(data.get('paid_days', 30))
+        payroll.lop_days = float(data.get('lop_days', 0))
         
         # Set status
         payroll.status = data.get('status', 'pending')
@@ -3930,6 +3986,7 @@ def get_employee_salary_details(user_id):
     try:
         # First, try to find user by discord_id, then by actual user_id
         user = session.query(User).filter_by(discord_id=user_id).first()
+        
         if not user:
             # Try to find by actual user ID if discord_id lookup failed
             try:
@@ -3942,16 +3999,45 @@ def get_employee_salary_details(user_id):
             logger.warning(f"User not found for identifier: {user_id}")
             return jsonify({'success': False, 'error': 'Employee not found'}), 404
         
-        # For salary details lookup, use the appropriate identifier
-        # Check if user has discord_id, otherwise use user.id
-        lookup_id = user.discord_id if user.discord_id else str(user.id)
-        
-        # Try to get existing employee salary details, don't create if doesn't exist
-        salary_details = session.query(EmployeeSalaryDetails).filter_by(user_id=lookup_id).first()
+        # Query salary details checking both ID types (matching save logic)
+        # Check both discord_id and user.id to handle all cases
+        filter_conditions = []
+        if user.discord_id:
+            filter_conditions.append(
+                and_(
+                    EmployeeSalaryDetails.user_id == user.discord_id,
+                    EmployeeSalaryDetails.is_discord_id.is_(True)
+                )
+            )
+        filter_conditions.append(
+            and_(
+                EmployeeSalaryDetails.user_id == str(user.id),
+                EmployeeSalaryDetails.is_discord_id.is_(False)
+            )
+        )
+        salary_details = session.query(EmployeeSalaryDetails).filter(
+            or_(*filter_conditions)
+        ).first()
         
         # Get the last entered attendance values for this employee
         from datetime import datetime
-        latest_slip = session.query(SalarySlip).filter_by(user_id=lookup_id).order_by(SalarySlip.created_at.desc()).first()
+        slip_filter_conditions = []
+        if user.discord_id:
+            slip_filter_conditions.append(
+                and_(
+                    SalarySlip.user_id == user.discord_id,
+                    SalarySlip.is_discord_id.is_(True)
+                )
+            )
+        slip_filter_conditions.append(
+            and_(
+                SalarySlip.user_id == str(user.id),
+                SalarySlip.is_discord_id.is_(False)
+            )
+        )
+        latest_slip = session.query(SalarySlip).filter(
+            or_(*slip_filter_conditions)
+        ).order_by(SalarySlip.created_at.desc()).first()
         
         # Use last entered values or defaults
         if latest_slip:
@@ -4350,8 +4436,8 @@ def generate_salary_slip():
             session.add(salary_slip)
         
         # Update attendance details
-        salary_slip.paid_days = int(data.get('paid_days', 30))
-        salary_slip.lop_days = int(data.get('lop_days', 0))
+        salary_slip.paid_days = float(data.get('paid_days', 30))
+        salary_slip.lop_days = float(data.get('lop_days', 0))
         
         # Store salary data as JSON snapshots (flexible and future-proof)
         import json
@@ -5602,6 +5688,135 @@ def cancel_leave(leave_id):
         session.rollback()
         logger.error(f"Error cancelling leave {leave_id}: {str(e)}", exc_info=True)
         return jsonify({'success': False, 'error': f'Failed to cancel leave: {str(e)}'}), 500
+    finally:
+        session.close()
+
+@app.route('/leave-balances', methods=['GET'])
+@login_required
+@require_permission('leaves.balance_update')
+def leave_balances():
+    """HR page to update employee leave balances"""
+    session = get_db_session()
+    try:
+        # Get all employees for selection
+        employees = session.query(User).filter_by(is_active=True).order_by(User.name).all()
+        current_year = date.today().year
+        
+        # Get selected employee and year from query params
+        selected_user_id = request.args.get('user_id', '')
+        selected_year = request.args.get('year', current_year, type=int)
+        
+        balance_data = None
+        selected_user = None
+        
+        carry_forward_suggestion = None
+        if selected_user_id:
+            selected_user = session.query(User).filter_by(discord_id=selected_user_id).first()
+            if selected_user:
+                balance = get_or_create_user_leave_balance(session, selected_user_id, selected_year)
+                balance_data = {
+                    'earned_leaves_allocated': balance.earned_leaves_allocated,
+                    'earned_leaves_used': balance.earned_leaves_used,
+                    'earned_leaves_pending': balance.earned_leaves_pending,
+                    'earned_leaves_carried_forward': balance.earned_leaves_carried_forward,
+                    'casual_leaves_allocated': balance.casual_leaves_allocated,
+                    'casual_leaves_used': balance.casual_leaves_used,
+                    'casual_leaves_pending': balance.casual_leaves_pending,
+                    'sick_leaves_allocated': balance.sick_leaves_allocated,
+                    'sick_leaves_used': balance.sick_leaves_used,
+                    'sick_leaves_pending': balance.sick_leaves_pending,
+                    'comp_off_available': balance.comp_off_available,
+                    'comp_off_used': balance.comp_off_used,
+                    'lwp_days_used': balance.lwp_days_used
+                }
+                
+                # Calculate suggested carry-forward from previous year
+                carry_forward_suggestion = get_suggested_carry_forward(session, selected_user_id, selected_year)
+        
+        # Generate year options (current year and previous 2 years, next year)
+        years = list(range(current_year - 2, current_year + 2))
+        
+        return render_template('leave_balances.html',
+                             employees=employees,
+                             selected_user=selected_user,
+                             selected_year=selected_year,
+                             years=years,
+                             balance_data=balance_data,
+                             carry_forward_suggestion=carry_forward_suggestion,
+                             current_year=current_year)
+    except Exception as e:
+        logger.error(f"Error in leave_balances: {str(e)}", exc_info=True)
+        flash(f'Error loading leave balances: {str(e)}', 'error')
+        return render_template('leave_balances.html', employees=[], years=[current_year])
+    finally:
+        session.close()
+
+@app.route('/api/leave-balances/update', methods=['POST'])
+@login_required
+@require_permission('leaves.balance_update')
+def update_leave_balance():
+    """API endpoint to update employee leave balance"""
+    session = get_db_session()
+    try:
+        data = request.get_json()
+        user_id = data.get('user_id')
+        year = data.get('year', date.today().year)
+        
+        if not user_id:
+            return jsonify({'success': False, 'error': 'User ID is required'}), 400
+        
+        # Get or create balance
+        balance = get_or_create_user_leave_balance(session, user_id, year)
+        
+        # Update earned leave fields
+        if 'earned_leaves_allocated' in data:
+            balance.earned_leaves_allocated = float(data['earned_leaves_allocated'])
+        if 'earned_leaves_used' in data:
+            balance.earned_leaves_used = float(data['earned_leaves_used'])
+        if 'earned_leaves_pending' in data:
+            balance.earned_leaves_pending = float(data['earned_leaves_pending'])
+        if 'earned_leaves_carried_forward' in data:
+            balance.earned_leaves_carried_forward = float(data['earned_leaves_carried_forward'])
+        
+        # Update casual leave fields
+        if 'casual_leaves_allocated' in data:
+            balance.casual_leaves_allocated = float(data['casual_leaves_allocated'])
+        if 'casual_leaves_used' in data:
+            balance.casual_leaves_used = float(data['casual_leaves_used'])
+        if 'casual_leaves_pending' in data:
+            balance.casual_leaves_pending = float(data['casual_leaves_pending'])
+        
+        # Update sick leave fields
+        if 'sick_leaves_allocated' in data:
+            balance.sick_leaves_allocated = float(data['sick_leaves_allocated'])
+        if 'sick_leaves_used' in data:
+            balance.sick_leaves_used = float(data['sick_leaves_used'])
+        if 'sick_leaves_pending' in data:
+            balance.sick_leaves_pending = float(data['sick_leaves_pending'])
+        
+        # Update comp off
+        if 'comp_off_available' in data:
+            balance.comp_off_available = float(data['comp_off_available'])
+        if 'comp_off_used' in data:
+            balance.comp_off_used = float(data['comp_off_used'])
+        
+        # Update LWP
+        if 'lwp_days_used' in data:
+            balance.lwp_days_used = int(data['lwp_days_used'])
+        
+        balance.updated_at = get_ist_now()
+        session.commit()
+        
+        logger.info(f"Leave balance updated for user {user_id}, year {year} by {current_user.id}")
+        
+        return jsonify({
+            'success': True,
+            'message': 'Leave balance updated successfully'
+        })
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error updating leave balance: {str(e)}", exc_info=True)
+        return jsonify({'success': False, 'error': str(e)}), 500
     finally:
         session.close()
 
@@ -9234,7 +9449,7 @@ class ZKTecoDataProcessor:
                         is_checkout = False
                     else:
                         # Second+ transactions: after 4 PM -> check-out, else check-in
-                        is_checkout = punch_time.hour >= 16
+                        is_checkout = punch_time.hour >= 12
 
                 # Apply determined action with check-in protection
                 if is_checkout:
@@ -9242,7 +9457,7 @@ class ZKTecoDataProcessor:
                         attendance.check_out = punch_time
                 else:
                     # Keep first check-in; only update if new time is earlier AND after 4 PM
-                    if not attendance.check_in or (punch_time < attendance.check_in and punch_time.hour >= 16):
+                    if not attendance.check_in or (punch_time < attendance.check_in and punch_time.hour >= 12):
                         attendance.check_in = punch_time
 
                 # Track bounds for fallback based on determined action

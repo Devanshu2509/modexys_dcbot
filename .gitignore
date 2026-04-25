@@ -32,6 +32,9 @@ alembic/
 # Environment Variables
 .env
 
+
+node_modules/
+
 # IDE
 .idea/
 .vscode/

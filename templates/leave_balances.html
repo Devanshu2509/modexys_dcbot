@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="px-4 sm:px-6 lg:px-8">
+    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center pt-3 pb-2 mb-6 border-b border-gray-200">
+        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-4 sm:mb-0">Update Leave Balances</h1>
+    </div>
+
+    <!-- Employee and Year Selection -->
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+        <form method="GET" action="{{ url_for('leave_balances') }}" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Select Employee</label>
+                <select name="user_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    <option value="">-- Select Employee --</option>
+                    {% for emp in employees %}
+                    <option value="{{ emp.discord_id }}" {% if selected_user and selected_user.discord_id == emp.discord_id %}selected{% endif %}>
+                        {{ emp.name }} {% if emp.employee_id %}({{ emp.employee_id }}){% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Select Year</label>
+                <select name="year" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    {% for y in years %}
+                    <option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="md:col-span-2">
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg font-medium transition-colors">
+                    Load Balance
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Leave Balance Form -->
+    {% if balance_data and selected_user %}
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <div class="mb-6">
+            <h2 class="text-xl font-bold text-gray-900 mb-2">
+                Leave Balance for {{ selected_user.name }}
+                {% if selected_user.employee_id %}<span class="text-gray-600 font-normal">({{ selected_user.employee_id }})</span>{% endif %}
+            </h2>
+            <p class="text-sm text-gray-600">Year: {{ selected_year }}</p>
+        </div>
+
+        <form id="leaveBalanceForm" class="space-y-6">
+            <input type="hidden" name="user_id" value="{{ selected_user.discord_id }}">
+            <input type="hidden" name="year" value="{{ selected_year }}">
+
+            <!-- Earned Leave Section -->
+            <div class="border border-gray-200 rounded-lg p-4">
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">Earned Leave (EL/PL)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Allocated</label>
+                        <input type="number" step="0.5" name="earned_leaves_allocated" value="{{ balance_data.earned_leaves_allocated }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Carried Forward</label>
+                        <div class="flex items-center space-x-2">
+                            <input type="number" step="0.5" id="earned_leaves_carried_forward" name="earned_leaves_carried_forward" value="{{ balance_data.earned_leaves_carried_forward }}" 
+                                   class="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            {% if carry_forward_suggestion is not none %}
+                            <button type="button" id="apply-carry-forward-btn" 
+                                    data-suggestion="{{ carry_forward_suggestion }}"
+                                    class="px-3 py-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg text-sm font-medium transition-colors" 
+                                    title="Apply suggested carry-forward from {{ selected_year - 1 }}">
+                                Use {{ carry_forward_suggestion }}
+                            </button>
+                            {% endif %}
+                        </div>
+                        {% if carry_forward_suggestion is not none and carry_forward_suggestion > 0 %}
+                        <p class="mt-1 text-xs text-gray-500">
+                            💡 Suggested: {{ carry_forward_suggestion }} days from {{ selected_year - 1 }} (max 7 days)
+                        </p>
+                        {% elif carry_forward_suggestion is not none and carry_forward_suggestion == 0 %}
+                        <p class="mt-1 text-xs text-gray-500">
+                            No unused EL from {{ selected_year - 1 }} to carry forward
+                        </p>
+                        {% elif carry_forward_suggestion is none %}
+                        <p class="mt-1 text-xs text-gray-500">
+                            No previous year data available
+                        </p>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Used</label>
+                        <input type="number" step="0.5" name="earned_leaves_used" value="{{ balance_data.earned_leaves_used }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Pending</label>
+                        <input type="number" step="0.5" name="earned_leaves_pending" value="{{ balance_data.earned_leaves_pending }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="mt-3 text-sm text-gray-600">
+                    <strong>Remaining:</strong> 
+                    {{ ((balance_data.earned_leaves_allocated + balance_data.earned_leaves_carried_forward) - balance_data.earned_leaves_used - balance_data.earned_leaves_pending) | round(1) }} days
+                </div>
+            </div>
+
+            <!-- Casual Leave Section -->
+            <div class="border border-gray-200 rounded-lg p-4">
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">Casual Leave (CL)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Allocated</label>
+                        <input type="number" step="0.5" name="casual_leaves_allocated" value="{{ balance_data.casual_leaves_allocated }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Used</label>
+                        <input type="number" step="0.5" name="casual_leaves_used" value="{{ balance_data.casual_leaves_used }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Pending</label>
+                        <input type="number" step="0.5" name="casual_leaves_pending" value="{{ balance_data.casual_leaves_pending }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="mt-3 text-sm text-gray-600">
+                    <strong>Remaining:</strong> 
+                    {{ (balance_data.casual_leaves_allocated - balance_data.casual_leaves_used - balance_data.casual_leaves_pending) | round(1) }} days
+                </div>
+            </div>
+
+            <!-- Sick Leave Section -->
+            <div class="border border-gray-200 rounded-lg p-4">
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">Sick Leave (SL)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Allocated</label>
+                        <input type="number" step="0.5" name="sick_leaves_allocated" value="{{ balance_data.sick_leaves_allocated }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Used</label>
+                        <input type="number" step="0.5" name="sick_leaves_used" value="{{ balance_data.sick_leaves_used }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Pending</label>
+                        <input type="number" step="0.5" name="sick_leaves_pending" value="{{ balance_data.sick_leaves_pending }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="mt-3 text-sm text-gray-600">
+                    <strong>Remaining:</strong> 
+                    {{ (balance_data.sick_leaves_allocated - balance_data.sick_leaves_used - balance_data.sick_leaves_pending) | round(1) }} days
+                </div>
+            </div>
+
+            <!-- Comp Off Section -->
+            <div class="border border-gray-200 rounded-lg p-4">
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">Compensatory Off</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Available</label>
+                        <input type="number" step="0.5" name="comp_off_available" value="{{ balance_data.comp_off_available }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Used</label>
+                        <input type="number" step="0.5" name="comp_off_used" value="{{ balance_data.comp_off_used }}" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="mt-3 text-sm text-gray-600">
+                    <strong>Remaining:</strong> 
+                    {{ (balance_data.comp_off_available - balance_data.comp_off_used) | round(1) }} days
+                </div>
+            </div>
+
+            <!-- LWP Section -->
+            <div class="border border-gray-200 rounded-lg p-4">
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">Leave Without Pay (LWP)</h3>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Days Used</label>
+                    <input type="number" name="lwp_days_used" value="{{ balance_data.lwp_days_used }}" 
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+            </div>
+
+            <!-- Submit Button -->
+            <div class="flex justify-end space-x-4 pt-4 border-t border-gray-200">
+                <button type="button" onclick="window.location.reload()" class="px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
+                    Reset
+                </button>
+                <button type="submit" class="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors">
+                    Update Balance
+                </button>
+            </div>
+        </form>
+    </div>
+    {% elif selected_user_id %}
+    <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+        <p class="text-yellow-800">No balance data found for the selected employee and year.</p>
+    </div>
+    {% else %}
+    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+        <p class="text-blue-800">Please select an employee and year to view and update leave balances.</p>
+    </div>
+    {% endif %}
+</div>
+
+<div id="notification" class="hidden fixed top-20 right-4 z-50 px-6 py-4 rounded-lg shadow-lg"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('leaveBalanceForm')?.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(this);
+    const data = {};
+    for (let [key, value] of formData.entries()) {
+        data[key] = value;
+    }
+    
+    const submitBtn = this.querySelector('button[type="submit"]');
+    const originalText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Updating...';
+    
+    try {
+        const response = await fetch('/api/leave-balances/update', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+            },
+            body: JSON.stringify(data)
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showNotification('Leave balance updated successfully!', 'success');
+            setTimeout(() => {
+                window.location.reload();
+            }, 1500);
+        } else {
+            showNotification(result.error || 'Failed to update leave balance', 'error');
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalText;
+        }
+    } catch (error) {
+        showNotification('An error occurred while updating leave balance', 'error');
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+    }
+});
+
+function showNotification(message, type) {
+    const notification = document.getElementById('notification');
+    notification.textContent = message;
+    notification.className = `fixed top-20 right-4 z-50 px-6 py-4 rounded-lg shadow-lg ${
+        type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
+    }`;
+    notification.classList.remove('hidden');
+    
+    setTimeout(() => {
+        notification.classList.add('hidden');
+    }, 3000);
+}
+
+// Apply carry-forward suggestion button handler
+document.addEventListener('DOMContentLoaded', function() {
+    const applyBtn = document.getElementById('apply-carry-forward-btn');
+    if (applyBtn) {
+        applyBtn.addEventListener('click', function() {
+            const suggestedValue = parseFloat(this.getAttribute('data-suggestion'));
+            const input = document.getElementById('earned_leaves_carried_forward');
+            if (input) {
+                input.value = suggestedValue;
+                input.focus();
+                showNotification(`Carry-forward suggestion applied: ${suggestedValue} days`, 'success');
+            }
+        });
+    }
+});
+</script>
+{% endblock %}
+

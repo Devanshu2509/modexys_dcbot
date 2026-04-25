@@ -245,6 +245,30 @@
         </a>
       </li>
 
+      {% if current_user.role in ['admin', 'hr'] %}
+      <li>
+        <a
+          href="{{ url_for('leave_balances') }}"
+          class="nav-link flex items-center space-x-3 text-gray-300 px-4 py-2 ml-4 rounded-lg hover:bg-gray-800 transition-colors text-sm"
+        >
+          <svg
+            class="w-4 h-4"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
+            ></path>
+          </svg>
+          <span>Update Leave Balances</span>
+        </a>
+      </li>
+      {% endif %}
+
       <li>
         <a
           href="{{ url_for('attendance') }}"

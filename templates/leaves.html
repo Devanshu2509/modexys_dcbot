@@ -319,11 +319,21 @@ block content %}
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1"
-              >Date</label
+              >Start Date</label
             >
             <input
               type="date"
-              id="dateFilter"
+              id="startDateFilter"
+              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1"
+              >End Date</label
+            >
+            <input
+              type="date"
+              id="endDateFilter"
               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -407,6 +417,7 @@ block content %}
               data-status="{{ leave.status }}"
               data-type="{{ leave.leave_type }}"
               data-date="{{ leave.start_date }}"
+              data-end-date="{{ leave.end_date }}"
               data-employee="{{ leave.user_name }}"
             >
               <td class="px-6 py-4 whitespace-nowrap">
@@ -519,6 +530,7 @@ block content %}
             data-status="{{ leave.status }}"
             data-type="{{ leave.leave_type }}"
             data-date="{{ leave.start_date }}"
+            data-end-date="{{ leave.end_date }}"
             data-employee="{{ leave.user_name }}"
           >
             <div class="flex items-center justify-between mb-3">
@@ -624,7 +636,7 @@ block content %}
         <!-- Mobile pagination -->
         {% if pagination.has_prev %}
         <a
-          href="{{ url_for('leaves', page=pagination.prev_num) }}"
+          href="{{ url_for('leaves', page=pagination.prev_num, search=filter_params.search, status=filter_params.status, type=filter_params.type, start_date=filter_params.start_date, end_date=filter_params.end_date) }}"
           class="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 transition-colors"
         >
           <svg
@@ -663,7 +675,7 @@ block content %}
         </span>
         {% endif %} {% if pagination.has_next %}
         <a
-          href="{{ url_for('leaves', page=pagination.next_num) }}"
+          href="{{ url_for('leaves', page=pagination.next_num, search=filter_params.search, status=filter_params.status, type=filter_params.type, start_date=filter_params.start_date, end_date=filter_params.end_date) }}"
           class="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 transition-colors"
         >
           Next
@@ -731,7 +743,7 @@ block content %}
             <!-- Previous page -->
             {% if pagination.has_prev %}
             <a
-              href="{{ url_for('leaves', page=pagination.prev_num) }}"
+              href="{{ url_for('leaves', page=pagination.prev_num, search=filter_params.search, status=filter_params.status, type=filter_params.type, start_date=filter_params.start_date, end_date=filter_params.end_date) }}"
               class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
             >
               <span class="sr-only">Previous</span>
@@ -774,7 +786,7 @@ block content %}
             {% for page_num in pagination.iter_pages() %} {% if page_num %} {%
             if page_num != pagination.page %}
             <a
-              href="{{ url_for('leaves', page=page_num) }}"
+              href="{{ url_for('leaves', page=page_num, search=filter_params.search, status=filter_params.status, type=filter_params.type, start_date=filter_params.start_date, end_date=filter_params.end_date) }}"
               class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors"
             >
               {{ page_num }}
@@ -796,7 +808,7 @@ block content %}
             <!-- Next page -->
             {% if pagination.has_next %}
             <a
-              href="{{ url_for('leaves', page=pagination.next_num) }}"
+              href="{{ url_for('leaves', page=pagination.next_num, search=filter_params.search, status=filter_params.status, type=filter_params.type, start_date=filter_params.start_date, end_date=filter_params.end_date) }}"
               class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
             >
               <span class="sr-only">Next</span>
@@ -1095,51 +1107,27 @@ block content %}
 
   // Filter Functions
   function filterLeaves() {
-      const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+      const searchTerm = document.getElementById('searchInput').value.trim();
       const statusFilter = document.getElementById('statusFilter').value;
       const typeFilter = document.getElementById('typeFilter').value;
-      const dateFilter = document.getElementById('dateFilter').value;
+      const startDateFilter = document.getElementById('startDateFilter').value;
+      const endDateFilter = document.getElementById('endDateFilter').value;
 
       // Build query parameters
       const params = new URLSearchParams();
       if (searchTerm) params.set('search', searchTerm);
       if (statusFilter) params.set('status', statusFilter);
       if (typeFilter) params.set('type', typeFilter);
-      if (dateFilter) params.set('date', dateFilter);
+      if (startDateFilter) params.set('start_date', startDateFilter);
+      if (endDateFilter) params.set('end_date', endDateFilter);
 
-      // Apply client-side filtering for immediate feedback
-      const rows = document.querySelectorAll('.leave-row');
-
-      rows.forEach(row => {
-          const employee = row.getAttribute('data-employee').toLowerCase();
-          const status = row.getAttribute('data-status');
-          const type = row.getAttribute('data-type');
-          const date = row.getAttribute('data-date');
-          const text = row.textContent.toLowerCase();
-
-          const matchesSearch = !searchTerm || text.includes(searchTerm) || employee.includes(searchTerm);
-          const matchesStatus = !statusFilter || status === statusFilter;
-          const matchesType = !typeFilter || type === typeFilter;
-          const matchesDate = !dateFilter || date.includes(dateFilter);
-
-          if (matchesSearch && matchesStatus && matchesType && matchesDate) {
-              row.style.display = '';
-          } else {
-              row.style.display = 'none';
-          }
-      });
-
-      // Update pagination info text
-      updatePaginationInfo();
+      // Reload page with filters to get server-side filtered results across all pages
+      window.location.href = '/leaves?' + params.toString();
   }
 
   function clearAllFilters() {
-      document.getElementById('searchInput').value = '';
-      document.getElementById('statusFilter').value = '';
-      document.getElementById('typeFilter').value = '';
-      document.getElementById('dateFilter').value = '';
-      filterLeaves();
-      showToast('Filters cleared', 'info');
+      // Redirect to leaves page without any filters
+      window.location.href = '/leaves';
   }
 
   // Update pagination info based on visible rows
@@ -1156,7 +1144,8 @@ block content %}
                   ${document.getElementById('searchInput').value ||
                     document.getElementById('statusFilter').value ||
                     document.getElementById('typeFilter').value ||
-                    document.getElementById('dateFilter').value ? '(filtered)' : ''}
+                    document.getElementById('startDateFilter').value ||
+                    document.getElementById('endDateFilter').value ? '(filtered)' : ''}
               `;
           } else {
               paginationInfo.innerHTML = 'No results found';
@@ -1197,15 +1186,42 @@ block content %}
 
   // Event Listeners
   document.addEventListener('DOMContentLoaded', function() {
+      // Populate filters from URL parameters
+      const urlParams = new URLSearchParams(window.location.search);
       const searchInput = document.getElementById('searchInput');
       const statusFilter = document.getElementById('statusFilter');
       const typeFilter = document.getElementById('typeFilter');
-      const dateFilter = document.getElementById('dateFilter');
+      const startDateFilter = document.getElementById('startDateFilter');
+      const endDateFilter = document.getElementById('endDateFilter');
 
-      if (searchInput) searchInput.addEventListener('input', filterLeaves);
+      if (searchInput && urlParams.get('search')) {
+          searchInput.value = urlParams.get('search');
+      }
+      if (statusFilter && urlParams.get('status')) {
+          statusFilter.value = urlParams.get('status');
+      }
+      if (typeFilter && urlParams.get('type')) {
+          typeFilter.value = urlParams.get('type');
+      }
+      if (startDateFilter && urlParams.get('start_date')) {
+          startDateFilter.value = urlParams.get('start_date');
+      }
+      if (endDateFilter && urlParams.get('end_date')) {
+          endDateFilter.value = urlParams.get('end_date');
+      }
+
+      // Add event listeners - use debounce for search input
+      let searchTimeout;
+      if (searchInput) {
+          searchInput.addEventListener('input', function() {
+              clearTimeout(searchTimeout);
+              searchTimeout = setTimeout(filterLeaves, 500); // Wait 500ms after user stops typing
+          });
+      }
       if (statusFilter) statusFilter.addEventListener('change', filterLeaves);
       if (typeFilter) typeFilter.addEventListener('change', filterLeaves);
-      if (dateFilter) dateFilter.addEventListener('change', filterLeaves);
+      if (startDateFilter) startDateFilter.addEventListener('change', filterLeaves);
+      if (endDateFilter) endDateFilter.addEventListener('change', filterLeaves);
   });
 </script>
 {% endblock %}

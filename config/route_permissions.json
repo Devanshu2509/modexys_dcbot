@@ -160,6 +160,7 @@
       "content_writer",
       "employee"
     ],
+    "leaves.balance_update": ["admin", "hr"],
 
     "_comment_holiday_calendar": "=== HOLIDAY CALENDAR MANAGEMENT ===",
     "holidays.view": [

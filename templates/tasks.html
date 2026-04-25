@@ -192,7 +192,7 @@
         </div>
         
         <div class="flex items-center space-x-3">
-            {% if current_user.role in ['admin', 'hr', 'management'] %}
+            {% if current_user.role in ['admin',  'management'] %}
                 <a href="{{ url_for('add_task') }}" class="inline-flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors">
                     <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
@@ -206,6 +206,8 @@
 
 <!-- Task Statistics -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-6 sm:mb-8">
+
+        {% if current_user.role in  ['admin','management'] %}
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 sm:p-6">
         <div class="flex items-center">
                 <div class="p-2 sm:p-3 rounded-full bg-gray-100">
@@ -219,6 +221,7 @@
             </div>
         </div>
     </div>
+     {% endif %}
     
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 sm:p-6">
         <div class="flex items-center">
@@ -346,55 +349,57 @@
             ('in_progress', 'In Progress', 'bg-blue-50', 'text-blue-700', 'border-blue-200'),
             ('completed', 'Completed', 'bg-green-50', 'text-green-700', 'border-green-200')
         ] %}
-        
+
         <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
             {% for status_key, section_title, bg_class, text_class, border_class in task_sections %}
-            <div class="kanban-column {{ bg_class }} rounded-xl border {{ border_class }}">
-                <!-- Column Header -->
-                <div class="p-4 border-b {{ border_class }} bg-white rounded-t-xl">
-                    <div class="flex items-center justify-between">
-                        <h3 class="font-semibold {{ text_class }} flex items-center">
-                            {% if status_key == 'unassigned' %}
-                                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-                                </svg>
-                            {% elif status_key == 'pending' %}
-                                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                                </svg>
-                            {% elif status_key == 'in_progress' %}
-                                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                                </svg>
-                            {% else %}
-                                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                                </svg>
-                            {% endif %}
-                            {{ section_title }}
-                        </h3>
-                        <span class="px-2 py-1 text-xs font-medium bg-white rounded-full {{ border_class }} border task-count" data-status="{{ status_key }}">0</span>
-                    </div>
-                </div>
-                
-                <!-- Column Content -->
-                <div class="kanban-column-content" style="max-height: 70vh; overflow-y: auto;">
-                    <div class="p-4 space-y-3" id="{{ status_key }}-tasks">
-                        <!-- Tasks will be populated here by JavaScript -->
-                    </div>
+                <div class="kanban-column {{ bg_class }} rounded-xl border {{ border_class }}
+                    {% if status_key == 'unassigned' and current_user.role not in ['admin', 'management'] %} hidden {% endif %}">
                     
-                    <div id="{{ status_key }}-empty" class="text-center py-8 text-gray-500 hidden">
-                        <svg class="w-8 h-8 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
-                        </svg>
-                        <p class="text-sm">No {{ section_title.lower() }} tasks</p>
+                    <!-- Column Header -->
+                    <div class="p-4 border-b {{ border_class }} bg-white rounded-t-xl">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-semibold {{ text_class }} flex items-center">
+                                {% if status_key == 'unassigned' %}
+                                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                                    </svg>
+                                {% elif status_key == 'pending' %}
+                                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                {% elif status_key == 'in_progress' %}
+                                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                                    </svg>
+                                {% else %}
+                                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                {% endif %}
+                                {{ section_title }}
+                            </h3>
+                            <span class="px-2 py-1 text-xs font-medium bg-white rounded-full {{ border_class }} border task-count" data-status="{{ status_key }}">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Column Content -->
+                    <div class="kanban-column-content" style="max-height: 70vh; overflow-y: auto;">
+                        <div class="p-4 space-y-3" id="{{ status_key }}-tasks">
+                            <!-- Tasks will be populated here by JavaScript -->
+                        </div>
+
+                        <div id="{{ status_key }}-empty" class="text-center py-8 text-gray-500 hidden">
+                            <svg class="w-8 h-8 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
+                            </svg>
+                            <p class="text-sm">No {{ section_title.lower() }} tasks</p>
+                        </div>
                     </div>
                 </div>
-            </div>
             {% endfor %}
         </div>
     </div>
-    
+
     <!-- List View -->
     <div id="listView" class="task-view hidden">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200">
@@ -425,12 +430,12 @@
                     </div>
                 </div>
             </div>
-            
+
             <!-- List Content -->
             <div id="listContent" class="divide-y divide-gray-200">
                 <!-- Tasks will be populated here by JavaScript -->
             </div>
-            
+
             <!-- Pagination -->
             <div id="listPagination" class="px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-xl hidden">
                 <div class="flex items-center justify-between">
@@ -450,6 +455,7 @@
         </div>
     </div>
 </div>
+
 
 <!-- Task Detail Modal -->
 <div id="taskDetailModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-50">
